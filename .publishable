@@ -1,0 +1,44 @@
+# What keeps this repo publishable: the rules `herdr-projects docs --guard` (so `npm run check`, CI and the board)
+# checks every file of the repo against, and their path, with (docs/publishable.md).
+#   place <name> <regex>    a personal path or the address of a real machine
+#   private <name> <regex>  a name of private work: a real ticket, a board's real key, a private repo or its tools
+#   allow <regex>           a match that is an example, not real: the whole match must fit the regex
+#   binary <path>           a binary file a person has looked at: any other one is refused (an image shows a screen)
+# The secrets are gitleaks' own rules (.gitleaks.toml). The confidential terms are not here: they are in a private file
+# outside the repo (docs/publishable.md).
+
+place mac-home /Users/[A-Za-z0-9._-]+
+place linux-home /home/[A-Za-z0-9._-]+
+place windows-home \b[A-Za-z]:\\Users\\[A-Za-z0-9._-]+
+place ip-address \b[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\b
+place tailnet-name (?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b
+place cloud-internal-name (?i)\.c\.[a-z0-9-]+\.internal\b
+place tailscale-ipv6 (?i)\bfd7a:115c:a1e0(?::[0-9a-f]{0,4}){1,6}
+place mdns-name (?i)\b[a-z0-9][a-z0-9-]*\.local\b
+
+# Private work: its shapes are here, its names (clients, people, projects) in the private list. Each regex is written
+# so that it does not find itself in this file, and has no boundary before it: after `_` or a letter (a snake_case
+# name) it is found too.
+private ticket (?i)tck[-_]?[0-9]{3,}
+private board-key (?i)(?:exp|art|hom|hpj|kam|wrk)[-_][0-9]+
+private decision-id D-20[0-9]{2}-[0-9]{2}-[0-9]{2}
+private private-repo (?i)w[o]rkstation
+private private-tool (?i)(?:ws-(?:l[a]unch|t[e]ll)|mac-r[e]ply|prod-g[u]ard)
+
+# Examples: the users of the docs and tests, and the tailnets they name, none of them real.
+allow /Users/(?:you|me|u|x|user|someone|name|example|runner|Shared)
+allow /home/(?:me|you|u|x|e|user|someone|name|example|runner|exedev)
+allow (?i)(?:a|b|c|box|studio)\.ts\.net
+allow (?i)(?:[a-z0-9-]+\.)*(?:tail|tail1|tail1234|example)\.ts\.net
+# Names in `.local` that are examples, or a field of the code (`self.local`) or a file (`settings.local.json`).
+allow (?i)(?:home-mini|name|pc|p|self|settings|ui)\.local
+# Addresses that are no machine of the internet: loopback, private, documentation, a test's own Tailscale range, and a
+# version of four numbers starting at 0.
+allow (?:127|10)\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}
+allow 192\.168\.[0-9]{1,3}\.[0-9]{1,3}
+allow 172\.(?:1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}
+allow (?:192\.0\.2|198\.51\.100|203\.0\.113)\.[0-9]{1,3}
+allow 100\.64\.0\.[0-9]{1,3}
+allow 0\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}
+# Tickets of the docs and tests, none of them real: TCK-0001 to TCK-0999.
+allow (?i)tck[-_]?0[0-9]{2,}

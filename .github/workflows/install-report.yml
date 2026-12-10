@@ -1,0 +1,34 @@
+# The outcome of one install of a release on a machine of the board, as a job here: it passes when the release was
+# installed and fails when it failed (the old program was put back). Started by scripts/install-release.sh on that
+# machine, with the board user's gh, right after each try; the machine's keeper.log and measures.jsonl say the same.
+# It only reports: the install itself runs on the machine, as the board's user (docs/releases.md). The repo is public:
+# it is given the version and the outcome only, never the machine's name nor what failed (in its keeper.log).
+name: Install report
+run-name: "Install ${{ inputs.version }}: ${{ inputs.outcome }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release
+        required: true
+      outcome:
+        description: installed or failed
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERSION: ${{ inputs.version }}
+      OUTCOME: ${{ inputs.outcome }}
+    steps:
+      - name: The install's outcome
+        run: |
+          if [ "$OUTCOME" = installed ]; then echo "$VERSION installed"; exit 0; fi
+          echo "::error::$VERSION failed on a machine, the old program put back: its keeper.log says why"
+          exit 1

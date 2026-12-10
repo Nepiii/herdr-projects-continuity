@@ -1,0 +1,88 @@
+# Who speaks
+
+Only you start a task's counts again (`review.rounds`, `review.total` and the other rounds) or give a limit of tokens
+once more. An agent's session never does: its message or its command starts the turn, and the counts and the limit stay.
+On a task stopped at its tokens it is refused, and so is its change of a `limit.*` ([limits](limits.md)).
+
+It is you when:
+
+- you press a key of the board (in a terminal, in herdr or in the web UI; on another machine's task too);
+- you run `herdr-projects` in a terminal that is no agent's.
+
+It is a session in every other case: a coordinator (also when it passes your words on), autopilot, a task's agent or
+reviewer, Claude Code or Codex in a pane or outside one, a service, a text typed in the
+pane of a task (nothing tells yours from one an agent types there through herdr; but see [your answer typed in the
+session](#your-answer-typed-in-the-session)), and whatever cannot be told.
+A message you send from the board or your own terminal starts a stopped task's counts again ([the gate](gate.md)
+says what does for `review.total`). The task's chat names its words the same way.
+
+Claude Code sets `CLAUDECODE` and `AI_AGENT` for the commands it runs, Codex `CODEX_THREAD_ID`, and neither gives them a
+terminal (seen 2026-11-24 on macOS: Claude Code 2.1.331 and Codex 0.171.0). A command that another
+machine asks for says who speaks there; one from a version that does not say it counts as a session's.
+
+## Your answer typed in the session
+
+A task that waits for you (a question, a plan, a yes to give, a choice) can be answered in its own session too: what
+you type in its agent's box is recorded as your answer, as one given on the board is. Its `answered` line in the
+measures says `jean`, its words go into the task's `said-by.jsonl` as yours (`by: you`), the question shows answered,
+and its chat names them yours. The answer is for the question shown when you typed it: nothing to copy from it.
+
+How the board knows: a Claude Code agent starts with a hook of the board's (`prompt-typed`, on UserPromptSubmit) that
+notes each prompt that goes into its box, with its time (the task's `prompts.jsonl`). When the wait ends, the newest
+prompt noted since the question was asked is yours, unless:
+
+- the board typed those words itself (for you, a coordinator, a session's `tell` or on its own: it notes each text it
+  types), or was typing an answer from the board at that moment;
+- another session sent it: it starts with the frame of a message from another session (`┌─ MESSAGE D UNE AUTRE
+  SESSION`, as a team's own tool frames it) or with Claude Code's own (`Another Claude session sent a message`).
+
+A tool's output is never a prompt, so words in it never count, whatever they say. Then nothing else changes: the turn
+goes on as one typed in the pane always did, and the counts and a limit stay (only the board's keys and your own
+terminal start them again).
+
+Its limits:
+
+- Only Claude Code has the hook, and only an agent started since this version (a reviewer has none). Codex, pi and
+  the others keep the old rule: a text typed in their pane is a session's.
+- A session that types bare words into a task's pane through herdr (`herdr agent prompt`, `pane send-text`), without
+  the frame of a message from another session, cannot be told from you: herdr does not say who typed. The sessions of
+  this machine send through the board (`tell`) or with that frame. The same goes for the task's own agent if it ran
+  the board's hook command itself, with the key its launch gave the hook: nothing stops it but its rules.
+- herdr may see the new turn before the hook has noted its prompt: the board then waits for it up to 1.5 seconds.
+
+## A coordinator says your yes
+
+`approve` of a risky task and `approve --anyway` are yours ([risk](risk.md), [QA](qa.md)). Under
+`approve.coordinator yes` (a board setting, `no` as it comes) a coordinator's are taken as yours: it may `approve` and
+`approve --anyway` any task that waits for a merge, a risky one too, also in an autopilot turn, where none of autopilot's
+own rules on `approve` then apply to that merge. A plan or an agent's permission prompt is not that yes: autopilot's
+rules still hold for them. The same goes for a task stopped at the review limit (`limite-revue`, [the gate](gate.md)):
+under `yes` a coordinator's `retry`, `tell`, `review` and `fix` of it start it again as yours do, its counts at 0 (in an
+autopilot turn, `retry` and `tell`); under `no` they are refused, as a session's always are. It is a coordinator when its pane is a coordinator's (or, from another machine, the command says so), and
+no task's pane is the one it runs in. A task's agent or reviewer stays refused.
+
+Only you change `approve.coordinator`: `set` or `unset` from a coordinator or a session is refused and changes nothing.
+
+Under `yes` a coordinator does these actions itself instead of asking you for them: its rules say so, and never ask you
+for a key of the board, a board command to type or an "approve it" (`retry`, `review`, `fix`, `approve`,
+`approve --anyway`, `finish`, `tell`). A message of a coordinator that asks you for such an action never reaches you,
+whatever its program and even one started before this rule: the board leaves it out of everything it shows of the
+coordinator (its last message, its chat, its row, `coordinator status`) and says in its place that it held one back.
+When such a message ended the coordinator's turn, the board types the order to do it itself into its chat, as a message
+that starts with "Board: Held back by the board", once per turn and at most three turns in a row. A Claude Code
+coordinator also starts with a Stop hook (`coordinator-guard`) that sends the message back before its turn even ends,
+every time it asks. The board's order does not repeat the words it held back, and a stopped coordinator is never
+started again for it. A message that asks you for a real decision (something that cannot be undone or costs a
+lot, a business question, an open question such as "which retention do you want?") passes, and so does one that only
+says what was done. The whole message is read: the task or the command may stand in another sentence or block than
+the request. A question where the coordinator announces its own next step ("… before I run board tell DEMO-129") passes.
+The guard covers what the board shows and what it types to the coordinator. Out of it: the program's own chat that
+the web board's dock opens, the screen of a program whose conversation the board cannot read (Copilot), and a session
+that is not one of the board's coordinators. Under `no` the rules are as they were and nothing is held back.
+
+Each approval by a coordinator is kept on its task, in `coordinatorApprovals` (`details` shows it): `at`, `by` (the
+coordinator's name, or `coordinator` when asked from another machine), `anyway` and `risk` (the task's class:
+`risqué`, `ordinaire`, or `inconnue`). A restart at the review limit is kept there the same way, with `what: relance` in place of
+`anyway`. [`board.notify`](settings.md)'s command is run for it with
+`HERDR_PROJECTS_EVENT` set to `approuvé par un coordinateur` and the coordinator, `--anyway` (or `relancé à la limite
+de revue`) and the class in `HERDR_PROJECTS_TITLE`; `bell` and `none` run nothing.

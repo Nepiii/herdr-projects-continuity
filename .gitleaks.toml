@@ -1,0 +1,4 @@
+# The secrets the publishable guard refuses (docs/publishable.md): gitleaks' own default rules, as they are, and
+# nothing of ours.
+[extend]
+useDefault = true

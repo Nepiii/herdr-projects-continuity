@@ -1,0 +1,152 @@
+# Builds the program for every platform and attaches it to the GitHub release of a version tag, each platform on its
+# own: the Linux files are attached as soon as they are built, the macOS files once the macOS check passed on the tag and
+# they are built. A failed macOS check holds back only the macOS files of that version: nothing else waits for
+# it, and no pull request waits for it either (ci.yml runs on Linux only; docs/ci.md).
+#
+# Started by tag-release.yml when a new version reaches main (it makes the tag, then starts this with it). Each
+# machine's board then installs the newest release that holds its own file (scripts/install-release.sh,
+# docs/releases.md). That script also starts this again with `only` its platform, for each release still without
+# its file (of the 30 newest), once no run of it waits and none failed in a job of that platform: a run that never ran
+# is made again, with no one doing anything.
+# Runs when a tag `v*` is pushed, or by hand with a tag to build the files of an existing release again (`only`: one
+# platform); by hand with `dry_run` it builds and checks every file but attaches nothing, to test the workflow itself.
+# Each file is `herdr-projects-<os>-<arch>` (os linux|macos, arch x86_64|aarch64) with its `.sha256` beside it:
+# bin/run.sh and `herdr-projects update` download exactly these names. The Linux files are static (musl), so they run
+# on any Linux. The tag must be the version in Cargo.toml and herdr-plugin.toml, or the run fails: run.sh asks for the
+# release named by Cargo.toml's version. Every job runs on one of GitHub's own runners, never on a machine of ours:
+# Linux is ubuntu-latest (x86_64: the aarch64 file is built with zig, and not run), macOS is macos-latest (ARM64: both
+# files; the x86_64 one is not run). Each job's
+# name starts with its platform, `linux` or `macos`: install-release.sh finds its own platform's failures by that word.
+# The run's name is `Release <tag>` (with ` (<only>)` when started for one platform): install-release.sh finds a tag's
+# runs by it.
+#
+# The macOS check runs the areas whose tests differ on macOS: a plan writer's read-only mount, made with `sandbox-exec`
+# (plan_sandbox, its real_programs_ test refuses a write into the guarded folders for real; plan_steps, macOS's own words
+# when it cannot be made), a process's state read with `ps` (detached_jobs), locks taken with the kernel's flock, macOS
+# having no `flock` command (home_folder_more), `wc`'s padded count (finish_commit), a temp folder whose path is a link
+# (warm_start: /var is /private/var), a copied program that may need signing again (take_over_more), and a machine name
+# too long to show whole (GitHub's macOS runners' own: coordinator_levels, board_coordinators_inks).
+name: Release
+run-name: Release ${{ inputs.tag || github.ref_name }}${{ (inputs.only == 'linux' || inputs.only == 'macos') && format(' ({0})', inputs.only) || '' }}
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to build, e.g. v1.2.31
+        required: true
+      only:
+        description: The platform whose files to build and attach
+        type: choice
+        options: [all, linux, macos]
+        default: all
+      dry_run:
+        description: Build and check every file, but attach nothing to the release
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  linux:
+    name: linux ${{ matrix.target }}
+    if: inputs.only != 'macos'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, file: herdr-projects-linux-x86_64, zig: "false", runs: "true" }
+          - { target: aarch64-unknown-linux-musl, file: herdr-projects-linux-aarch64, zig: "true", runs: "false" }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: ./.github/actions/build
+        with: { target: "${{ matrix.target }}", file: "${{ matrix.file }}", zig: "${{ matrix.zig }}", runs: "${{ matrix.runs }}" }
+
+  linux-publish:
+    name: linux publish
+    needs: linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: ./.github/actions/publish
+        with: { os: linux, dry_run: "${{ inputs.dry_run || false }}" }
+
+  macos-check:
+    name: macos check
+    if: inputs.only != 'linux'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: ./.github/actions/gitleaks
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Cache the build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: macos-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: The areas that differ on macOS
+        env:
+          GIT_AUTHOR_NAME: ci
+          GIT_AUTHOR_EMAIL: ci@example.com
+          GIT_COMMITTER_NAME: ci
+          GIT_COMMITTER_EMAIL: ci@example.com
+        run: npm run check plan-sandbox plan-steps detached-jobs home-folder-more finish-commit warm-start take-over-more coordinator-levels board-coordinators-inks
+
+  macos:
+    name: macos ${{ matrix.target }}
+    needs: macos-check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-apple-darwin, file: herdr-projects-macos-x86_64, runs: "false" }
+          - { target: aarch64-apple-darwin, file: herdr-projects-macos-aarch64, runs: "true" }
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: ./.github/actions/build
+        with: { target: "${{ matrix.target }}", file: "${{ matrix.file }}", runs: "${{ matrix.runs }}" }
+
+  macos-publish:
+    name: macos publish
+    needs: macos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: ./.github/actions/publish
+        with: { os: macos, dry_run: "${{ inputs.dry_run || false }}" }

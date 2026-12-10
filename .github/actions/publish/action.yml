@@ -1,0 +1,39 @@
+# Attaches one platform's two release files to the GitHub release of the tag (release.yml's linux publish and macos
+# publish jobs): downloads their artifacts, checks both files and their checksums are there, and attaches them, the
+# release made with them when it is not there yet. A new release is made with its files at once (gh publishes it once
+# they are up): an install never finds it empty. The other platform's job may make it first: these files are then added
+# to it. `dry_run`: everything is checked, nothing attached.
+name: Publish a platform's release files
+description: Check and attach one platform's two release files
+inputs:
+  os: { description: linux or macos, required: true }
+  dry_run: { description: Attach nothing, default: "false" }
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8
+      with:
+        path: dist
+        pattern: herdr-projects-${{ inputs.os }}-*
+        merge-multiple: true
+
+    - name: Check every file is there
+      shell: bash
+      working-directory: dist
+      env: { OS: "${{ inputs.os }}" }
+      run: |
+        for arch in x86_64 aarch64; do
+          f="herdr-projects-$OS-$arch"
+          [ -s "$f" ] && [ -s "$f.sha256" ] || { echo "::error::$f or its checksum is missing"; exit 1; }
+          sha256sum -c "$f.sha256"
+        done
+
+    - name: Attach them to the release (made with them when it is not there yet)
+      if: inputs.dry_run != 'true'
+      shell: bash
+      working-directory: dist
+      run: |
+        if gh release view "$TAG" >/dev/null 2>&1 \
+          || ! gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes herdr-projects-*; then
+          gh release upload "$TAG" herdr-projects-* --clobber
+        fi
