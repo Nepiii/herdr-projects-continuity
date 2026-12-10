@@ -1,0 +1,63 @@
+# Runs the whole check (`npm run check -- --all`: build, made tables, the repo's rules, every test) on every pull
+# request and push to main, on Linux: its one job, `check`, is the one a pull request merges on. Nothing here runs on
+# macOS: the macOS check runs after the merge, on each version, in release.yml, and holds back only that version's
+# macOS files when it fails (docs/ci.md).
+# Every job runs on one of GitHub's own runners, never on a machine of ours: the repo is public, and a pull request from
+# a fork reaches no runner of ours and no secret (its token only reads). The first step refuses a workflow that names a
+# self-hosted runner.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. A push to main has a group of its own (its run id): never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: No job on a self-hosted runner
+        run: |
+          if grep -rnE '^\s*runs-on:.*self-hosted' .github/workflows; then
+            echo "::error::a workflow names a self-hosted runner: the repo is public, use one of GitHub's (docs/ci.md)"; exit 1
+          fi
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: ./.github/actions/gitleaks
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Cache the build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: check-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: check-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: The check
+        env:
+          GIT_AUTHOR_NAME: ci
+          GIT_AUTHOR_EMAIL: ci@example.com
+          GIT_COMMITTER_NAME: ci
+          GIT_COMMITTER_EMAIL: ci@example.com
+        run: npm run check -- --all

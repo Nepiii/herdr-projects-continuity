@@ -1,0 +1,38 @@
+# Gives every merge on main its release, by itself (scripts/tag-release.sh): on every push to main, it works on main's
+# tip. A version not tagged yet is tagged; a version tagged already, with delivered code changed since, is raised by one
+# patch number (Cargo.toml, herdr-plugin.toml, Cargo.lock, package.json), committed on main and tagged. Then it starts
+# release.yml with the tag, which builds and attaches the files; each machine's board then installs them
+# by itself (docs/releases.md).
+#
+# A tag that is there already is never moved nor written again (GitHub refuses to make a ref that exists: of two runs
+# one wins, the other stops). Versions that differ: the run fails and lists them, no tag. The version commit is pushed
+# with the workflow's own token, which starts no workflow: no loop. Two merges close together: a push refused because
+# main moved on is made again from the new tip, so one version may hold both, and none is lost. No concurrency group:
+# GitHub would cancel a queued run there. release.yml is started directly (workflow_dispatch, with the tag): a tag made
+# with the workflow's own token starts no other workflow, a dispatch does. Pushing a tag by hand and starting
+# release.yml by hand still work as before. Runs on one of GitHub's own runners, as every job here.
+name: Tag release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Tag the version, or raise it when delivered code changed since its tag, and start the release
+        run: sh scripts/tag-release.sh

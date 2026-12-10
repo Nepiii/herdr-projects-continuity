@@ -1,0 +1,20 @@
+# Installs gitleaks, at a fixed version whose checksum is checked, for the publishable guard of the check
+# (docs/publishable.md): in CI it must be there, so the secrets are always checked before a merge.
+name: Install gitleaks
+description: Install a fixed version of gitleaks, its checksum checked
+runs:
+  using: composite
+  steps:
+    - name: Install gitleaks 8.30.1
+      shell: bash
+      run: |
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) file=gitleaks_8.30.1_linux_x64.tar.gz; sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
+          macOS-ARM64) file=gitleaks_8.30.1_darwin_arm64.tar.gz; sum=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 ;;
+          *) echo "::error::no gitleaks known for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+        esac
+        dir="$RUNNER_TEMP/gitleaks"; mkdir -p "$dir"
+        curl -fsSL -o "$dir/$file" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$file"
+        echo "$sum  $dir/$file" | shasum -a 256 -c -
+        tar -xzf "$dir/$file" -C "$dir" gitleaks
+        echo "$dir" >> "$GITHUB_PATH"

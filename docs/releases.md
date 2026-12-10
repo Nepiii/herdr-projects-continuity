@@ -1,0 +1,101 @@
+# Releases: every merge published and installed by itself
+
+**A merge on main that changes delivered code becomes a new patch version, is published, and is installed on Jean's
+VM and Mac, with no one doing anything.** A machine that is off gets it when it is back. A failure fails a job on
+GitHub (`install-report.yml`) and is a line in that machine's `keeper.log` and an event in its measures.
+
+## The version
+
+`.github/workflows/tag-release.yml` runs `scripts/tag-release.sh` on every push to main. It works on main's tip.
+
+- **The version is not tagged yet** (a pull request raised it in `Cargo.toml` and `herdr-plugin.toml`): the tag
+  `v<version>` is put on the tip.
+- **The version is tagged, and delivered files changed since**: the patch number goes up by one (1.2.45 → 1.2.46) in
+  `Cargo.toml`, `herdr-plugin.toml`, `Cargo.lock` (the workspace's own crates) and `package.json`. That is committed
+  on main as `Version 1.2.46`, with the merges it holds, and tagged.
+- **Nothing delivered changed** since the tag: nothing is done. Not delivered: `docs/`, `tests/`, `.github/`,
+  `scripts/` (but the linker's, `scripts/ld/` and `scripts/linker.sh`), the `.md` files of the top folder,
+  `package.json`, `LICENSE` and the repo's own settings files. A `.md` file inside the code is delivered.
+
+Then it starts `release.yml` with the tag. The version commit is pushed with the workflow's own token, which starts
+no workflow: no loop. Two merges close together never conflict: a push refused because main moved on starts again
+from the new tip, so one version may hold both merges, and no merge is left out. A tag is never moved nor written
+again; of two runs that make the same tag, one wins and the other stops.
+
+When the two manifests do not give the same version, nothing is tagged and no release starts: the run fails and lists
+both. Each is read as TOML, never as a line of text. `package.json`, which only runs the tests, is not compared.
+
+By hand, as before: push a tag yourself, or start `release.yml` from the Actions tab with a tag (and `dry_run` to
+build without attaching). When the tag is made but `release.yml` could not be started, the run fails and says so.
+
+## The release
+
+`release.yml` builds the four files and their `.sha256`, each platform on its own: the two Linux files are attached as
+soon as they are built, the two macOS files once the macOS check passed on the tag and they are built
+([ci.md](ci.md)). A new release is made with the files of the first platform done, so it is never seen empty; the
+other's are added to it. A version whose macOS check failed has no macOS file.
+
+## The install
+
+**Each machine's board installs the newest release by itself, as the board's user, with no root.** A timer runs
+`install-release.sh` every 15 minutes and 2 minutes after the machine starts (on the VM, a quarter hour missed while
+it was asleep is run at once on waking; on the Mac, launchd runs a missed interval on waking). So a release reaches each machine within 15 minutes, and a machine that was off gets
+the newest one when it is back: no release is lost.
+
+- On the VM: a user systemd timer, `herdr-projects-update.timer` (linger is on: it runs with no one logged in).
+- On the Mac: a LaunchAgent, `herdr-projects.update` (it runs while its user is logged in). The script touches no
+  other LaunchAgent: one an older install made under another label is unloaded and removed by hand, once
+  (`launchctl bootout gui/$(id -u)/<label>`, then its plist in `~/Library/LaunchAgents`).
+
+Each run, `install-release.sh`:
+
+1. takes the newest release that holds this machine's file (`herdr-projects-<os>-<arch>`); installs only a newer
+   version, never an older one, and does nothing when that one is there;
+2. downloads the release's file for the program the launcher runs, and its `.sha256`, with the board user's `gh`;
+3. checks the checksum;
+4. keeps the program as `<program>.avant-v<version>` (never written again once there);
+5. runs `herdr-projects update <version>` from that download;
+6. checks that `herdr-projects version` says that version and that `herdr-projects list --json` works;
+7. if 5 or 6 fails, puts the kept program back (and its version in `<program>.version`), and fails.
+
+A release put in place and taken out again (step 7) is written in `install-taken-out` in the data folder and not tried
+again as the newest: the next try is the next release (or `install-release.sh <version>` by hand). A download or a
+checksum that failed (the network down, GitHub away) is tried again at the next run.
+
+**A failure is seen on GitHub and on the machine.** Each try is a job on GitHub, `install-report.yml` ("Install
+1.2.46: installed", with the version and the outcome only: the repo is public, so the machine's name and what failed stay in its keeper.log), started with the board user's `gh`: it fails when the install failed. Each outcome
+is also a line in `~/.herdr-projects/data/keeper.log` (`… install
+installed 1.2.46 (was 1.2.45)`, `… install failed: … put back 1.2.45`) and an event in the board's
+[measures](measures.md), `installed` or `install-failed`. When a machine is still 2 releases or more behind the
+newest, it tells the workstation's coordinator (`herdr-projects coordinator --project workstation tell "Outillage :
+…"`), once for each newest release. What each run printed is in `install-release.log` in the data folder.
+
+**Each release without this machine's file**, of the 30 newest (a platform is published on its own; every one is
+seen to, not only the newest):
+
+- its `release.yml` run still waits or runs: nothing, the next run looks again;
+- a job of this machine's platform failed in it (on the Mac: the macOS check or a build): a line in `keeper.log` and
+  the workstation's coordinator told, once for that release (`Outillage : la release v1.2.51 n'a pas de fichier
+  macos, …`);
+- no run waits and none failed (a run that waited past GitHub's 24 hours in the queue while the machine was off, or
+  none at all): `release.yml` is started again for this platform alone (`only: macos`), at most 3 times for a release,
+  then the coordinator is told. So a Mac back online gets its file checked, published and installed by itself.
+
+### Setting a machine up (once, no root)
+
+From a checkout: `sh scripts/install-updater.sh`. Anywhere `gh` is logged in:
+
+```sh
+gh api -H 'Accept: application/vnd.github.raw' repos/Nepiii/herdr-projects-continuity/contents/scripts/install-updater.sh | sh
+```
+
+It puts `install-release.sh` in the data folder's `bin/`, sets the timer, and runs it once at once: the release
+waiting is installed. Run it again to take a newer `install-release.sh`.
+
+### By hand
+
+```sh
+sh scripts/install-release.sh                 # the newest release, for you
+sh scripts/install-release.sh 1.2.46          # that one, if it is newer than yours
+sh scripts/install-release.sh rollback 1.2.46 # the program kept before 1.2.46 goes back
+```

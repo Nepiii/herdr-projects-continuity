@@ -1,0 +1,30 @@
+//! The exact actions of the board, also the subcommands any agent can run from its shell. Each one only records a
+//! request under the task lock and, when a long job follows, starts the detached runner; none of them waits for it.
+pub mod archive;
+pub mod approve_ask;
+pub mod archive_done;
+pub mod archive_project;
+pub mod blocked;
+pub mod choice_lines;
+pub mod choices;
+pub mod closing;
+pub mod committed_report;
+pub mod correct;
+mod decision;
+pub mod dropped;
+pub mod filing;
+pub mod finish_line;
+pub mod finish_stuck;
+pub mod limits;
+pub mod motifs;
+pub mod pins;
+pub mod plan;
+mod recommendation;
+pub mod reread;
+pub mod send_review;
+pub mod settings;
+pub mod shared;
+pub mod start;
+pub mod stop_ends;
+pub mod talk;
+pub mod usage;

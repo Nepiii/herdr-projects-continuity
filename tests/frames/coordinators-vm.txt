@@ -1,0 +1,42 @@
+== a click on its row: the chat talks to its coordinator
+ herdr-projects  proj · PRJ
+ All machines │ All 1   Coords 0   To do 1
+ ○ ▾ All machines  2 machines · 1 task
+   ○ ▾ HOST
+     ○ ▾ proj
+   ○ ▾ vm
+▌    ○ ▾ expeditions-board
+
+
+
+
+
+
+
+╭─ All machines › vm ›  expeditions-board  · Project coordinator ──────────────────────────────────╮
+│                                                                                                  │
+│  ❯ Send message to the project coordinator                                                       │
+│                                                                                                  │
+╰─ Talk space ─ Open agent alt+o ─ Stop ctrl+x ─ Archive ctrl+a ───────────────────────────────────╯
+  enter fold · alt+o go into it · ctrl+s start · space back to the coordinator of all machines
+== Talk: back to the top row's
+ herdr-projects  proj · PRJ
+ All machines │ All 1   Coords 0   To do 1
+ ○ ▾ All machines  2 machines · 1 task
+   ○ ▾ HOST
+     ○ ▾ proj
+   ○ ▾ vm
+▌    ○ ▾ expeditions-board
+
+
+
+
+
+
+
+╭─  All machines  · Machines coordinator ──────────────────────────────────────────────────────────╮
+│                                                                                                  │
+│  ❯ Ask it something, e.g. "what's left to do here?"                                              │
+│                                                                                                  │
+╰─ Talk space ─ Open agent alt+o ─ Stop ctrl+x ─ Archive ctrl+a ───────────────────────────────────╯
+  space talk to expeditions-board's coordinator · enter fold · alt+o go into it · ctrl+o autopilot

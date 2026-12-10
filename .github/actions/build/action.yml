@@ -1,0 +1,73 @@
+# Builds one release file of the board (release.yml's linux and macos jobs), in a checkout of the release's tag: checks
+# the tag is the version of Cargo.toml and herdr-plugin.toml, builds `target`, names the file `file` with its `.sha256`
+# beside it, runs it when this machine can (`runs`: it must say the release's version), checks a Linux file is static,
+# and uploads both as an artifact named `file`. `zig`: built with cargo-zigbuild (aarch64 Linux on GitHub's x86_64 runner).
+name: Build a release file
+description: Build, name, check and upload one release file
+inputs:
+  target: { description: The Rust target, required: true }
+  file: { description: The file's name, herdr-projects-<os>-<arch>, required: true }
+  zig: { description: Build with cargo-zigbuild, default: "false" }
+  runs: { description: Run the file and check its version, default: "false" }
+runs:
+  using: composite
+  steps:
+    - name: Check the tag is the version in Cargo.toml and herdr-plugin.toml
+      shell: bash
+      run: |
+        version="${TAG#v}"
+        grep -qx "version = \"$version\"" Cargo.toml || { echo "::error::Cargo.toml's version is not $version"; exit 1; }
+        grep -qx "version = \"$version\"" herdr-plugin.toml || { echo "::error::herdr-plugin.toml's version is not $version"; exit 1; }
+
+    - name: Install Rust
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal --target ${{ inputs.target }}
+        rustup default stable
+
+    - name: Install musl-gcc (for the static Linux file)
+      if: contains(inputs.target, 'linux') && inputs.zig != 'true'
+      shell: bash
+      run: command -v musl-gcc || { sudo apt-get update -q && sudo apt-get install -y -q musl-tools; }
+
+    - name: Install zig and cargo-zigbuild (to build for aarch64 Linux on the x86_64 runner)
+      if: inputs.zig == 'true'
+      shell: bash
+      run: |
+        python3 -m pip install --user --break-system-packages ziglang cargo-zigbuild
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+    - name: Build
+      shell: bash
+      run: |
+        if [ "${{ inputs.zig }}" = true ]; then cargo zigbuild --release --locked --target ${{ inputs.target }}
+        else cargo build --release --locked --target ${{ inputs.target }}; fi
+
+    - name: Name the file and write its checksum
+      shell: bash
+      run: |
+        mkdir dist
+        cp target/${{ inputs.target }}/release/herdr-projects dist/${{ inputs.file }}
+        cd dist && shasum -a 256 ${{ inputs.file }} > ${{ inputs.file }}.sha256 && cat ${{ inputs.file }}.sha256
+
+    - name: Check it runs and says the release's version
+      if: inputs.runs == 'true'
+      shell: bash
+      env:
+        HERDR_PROJECTS_INLINE: "1"
+        HERDR_PROJECTS_HOME: ${{ runner.temp }}/sw
+      run: |
+        out=$(dist/${{ inputs.file }} version)
+        echo "$out"
+        case "$out" in "herdr-projects ${TAG#v} "*) ;; *) echo "::error::expected herdr-projects ${TAG#v}"; exit 1 ;; esac
+
+    - name: Check the Linux file is static
+      if: contains(inputs.target, 'linux')
+      shell: bash
+      run: file dist/${{ inputs.file }} | tee /dev/stderr | grep -q "statically linked\|static-pie linked"
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.file }}
+        path: dist/*
+        if-no-files-found: error
