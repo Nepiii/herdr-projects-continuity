@@ -21,7 +21,7 @@ pub fn list(tasks: Vec<Obj>, a: &Args, line: &dyn Fn(&Obj, &str, bool) -> String
     let mut silent_ones = vec![];
     for h in if a.flags.b("here") { vec![] } else { lists() } {
         match h.answer {
-            Ok(theirs) => for t in theirs.iter().filter(|t| wanted(t, &name(&h.label, t), a, &q)) {
+            Ok(theirs) => for t in theirs.iter().filter(|t| wanted(t, &format!("{} {}:{}", name(&h.label, t), h.label, t.s("id")), a, &q)) {
                 let mut b = brief(t);
                 if let Some(o) = b.as_object_mut() { o.put("id", format!("{}:{}", h.label, t.s("id"))); o.put("machine", h.label.clone()); }
                 v.push(b);

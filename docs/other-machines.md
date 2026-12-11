@@ -126,7 +126,8 @@ named on a line of its own with why (`vm-b did not answer: cannot connect (it re
 
 `details`, `tell`, `approve`, `retry`, `stop`, `archive` and `delegate` take another machine's task by its full name
 (`vm-b:WEB-108`). A key or an id given alone (`WEB-108`, `web/108`) that this machine does not have is
-looked for on the other machines: the one that has it gets the command. When several have it, the command is
+looked for on the other machines: the one that has it gets the command, and a machine that did not answer is still
+named on a line of its own. When several have it, the command is
 refused and names each one in full. A name this machine has is always this machine's task, even when another machine
 has a task by that name too: no other machine is asked. When none has it, the refusal names each machine that did not answer.
 

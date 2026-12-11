@@ -34,7 +34,9 @@ fn shown_of(id: &str) -> Value { board(true).into_iter().find(|t| t.s("id") == i
 
 pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
     // A task named alone that is not here but on one other machine: named with that machine (remote/everywhere.rs).
-    let located = crate::remote::everywhere::located(cmd, &a.pos)?.map(|r| { let mut p = a.pos.clone(); p[1] = r; p });
+    // Not for `archive --done` or `--repo`, which take no id and refuse one here.
+    let whole = cmd == "archive" && ["done", "repo", "on"].iter().any(|k| a.flags.has(k));
+    let (located, silent) = match if whole { None } else { crate::remote::everywhere::located(cmd, &a.pos)? } { Some((r, s)) => { let mut p = a.pos.clone(); p[1] = r; (Some(p), s) } None => (None, vec![]) };
     let (pos, flags) = (located.as_ref().unwrap_or(&a.pos), &a.flags);
     let need = |n: usize, what: &str| -> Res<String> { match pos.get(n).filter(|s| !s.is_empty()) { Some(s) => Ok(s.clone()), None => crate::fail!("{cmd} needs {what}. Try: herdr-projects help") } };
     let rest = |n: usize| pos.iter().skip(n).cloned().collect::<Vec<_>>().join(" ");
@@ -47,7 +49,7 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
     let set = pos.get(1).filter(|_| ["set", "unset"].contains(&cmd)).map(String::as_str);
     crate::limits::budget::settings(set.into_iter().chain(flags.keys().map(String::as_str)))?;
     // Another machine's task (`vm-b:web/7`): the action is that machine's (remote/act.rs).
-    if let Some(out) = crate::remote::act::far_command(cmd, pos, flags, pilot.is_some())? { if let Some(co) = &pilot { crate::autopilot::allow::note(co, cmd, pos); } return Ok(out); }
+    if let Some((v, said)) = crate::remote::act::far_command(cmd, pos, flags, pilot.is_some())? { if let Some(co) = &pilot { crate::autopilot::allow::note(co, cmd, pos); } return Ok((v, silent.iter().fold(said, |s, l| format!("{s}\n{l}")))); }
     let changes_wait = ["approve", "again", "archive", "delegate", "finish", "fix", "merge-then", "pick", "reopen", "report", "retry", "review", "start", "stop", "tell"];
     let _actor = changes_wait.contains(&cmd).then(|| crate::who_speaks::resolution(crate::who_speaks::speaker()));
     let out = match cmd {

@@ -38,11 +38,12 @@ pub fn silent(label: &str, why: &str) -> String { unanswered(label, &json!({ "li
 
 /// The commands that reach another machine's task by a name given alone (remote/act.rs).
 pub fn reaches(cmd: &str) -> bool { super::act::ACTIONS.iter().any(|(c, _)| *c == cmd) }
-/// The command's task, named without a machine and not on this one: named by the one other machine that has it
-/// (`vm-b:WEB-108`), so the command goes there. None: nothing to change (named with its machine, found here, or not a
+/// The command's task, named without a machine and not on this one: named by the one other machine that has it, by
+/// its id there (`vm-b:web/108`, which its repo's settings are found by), so the command goes there, with a line for
+/// each machine that did not answer. None: nothing to change (named with its machine, found here, or not a
 /// command that reaches another machine). Found on several: refused, each full name said. Found nowhere: refused as
 /// this machine refuses it, with each machine that did not answer named.
-pub fn located(cmd: &str, pos: &[String]) -> Res<Option<String>> {
+pub fn located(cmd: &str, pos: &[String]) -> Res<Option<(String, Vec<String>)>> {
     let Some(r) = pos.get(1).filter(|r| reaches(cmd) && !r.is_empty()) else { return Ok(None) };
     if crate::after::far::split(r).is_some() { return Ok(None); }
     let Err(here) = crate::store::tasks::find(r) else { return Ok(None) };
@@ -52,14 +53,14 @@ pub fn located(cmd: &str, pos: &[String]) -> Res<Option<String>> {
     let (mut found, mut silent_ones) = (vec![], vec![]);
     for (label, a) in asked.into_iter().filter_map(|h| h.join().ok()) {
         match a {
-            Ok(tasks) => found.extend(tasks.iter().filter(|t| t.b("found")).map(|t| format!("{label}:{}", if t.b("name") { t.t("name") } else { t.t("id") }))),
+            Ok(tasks) => found.extend(tasks.iter().filter(|t| t.b("found")).map(|t| (format!("{label}:{}", t.t("id")), format!("{label}:{}", if t.b("name") { t.t("name") } else { t.t("id") })))),
             Err(why) => silent_ones.push(silent(&label, &why)),
         }
     }
     match found.len() {
-        1 => Ok(found.pop()),
+        1 => Ok(found.pop().map(|(id, _)| (id, silent_ones))),
         0 if silent_ones.is_empty() => Err(here),
         0 => crate::fail!("{} ({})", here.msg, silent_ones.join("; ")),
-        _ => crate::fail!("{r} is on several machines: {}. Name the one you mean.", found.join(", ")),
+        _ => crate::fail!("{r} is on several machines: {}. Name the one you mean.", found.iter().map(|f| f.1.as_str()).collect::<Vec<_>>().join(", ")),
     }
 }

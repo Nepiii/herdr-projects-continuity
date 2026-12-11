@@ -60,7 +60,7 @@ fn a_task_named_alone_is_found_on_the_other_machine_and_refused_when_several_hav
     let (d, _) = run(&["details", "WEB-108"]).unwrap();
     assert_eq!(d.at("task").s("title"), "Far work");
     let (who, what, req) = far.asked().last().cloned().unwrap();
-    assert_eq!((who.as_str(), what.as_str(), req.s("action"), req.s("id")), ("vm-a", "do", "details", "WEB-108"));
+    assert_eq!((who.as_str(), what.as_str(), req.s("action"), req.s("id")), ("vm-a", "do", "details", "web/108"));
     // Found nowhere: refused as here, with the machine that did not answer named.
     far.answers("vm-a", "after", &json!({ "ok": true, "tasks": [{ "ref": "WEB-999", "found": false, "msg": "No task WEB-999" }] }));
     assert_eq!(run(&["details", "WEB-999"]).unwrap_err(), "No task WEB-999 (vm-b did not answer: cannot connect (it refused the connection))");
@@ -75,4 +75,29 @@ fn a_task_named_alone_is_found_on_the_other_machine_and_refused_when_several_hav
     let n = far.asked().len();
     let (d, _) = run(&["details", &short(&id)]).unwrap();
     assert_eq!((d.at("task").s("id"), far.asked().len()), (id.as_str(), n));
+}
+
+#[test]
+fn a_name_alone_with_archive_done_is_refused_here_and_nothing_goes_to_another_machine() {
+    let (_w, far) = two_machines();
+    found(&far, "vm-a", "web/108", "WEB-108");
+    far.answers("vm-a", "do", &json!({ "ok": true, "msg": "web/108: archived" }));
+    let n = far.asked().len();
+    assert!(run(&["archive", "WEB-108", "--done"]).unwrap_err().starts_with("archive --done takes no id"));
+    assert!(far.asked()[n..].iter().all(|(_, what, _)| what != "do"), "{:?}", far.asked());
+}
+
+#[test]
+fn a_name_found_elsewhere_goes_there_by_its_id_and_a_silent_machine_is_still_named() {
+    let (_w, far) = two_machines();
+    found(&far, "vm-a", "web/108", "WEB-108");
+    far.answers("vm-a", "do", &json!({ "ok": true, "msg": "web/108: told" }));
+    let (_, said) = run(&["tell", "web/108", "hello"]).unwrap();
+    let (_, _, req) = far.asked().last().cloned().unwrap();
+    assert_eq!((req.s("action"), req.s("id")), ("tell", "web/108"));
+    assert!(req.at("settings").is_object() || req.at("settings").is_array(), "{req}");
+    assert!(said.ends_with("\nvm-b did not answer: cannot connect (it refused the connection)"), "{said}");
+    // The id list --json gives is found by --query too.
+    let (_, said) = run(&["list", "--query", "vm-a:web/108"]).unwrap();
+    assert!(said.starts_with("vm-a:WEB-108"), "{said}");
 }
