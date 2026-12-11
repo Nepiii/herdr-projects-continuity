@@ -44,6 +44,13 @@ fn add(a: &mut [usize; 7], b: &[usize; 7]) { for (x, y) in a.iter_mut().zip(b) {
 fn far(c: &Client, label: &str, m: &Remote, pcs: &[Pc]) -> (Value, Option<[usize; 7]>) {
     let name = pc_of(&m.machine, pcs).map(|p| p.name).unwrap_or_else(|| label.to_string());
     if m.ok { let n = with_coords(count(&m.items), c, label); return (entry(label, &name, &n, format!("{name}'s board: {}", line(&n))), Some(n)); }
+    // Silent now, but its tasks as last seen are still counted (board/update/mute.rs).
+    if crate::board::update::mute::kept(m) {
+        let n = count(&m.items);
+        let mut e = entry(label, &name, &n, crate::board::update::mute::line(m, crate::clock::now()));
+        e["line"] = json!(format!("not reachable · {}", line(&n))); e["off"] = json!(true);
+        return (e, Some(n));
+    }
     let Some(why) = &m.why else { return (json!({ "scope": label, "name": name, "dot": "", "line": "asking…", "title": format!("Asking {name} for its board") }), None) };
     let detail: Vec<String> = std::iter::once(why.t("line")).chain(why.arr("detail").iter().map(|d| d.as_str().unwrap_or("").to_string())).filter(|d| !d.is_empty()).collect();
     (json!({ "scope": label, "name": name, "dot": "", "line": "not reachable", "off": true, "title": format!("{name} is not reachable: {}", detail.join("\n")) }), None)

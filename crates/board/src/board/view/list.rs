@@ -63,6 +63,12 @@ pub fn unread_lines(s: &State, width: usize) -> Vec<Inked> {
     let whole = s.scope != "*";
     let mut out = vec![];
     for m in all.into_iter().filter(|m| !m.ok) {
+        // It answered before: its tasks stay in the list, as last seen; one line says since when it does not answer.
+        if crate::board::update::mute::kept(m) {
+            let line = crate::text::clean(&crate::board::update::mute::line(m, crate::clock::now()));
+            out.extend(Inked::of(line, Ink::Yellow).wrap(width.saturating_sub(2).max(10)).into_iter().map(|l| Inked::plain(" ").add(l)));
+            continue;
+        }
         if s.fixed_scope {
             let reason = m.why.as_ref().map(|w| format!("{}.", w.s("line"))).unwrap_or_else(|| "asking for its tasks…".into());
             let line = crate::text::clean(&format!("{}: {reason}", m.machine.label));

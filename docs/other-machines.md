@@ -70,13 +70,38 @@ vm-b     does not answer: herdr-projects is not found there  (exedev@vm-b)
     …
 ```
 
+Under each other machine it also says since when it does not answer (and when it last did), and its last outages
+with how long each lasted:
+
+```
+vm-a     answers · herdr-projects 0.2.0 · 136 tasks  (exedev@vm-a)
+    last outages: 10/12 22:14 → 10/12 23:02 (48m), 09:12 → 09:40 (28m)
+```
+
+These are noted in `machine-outages.json` in the board's data folder, each time a board or this command asks a machine:
+an outage starts at the first ask that failed and ends at the first that answered. While nothing asks (no board open),
+nothing is noted, so an outage only covers what was seen. The last ten of each machine are kept.
+
 For this machine it runs the same login shell with a bare environment (the account, its shell and a short PATH, which is
 what SSH gives). So you can see on the machine itself whether another one could ask it. `--json` gives the same as data.
 
 ## When a machine does not answer
 
-It is never shown as a machine with no tasks. Where its tasks would be, on the terminal board and the web board, one
-line says so, with the reason:
+It is never shown as a machine with no tasks.
+
+**A machine that answered before keeps its tasks on the board**, on the terminal and the web board: each stays where it
+was (a question, a task that needs you, one ready to approve or one that failed stays under its group), and says when
+its machine last sent it, before anything else it says: `last seen 14:32`. One line above the list says since when the
+machine is silent and why:
+
+```
+vm-a does not answer since 14:35 (cannot connect (it refused the connection)): its tasks as last seen at 14:32.
+```
+
+The board keeps the last list each machine sent in its data folder (`machines/<label>.json`, written at most once a
+minute): a board opened while a machine is silent shows that list. When the machine answers again, the marks go.
+
+**A machine never read** (or with no list kept) has, where its tasks would be, one line with the reason:
 
 ```
 vm-a: herdr-projects is not found there.
