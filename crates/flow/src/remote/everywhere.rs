@@ -1,8 +1,8 @@
 //! `list` on every machine (docs/other-machines.md): the tasks of each other machine that answers, each named by its
-//! machine first (`vm-b:WEB-108`), the machine named whole where two share a first DNS part (remote/resolve.rs). A
-//! machine that does not answer is named with why, never left out. Only the command line asks: never the door, so two
+//! machine first (`vm-b:WEB-108`), by the name `herdr-projects machines` gives it (remote/resolve.rs). A machine that
+//! does not answer is named with why, never left out. Only the command line asks: never the door, so two
 //! machines that know each other never ask each other in a loop.
-use super::resolve::{name_among, others};
+use super::resolve::others;
 use super::why::{not_list, unanswered};
 use super::ask;
 use crate::json::*;
@@ -15,8 +15,7 @@ pub struct Heard { pub label: String, pub answer: Result<Vec<Obj>, String> }
 
 /// Every other machine's tasks, each asked on a thread of its own, in the board's order of machines.
 pub fn lists() -> Vec<Heard> {
-    let all = others();
-    let asked: Vec<_> = all.iter().cloned().map(|m| { let label = name_among(&m, &all); std::thread::spawn(move || {
+    let asked: Vec<_> = others().into_iter().map(|m| { let label = m.label.clone(); std::thread::spawn(move || {
         let answer = match ask(&m, "list", None, ASK_MS) {
             Ok(j) if j.at("tasks").is_array() => Ok(j.arr("tasks").iter().filter_map(|t| t.as_object().cloned()).collect()),
             Ok(j) => Err(not_list(&j, &label, &m.target).t("line")),

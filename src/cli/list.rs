@@ -1,6 +1,6 @@
 //! `list` on the command line: this machine's tasks, then each other machine's that answers, named by its machine
 //! first (`vm-b:WEB-108`), and a line for each machine that did not answer, with why (remote/everywhere.rs). `--here`
-//! keeps to this machine. With other machines, this machine's tasks are named by it too (`mac:WEB-1`).
+//! keeps to this machine. This machine's tasks are named by it too (`Mac:WEB-1`), as `herdr-projects machines` names it.
 use super::flags::Args;
 use crate::json::*;
 use crate::remote::everywhere::{lists, name, silent};
@@ -17,11 +17,11 @@ pub fn list(tasks: Vec<Obj>, a: &Args, line: &dyn Fn(&Obj, &str, bool) -> String
     let q = a.flags.get("query").filter(|v| !matches!(v, Value::Bool(_))).map(text).unwrap_or_default().trim().to_lowercase();
     let keys = repo_keys();
     let heard = if a.flags.b("here") { vec![] } else { lists() };
-    // This machine named too, once there are others: the name that `details` and the others take back.
-    let me = if heard.is_empty() { String::new() } else { crate::remote::short_label(&crate::remote::check::hostname()) };
-    let local = |t: &Obj| if me.is_empty() { say_id(t.s("id"), &keys) } else { format!("{me}:{}", say_id(t.s("id"), &keys)) };
+    // This machine named too: the name that `details` and the others take back.
+    let me = crate::remote::resolve::me();
+    let local = |t: &Obj| format!("{me}:{}", say_id(t.s("id"), &keys));
     let mine: Vec<Obj> = tasks.into_iter().filter(|t| wanted(t, &format!("{} {}", tag_of(t.s("id"), &keys), local(t)), a, &q)).collect();
-    let mut v: Vec<Value> = mine.iter().map(|t| { let mut b = brief(t); if let (false, Some(o)) = (me.is_empty(), b.as_object_mut()) { o.put("machine", me.clone()); } b }).collect();
+    let mut v: Vec<Value> = mine.iter().map(|t| { let mut b = brief(t); if let Some(o) = b.as_object_mut() { o.put("machine", me.clone()); } b }).collect();
     let mut lines: Vec<String> = mine.iter().map(|t| line(t, &local(t), false)).collect();
     let mut silent_ones = vec![];
     for h in heard {

@@ -47,7 +47,7 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
     let set = pos.get(1).filter(|_| ["set", "unset"].contains(&cmd)).map(String::as_str);
     crate::limits::budget::settings(set.into_iter().chain(flags.keys().map(String::as_str)))?;
     // Another machine's task (`vm-b:web/7`): the action is that machine's (remote/act.rs).
-    if let Some(f) = &found { if let Some((v, said)) = crate::remote::act::far_command(cmd, f, pos, flags, pilot.is_some())? { if let Some(co) = &pilot { crate::autopilot::allow::note(co, cmd, pos); } return Ok(crate::remote::resolve::with_silent(v, said, &f.silent)); } }
+    if let Some(f) = &found { if let Some((v, said)) = crate::remote::act::far_command(cmd, f, pos, flags, pilot.is_some()).map_err(|e| crate::remote::resolve::with_lines(e, &f.silent))? { if let Some(co) = &pilot { crate::autopilot::allow::note(co, cmd, pos); } return Ok(crate::remote::resolve::with_silent(v, said, &f.silent)); } }
     let changes_wait = ["approve", "again", "archive", "delegate", "finish", "fix", "merge-then", "pick", "reopen", "report", "retry", "review", "start", "stop", "tell"];
     let _actor = changes_wait.contains(&cmd).then(|| crate::who_speaks::resolution(crate::who_speaks::speaker()));
     let out = match cmd {

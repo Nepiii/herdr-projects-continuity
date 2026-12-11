@@ -14,8 +14,9 @@ pub const HELP: &str = r#"herdr-projects: a work board for herdr
                                       take an open pull request that was opened outside the board through its check,
                                       review, QA and merge, on its own branch; an agent starts only for work sent back
   herdr-projects list [--archived] [--all] [--pinned] [--query TEXT] [--here] [--json]
-                                      (with every other machine's tasks, named vm-b:WEB-108, and a line for a machine
-                                       that did not answer; --here: this machine's only)
+                                      (every task named by its machine, Mac:WEB-1, with every other machine's,
+                                       VM:WEB-108, and a line for a machine that did not answer; --here: this
+                                       machine's only. An action takes another machine's task by its full id)
   herdr-projects report <id> --state idle|working|blocked|ready|dropped|done|error [--kind question|permission|auth|other]
                          [--msg TEXT] [--suggest TEXT] [--title TEXT]
                          blocked: --motif regle-metier|acces|message-tiers|outil-en-panne|choix-code-local|test-local

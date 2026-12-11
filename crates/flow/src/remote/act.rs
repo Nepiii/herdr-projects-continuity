@@ -13,7 +13,10 @@ pub const ACTIONS: [(&str, &str); 8] = [("tell", "tell"), ("retry", "retry"), ("
 /// `by_autopilot`: it runs in an autopilot turn, and that machine holds its yes to the rules of one (remote.rs: door).
 pub fn far_command(cmd: &str, found: &super::resolve::Found, pos: &[String], flags: &Obj, by_autopilot: bool) -> Res<Option<(Value, String)>> {
     let Some(m) = &found.machine else { return Ok(None) };
-    let Some((_, action)) = ACTIONS.iter().find(|(c, _)| *c == cmd) else { crate::fail!("{} is a task of {}: {cmd} works on this machine's tasks only. Nothing was done.", found.full(), found.name) };
+    let Some((_, action)) = ACTIONS.iter().find(|(c, _)| *c == cmd) else { crate::fail!("{} is a task of {}: {cmd} works on this machine's tasks only. Nothing was done.", found.full(), m.label) };
+    // Only what the request carries: any other flag (`--after`, `--now`, a setting) would be dropped on the way.
+    let carried: &[&str] = match *action { "approve" => &["json", "anyway"], "show" => &["json", "task"], _ => &["json"] };
+    if let Some(k) = flags.keys().find(|k| !carried.contains(&k.as_str())) { crate::fail!("--{k} does not go with another machine's task ({}): {cmd} it there, on {}. Nothing was done.", found.full(), m.label); }
     let rid = found.id.as_str();
     let text = pos.iter().skip(2).cloned().collect::<Vec<_>>().join(" ");
     // An autopilot turn's yes is an action of its own there, `pilot-approve`, which only a machine that checks it knows:
@@ -24,7 +27,7 @@ pub fn far_command(cmd: &str, found: &super::resolve::Found, pos: &[String], fla
         let repo = rid.split('/').next().unwrap_or("").to_string();
         req.put("settings", crate::store::settings::lookup::to_send(&repo, &crate::store::settings::places::yours())); req.put("from", super::check::hostname());
     }
-    let label = &found.name;
+    let label = &m.label;
     match super::ask(m, "do", Some(&Value::Object(req)), 30000) {
         Err(why) => crate::fail!("{}", super::why::unanswered(label, &why)),
         // `details`: where it stands there, whole, as `details` says it of a task here; `show`: its settings there.
