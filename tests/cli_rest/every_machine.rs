@@ -54,7 +54,7 @@ fn list_holds_the_tasks_of_every_machine_that_answers_and_names_the_one_that_doe
 
 #[test]
 fn a_task_named_alone_is_found_on_the_other_machine_and_refused_when_several_have_it() {
-    let (_w, far) = two_machines();
+    let (w, far) = two_machines();
     found(&far, "vm-a", "web/108", "WEB-108");
     far.answers("vm-a", "do", &json!({ "ok": true, "details": { "task": { "id": "web/108", "title": "Far work" } } }));
     let (d, _) = run(&["details", "WEB-108"]).unwrap();
@@ -70,4 +70,9 @@ fn a_task_named_alone_is_found_on_the_other_machine_and_refused_when_several_hav
     let n = far.asked().len();
     assert_eq!(run(&["tell", "WEB-108", "hello"]).unwrap_err(), "WEB-108 is on several machines: vm-a:WEB-108, vm-b:WEB-108. Name the one you mean.");
     assert!(far.asked()[n..].iter().all(|(_, what, _)| what == "after"), "nothing was sent: {:?}", far.asked());
+    // A task of this machine is this machine's: no one is asked.
+    let id = w.add("Mine here");
+    let n = far.asked().len();
+    let (d, _) = run(&["details", &short(&id)]).unwrap();
+    assert_eq!((d.at("task").s("id"), far.asked().len()), (id.as_str(), n));
 }
