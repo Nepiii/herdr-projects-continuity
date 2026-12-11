@@ -44,38 +44,48 @@ fn none_said() -> String {
     let off = crate::store::settings::lookup::setting("board.machines", None) == json!("none");
     if off { "Other machines are off (unset board.machines turns them on).".into() } else { "No other machines. Add one with: herdr machine add <name> <ssh target>  (or name them in the board.machines setting).".into() }
 }
-/// Refresh this machine's rows or record why it could not be read.
+/// Refresh this machine's rows or record why it could not be read. One that stops answering keeps the tasks it last
+/// sent, each marked with when that was (mute.rs); one never read is said to be asked, or why it cannot be.
 pub fn answered(s: &mut State, label: &str, answer: Result<Value, Value>) {
     let now = s.now;
     let Some(m) = s.remotes.get_mut(label) else { return };
     m.busy = false;
     match answer {
-        Ok(j) if j.at("tasks").is_array() => {
-            m.ok = true; m.why = None; m.version = j.t("version"); m.coord = j.at("coordinator").clone(); m.coords = j.at("coordinators").clone(); m.pilots = j.at("autopilot").clone(); m.sidebar = sidebar::read(j.at("sidebar"));
-            m.archived = j.arr("archived").iter().map(text).collect();
-            m.pins = crate::store::pins::Pins::read(j.at("pins"));
-            m.health = j.arr("health").to_vec();
-            m.projects = j.at("projects").as_array().map(|a| a.iter().map(text).collect());
-            m.briefs = j.at("briefs").as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
-            let mc = m.machine.clone();
-            m.items = j.arr("tasks").iter().filter_map(|x| x.as_object()).map(|x| {
-                let mut r = crate::shown::states::as_row(x);
-                r.put("id", format!("{label}:{}", x.s("id"))); r.put("rid", x.s("id")); r.put("host", label);
-                r.put("machineVersion", mc.label.clone()); std::sync::Arc::new(r)
-            }).collect();
-            m.autos = j.arr("automations").iter().filter_map(|x| x.as_object()).filter(|x| x.b("id") && x.b("name")).map(|x| {
-                let mut a = x.clone();
-                a.put("row", format!("{label}:auto:{}", x.s("id"))); a.put("host", label);
-                let oldest_first: Vec<Value> = a.at("shown").arr("firings").iter().rev().cloned().collect();
-                a.put("rowNow", serde_json::to_value(crate::automations::show::row_of(x, now, Some(&oldest_first))).unwrap_or(Value::Null));
-                a
-            }).collect();
-        }
-        Ok(j) => { m.ok = false; m.fail_at = now; m.items.clear(); m.autos.clear(); m.archived.clear(); m.pins = Default::default(); m.health.clear(); m.briefs.clear(); m.projects = None; m.coord = Value::Null; m.why = Some(not_list(&j, &m.machine.label, &m.machine.target)); }
-        Err(why) => { m.ok = false; m.fail_at = now; m.items.clear(); m.autos.clear(); m.archived.clear(); m.pins = Default::default(); m.health.clear(); m.briefs.clear(); m.projects = None; m.coord = Value::Null; m.why = Some(if why.is_null() { unknown(&m.machine.label, &m.machine.target) } else { why }); }
+        Ok(j) if j.at("tasks").is_array() => { read(m, label, &j, now); m.seen_at = now; }
+        Ok(j) => { let why = not_list(&j, &m.machine.label, &m.machine.target); failed(m, label, why, now); }
+        Err(why) => { let why = if why.is_null() { unknown(&m.machine.label, &m.machine.target) } else { why }; failed(m, label, why, now); }
     }
     relist(s);
     if super::pending::polled(s, label) { relist(s); }
+}
+fn failed(m: &mut Remote, label: &str, why: Value, now: i64) {
+    if m.seen_at == 0 { if let Some((at, j)) = crate::remote::last_list::last(label) { read(m, label, &j, now); m.seen_at = at; } }
+    if m.down_at == 0 { m.down_at = now; }
+    m.ok = false; m.fail_at = now; m.why = Some(why);
+    if m.seen_at == 0 { m.items.clear(); m.autos.clear(); m.archived.clear(); m.pins = Default::default(); m.health.clear(); m.briefs.clear(); m.projects = None; m.coord = Value::Null; return; }
+    super::mute::stamp(m);
+}
+/// A machine's list, read into its record.
+fn read(m: &mut Remote, label: &str, j: &Value, now: i64) {
+    m.ok = true; m.down_at = 0; m.why = None; m.version = j.t("version"); m.coord = j.at("coordinator").clone(); m.coords = j.at("coordinators").clone(); m.pilots = j.at("autopilot").clone(); m.sidebar = sidebar::read(j.at("sidebar"));
+    m.archived = j.arr("archived").iter().map(text).collect();
+    m.pins = crate::store::pins::Pins::read(j.at("pins"));
+    m.health = j.arr("health").to_vec();
+    m.projects = j.at("projects").as_array().map(|a| a.iter().map(text).collect());
+    m.briefs = j.at("briefs").as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+    let mc = m.machine.clone();
+    m.items = j.arr("tasks").iter().filter_map(|x| x.as_object()).map(|x| {
+        let mut r = crate::shown::states::as_row(x);
+        r.put("id", format!("{label}:{}", x.s("id"))); r.put("rid", x.s("id")); r.put("host", label);
+        r.put("machineVersion", mc.label.clone()); std::sync::Arc::new(r)
+    }).collect();
+    m.autos = j.arr("automations").iter().filter_map(|x| x.as_object()).filter(|x| x.b("id") && x.b("name")).map(|x| {
+        let mut a = x.clone();
+        a.put("row", format!("{label}:auto:{}", x.s("id"))); a.put("host", label);
+        let oldest_first: Vec<Value> = a.at("shown").arr("firings").iter().rev().cloned().collect();
+        a.put("rowNow", serde_json::to_value(crate::automations::show::row_of(x, now, Some(&oldest_first))).unwrap_or(Value::Null));
+        a
+    }).collect();
 }
 /// The machines in the order of herdr's sidebar: worked out again whenever the list is. The other machine whose sidebar
 /// it is stays the one followed before also while it has not answered yet (the board just opened).

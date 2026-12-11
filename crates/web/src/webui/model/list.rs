@@ -46,6 +46,11 @@ pub fn auto_row_of(s: &State, t: &Theme, a: &Obj, now: i64) -> Value {
 pub fn unread(s: &State) -> Vec<Value> {
     let all = crate::board::update::remotes::in_view(s);
     all.into_iter().filter(|m| !m.ok).map(|m| match &m.why {
+        // It answered before: its tasks stay in the list, as last seen (board/update/mute.rs).
+        Some(w) if crate::board::update::mute::kept(m) => {
+            let d: Vec<String> = w.arr("detail").iter().map(text).collect();
+            json!({ "machine": m.machine.label, "line": crate::board::update::mute::line(m, crate::clock::now()), "detail": d, "asking": false, "seenAt": m.seen_at })
+        }
         Some(w) => {
             let mut d: Vec<String> = w.arr("detail").iter().map(text).collect();
             if w.b("said") { d.push(String::new()); d.push("What came back:".into()); d.extend(w.s("said").split('\n').map(|l| format!("  {l}"))); }

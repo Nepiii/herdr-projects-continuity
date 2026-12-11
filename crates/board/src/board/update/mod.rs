@@ -111,6 +111,7 @@ pub mod landing;
 pub mod link;
 pub mod menu;
 pub mod mouse;
+pub mod mute;
 mod open_task;
 pub mod paste;
 pub mod pending;

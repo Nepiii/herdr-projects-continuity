@@ -14,6 +14,8 @@ pub mod carry;
 pub mod check;
 pub mod control;
 pub mod lookup;
+pub mod last_list;
+pub mod outages;
 pub mod own_names;
 pub mod pins;
 pub mod projects;
@@ -102,13 +104,18 @@ pub fn ask_list_for(m: &Machine, ms: u64, can_ring: bool) -> Result<Value, Value
     let from = crate::notify::far::would_tell(can_ring).then(|| { crate::notify::far::board_here(); json!({ "from": crate::util::hostname() }) }); // it listens (notify/far.rs)
     let mut answer = ask(m, "list", from.as_ref(), ms);
     // What a board heard is what the main Coordinator's autopilot sees of that machine (autopilot/heard.rs).
-    if let Ok(j) = &answer { crate::autopilot::heard::heard(&m.label, j); }
+    if let Ok(j) = &answer { crate::autopilot::heard::heard(&m.label, j); last_list::keep(&m.label, j); }
+    outages::note(&m.label, said(&m.label, &m.target, &answer).as_deref());
     if let Ok(j) = &mut answer {
         if j.at("tasks").is_array() && j.get("sidebar").is_none() { if let Some(l) = sidebar::asked(m) { j["sidebar"] = l; } }
         if let Some(l) = j.get_mut("sidebar") { sidebar::looked_up(l); }
         crate::notify::far::heard(&m.label, j, can_ring, |r| ask(m, "told", Some(r), ms));
     }
     answer
+}
+/// Why a machine's answer is no list of tasks, in its line; None: it answered with its tasks.
+pub fn said(label: &str, target: &str, answer: &Result<Value, Value>) -> Option<String> {
+    match answer { Ok(j) if j.at("tasks").is_array() => None, Ok(j) => Some(why::not_list(j, label, target).t("line")), Err(w) => Some(w.t("line")) }
 }
 /// Entering a remote task's agent: SSH to that machine and `herdr agent attach <pane id>` there, in the board's own
 /// terminal. The board can close this single attachment without using the enclosing Herdr client's prefix.

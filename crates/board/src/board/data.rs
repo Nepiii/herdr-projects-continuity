@@ -24,7 +24,11 @@ pub struct Remote { pub machine: crate::remote::Machine, pub items: Vec<crate::b
     /// Its repos' briefs (docs/PROJECT.md), by repo, as it read them (brief.rs): its projects' rows say where each stands.
     pub briefs: BTreeMap<String, Value>,
     /// Its projects (store/repos.rs: projects), as it sent them; None from an older version, which sends no list.
-    pub projects: Option<Vec<String>> }
+    pub projects: Option<Vec<String>>,
+    /// When its tasks were last read: while it does not answer, they stay as it last sent them (update/mute.rs).
+    pub seen_at: i64,
+    /// Since when it does not answer (0 while it does).
+    pub down_at: i64 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Data {
