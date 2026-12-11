@@ -51,7 +51,8 @@ pub fn ink_of(kind: &str) -> Ink { match kind { "red" => Ink::Red, "green" => In
 /// What was already so when the board opened rings nothing.
 fn ring(s: &mut State, first: bool, fx: &mut Vec<Effect>) {
     // An event left open for another machine's board, or told there, is not this machine's to ring (notify/far.rs).
-    let here = |r: &Obj| !r.at("notice").b("open") && [String::new(), crate::util::hostname()].contains(&r.at("notice").t("told"));
+    let me = crate::util::hostname();
+    let here = |r: &Obj| !r.at("notice").b("open") && (r.at("notice").s("told").is_empty() || r.at("notice").s("told") == me);
     let newest = s.data.items.iter().filter(|r| !r.b("host") && !r.b("archivedAt") && here(r)).map(|r| r.at("notice").i("at")).chain([s.data.morning, s.data.quota]).max().unwrap_or(0);
     if first || s.rang == 0 { s.rang = newest.max(s.now); return; }
     if newest <= s.rang { return; }

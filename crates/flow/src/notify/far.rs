@@ -59,11 +59,11 @@ pub fn heard(label: &str, answer: &mut Value, can_ring: bool, ask: impl Fn(&Valu
 }
 /// The same, from the machine named `me`.
 pub fn heard_as(me: &str, label: &str, answer: &mut Value, can_ring: bool, ask: impl Fn(&Value) -> Result<Value, Value>) -> usize {
-    let how = setting_text("board.notify", None);
-    if how == "none" || (how == "bell" && !can_ring) { return 0; }
     let events: Vec<Value> = answer.arr("tasks").iter().filter(|t| t.at("notice").b("open") && !t.b("archivedAt"))
         .map(|t| { let n = t.at("notice"); json!({ "id": t.at("id"), "event": n.at("event"), "stage": n.at("stage"), "at": n.at("at") }) }).collect();
     if events.is_empty() { return 0; }
+    let how = setting_text("board.notify", None);
+    if how == "none" || (how == "bell" && !can_ring) { return 0; }
     // A machine on an older program does not know the request: it tells its own events itself, as it always did.
     let Ok(j) = ask(&json!({ "from": me, "events": events })) else { return 0 };
     let won = j.arr("told").to_vec();
