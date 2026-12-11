@@ -15,8 +15,19 @@ fn iana_shaped(name: &str) -> bool {
 }
 /// The zone a name stands for: an IANA name with a zone file here, never a POSIX rule or a path.
 pub(crate) fn zone_named(name: &str) -> Option<Zone> {
-    if !iana_shaped(name) || !DIRS.iter().any(|d| Path::new(d).join(name).is_file()) { return None; }
+    if !iana_shaped(name) || !DIRS.iter().any(|d| exact_file(Path::new(d), name)) { return None; }
     tz::TimeZone::from_posix_tz(name).ok().map(Zone::Named)
+}
+/// `name` is a file under `dir` with each part named in this very case: a disk that ignores case (a Mac's) finds
+/// `europe/paris` too, which is no zone.
+fn exact_file(dir: &Path, name: &str) -> bool {
+    let mut at = dir.to_path_buf();
+    for part in name.split('/') {
+        let Ok(list) = std::fs::read_dir(&at) else { return false };
+        if !list.flatten().any(|e| e.file_name().to_str() == Some(part)) { return false; }
+        at.push(part);
+    }
+    at.is_file()
 }
 /// The zone a schedule is read in: its own, else this machine's.
 pub(crate) fn zone_of(trigger: &Value) -> Zone { if trigger.b("tz") { zone_named(trigger.s("tz")).unwrap_or(Zone::Here) } else { Zone::Here } }

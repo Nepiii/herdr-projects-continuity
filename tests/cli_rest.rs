@@ -8,6 +8,9 @@ use sw::cli::flags::{parse, unknown_flags};
 use sw::json::*;
 
 /// A task's `--plan` document and `--proposition`.
+mod every_machine;
+mod every_machine_more;
+mod machine_names;
 mod task_document;
 
 fn argv(args: &[&str]) -> Vec<String> { args.iter().map(|s| s.to_string()).collect() }
