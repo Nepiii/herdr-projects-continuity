@@ -147,20 +147,15 @@ From the board of the machine you are on, another machine's tasks wait for you a
 - **Counted, filtered, ordered.** With every machine shown, the filter row's **Needs you** counts the tasks of every
   machine, the Needs you filter shows them all, and in each machine's part of the list the tasks that need you come
   first.
-- **Told once, by the machine you are on.** When another machine's task starts to wait for you (a question, needs you,
-  ready to approve, failed), the board that hears it tells you with this machine's own `board.notify`: the bell, or
-  your command, with `HERDR_PROJECTS_ID` set to `<machine>:<id>` (what `tell` and `details` take). Each event is told
-  once in all, however many boards on however many machines hear it: the first board to claim it on the task's machine
-  tells it, and the others do not. While a board of another machine listens to a machine (it asked for its tasks in
-  the last minute) and no board of that machine itself is open, that machine's keeper leaves its new events to the
-  listening board for 90 seconds, then tells them itself if no board took them. With a board open on the machine
-  itself, or none listening from elsewhere, a machine tells its own events at once, as before: with a board open on
-  each of two machines, each machine's own events are told on it, and a third machine's once, by whichever board takes
-  it first. Only a board that would tell counts: one whose `board.notify` is `none` claims nothing and holds nothing
-  back, and the web board, which has no bell, counts only with a command. A board whose claim's answer was lost claims
-  it again at its next poll and tells it then, once; one that never comes back leaves it to the task's machine after 90
-  seconds. With the bell, each event won rings once. A machine on an older version tells its own events, and the board
-  does not.
+- **Told here too.** A task always tells by its own machine's `board.notify`, as before. When another machine's
+  task starts to wait for you (a question, needs you, ready to approve, failed), the board that reads that machine
+  also tells you by this machine's `board.notify`: the bell, or your command, with `HERDR_PROJECTS_ID` set to
+  `<machine>:<id>` (what `tell` and `details` take). Each event is told once on this machine, however many of its
+  boards read it (the terminal board and the web board, which has no bell and tells only by a command); which ones were
+  told is kept here, in `notify-far.json`, and nothing is written on the other machine. What already waits when a
+  machine is first heard is not told. With `board.notify` set on both machines, you are told on both: that is
+  expected. Set it to `none` on the one whose alerts you do not want. A machine that does not answer for a while
+  changes nothing: what started to wait meanwhile is told at its next answer.
 - **Your answer is noted there as yours.** A reply or a decision you give from this board to another machine's task is
   recorded on the task's machine exactly as one given there: your words in the task's `said-by.jsonl` with `by` `you`,
   and the `answered` line of that machine's measures journal with `by` `jean`.

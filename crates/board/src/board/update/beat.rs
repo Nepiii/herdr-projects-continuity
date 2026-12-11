@@ -50,16 +50,13 @@ pub fn ink_of(kind: &str) -> Ink { match kind { "red" => Ink::Red, "green" => In
 /// `board.notify: bell`: the terminal bell, once for each task that newly needs you, is ready to approve or failed, for the choices to reread in the morning, and for a weekly limit reached.
 /// What was already so when the board opened rings nothing.
 fn ring(s: &mut State, first: bool, fx: &mut Vec<Effect>) {
-    // An event left open for another machine's board, or told there, is not this machine's to ring (notify/far.rs).
-    let me = crate::util::hostname();
-    let here = |r: &Obj| !r.at("notice").b("open") && (r.at("notice").s("told").is_empty() || r.at("notice").s("told") == me);
-    let newest = s.data.items.iter().filter(|r| !r.b("host") && !r.b("archivedAt") && here(r)).map(|r| r.at("notice").i("at")).chain([s.data.morning, s.data.quota]).max().unwrap_or(0);
+    let newest = s.data.items.iter().filter(|r| !r.b("host") && !r.b("archivedAt")).map(|r| r.at("notice").i("at")).chain([s.data.morning, s.data.quota]).max().unwrap_or(0);
     if first || s.rang == 0 { s.rang = newest.max(s.now); return; }
     if newest <= s.rang { return; }
     s.rang = newest;
     if s.data.notify == "bell" { fx.push(Effect::Bell); }
 }
-/// `bell`: each event of another machine's task that this machine won the telling of (notify/far.rs) rings once.
+/// `bell`: each event of another machine's task this board told (notify/far.rs) rings once.
 pub fn rang_far(s: &State, told: i64, fx: &mut Vec<Effect>) { if s.data.notify == "bell" { for _ in 0..told.max(0) { fx.push(Effect::Bell); } } }
 /// For a board run as a plain command: its tasks as OSC 7501 records on its own terminal. Output only.
 fn announce(s: &mut State, fx: &mut Vec<Effect>) {
