@@ -6,7 +6,7 @@ use crate::err::Res;
 use crate::json::*;
 
 /// The commands that reach another machine's task, and the door's action for each.
-const ACTIONS: [(&str, &str); 7] = [("tell", "tell"), ("retry", "retry"), ("stop", "stop"), ("archive", "archive"), ("approve", "approve"), ("delegate", "delegate"), ("details", "details")];
+pub const ACTIONS: [(&str, &str); 7] = [("tell", "tell"), ("retry", "retry"), ("stop", "stop"), ("archive", "archive"), ("approve", "approve"), ("delegate", "delegate"), ("details", "details")];
 /// Some: the command named another machine's task, and this is what that machine answered.
 /// `by_autopilot`: it runs in an autopilot turn, and that machine holds its yes to the rules of one (remote.rs: door).
 pub fn far_command(cmd: &str, pos: &[String], flags: &Obj, by_autopilot: bool) -> Res<Option<(Value, String)>> {

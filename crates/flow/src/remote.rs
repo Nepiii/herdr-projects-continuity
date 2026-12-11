@@ -13,6 +13,7 @@ pub mod automations;
 pub mod carry;
 pub mod check;
 pub mod control;
+pub mod everywhere;
 pub mod lookup;
 pub mod own_names;
 pub mod pins;

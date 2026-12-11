@@ -9,12 +9,14 @@ use crate::herdr::cli::current_socket;
 use crate::json::*;
 use crate::research::is_research;
 use crate::shown::queue::{queued, tag as queue_tag, words as queue_words};
-use crate::store::{keys::{repo_keys, tag_of}, reviews::{current_review, review_round}, tasks::find, titles::title_note};
+use crate::store::{keys::{repo_keys, say_id}, reviews::{current_review, review_round}, tasks::find, titles::title_note};
 
-/// One task of `list`: named by its key (`HSW-134`), in a column of its own.
-fn line(t: &Obj, keys: &crate::store::keys::Keys) -> String {
-    format!("{:<9} {:<8}{}{}  {}{}{}{}", crate::store::keys::say_id(t.s("id"), keys), t.t("state"), if t.b("kind") { format!(" {}", t.s("kind")) } else { String::new() }, if t.b("shownApp") { format!(" [{}]", t.s("shownApp")) } else { String::new() },
-        t.s("title"), if t.b("chatOnly") { " [chat]" } else if t.b("research") { " [research]" } else { "" }, if queued(t) { format!("  · {}", queue_words(t)) } else if !crate::after::todo_line(t).is_empty() { format!("  · {}", crate::after::todo_line(t)) } else if t.b("note") { format!("  · {}", t.s("note")) } else { String::new() }, if t.b("archivedAt") { "  (archived)" } else { "" })
+/// One task of `list`: named by its key (`HSW-134`, another machine's `vm-b:HSW-134`), in a column of its own. What
+/// another machine's task waits for is said by its note, as it sent it.
+fn line(t: &Obj, named: &str, far: bool) -> String {
+    let todo = if far { String::new() } else { crate::after::todo_line(t) };
+    format!("{:<9} {:<8}{}{}  {}{}{}{}", named, t.t("state"), if t.b("kind") { format!(" {}", t.s("kind")) } else { String::new() }, if t.b("shownApp") { format!(" [{}]", t.s("shownApp")) } else { String::new() },
+        t.s("title"), if t.b("chatOnly") { " [chat]" } else if t.b("research") { " [research]" } else { "" }, if queued(t) { format!("  · {}", queue_words(t)) } else if !todo.is_empty() { format!("  · {todo}") } else if t.b("note") { format!("  · {}", t.s("note")) } else { String::new() }, if t.b("archivedAt") { "  (archived)" } else { "" })
 }
 fn brief(t: &Obj) -> Value {
     let mut o = obj(json!({ "id": t.at("id"), "state": t.at("state"), "kind": t.at("kind"), "app": t.at("shownApp"), "title": t.at("title"), "msg": t.at("note"), "stage": t.at("stage"), "progress": t.at("progress"), "eta": t.at("eta") }));
@@ -31,7 +33,9 @@ fn brief(t: &Obj) -> Value {
 fn shown_of(id: &str) -> Value { board(true).into_iter().find(|t| t.s("id") == id).map(|t| brief(&t)).unwrap_or(Value::Null) }
 
 pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
-    let (pos, flags) = (&a.pos, &a.flags);
+    // A task named alone that is not here but on one other machine: named with that machine (remote/everywhere.rs).
+    let located = crate::remote::everywhere::located(cmd, &a.pos)?.map(|r| { let mut p = a.pos.clone(); p[1] = r; p });
+    let (pos, flags) = (located.as_ref().unwrap_or(&a.pos), &a.flags);
     let need = |n: usize, what: &str| -> Res<String> { match pos.get(n).filter(|s| !s.is_empty()) { Some(s) => Ok(s.clone()), None => crate::fail!("{cmd} needs {what}. Try: herdr-projects help") } };
     let rest = |n: usize| pos.iter().skip(n).cloned().collect::<Vec<_>>().join(" ");
     let flag = |k: &str| flags.get(k).filter(|v| !matches!(v, Value::Bool(_))).map(text);
@@ -79,13 +83,9 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
             } else if let Some(d) = &after { format!(", it will wait for {} to be done once it is delegated", crate::after::names(d)) } else { String::new() };
             (shown_of(t.s("id")), format!("{}: added{}{on}{}{dropped}", t.s("id"), if crate::chat_only::is_chat(&t) { " as chat only" } else if is_research(&t) { " as research only" } else { "" }, title_note(&title)))
         }
-        "list" | "ls" if flags.b("pinned") => { let keys = repo_keys(); super::pins::list(board(true), &|t| line(t, &keys), &brief) }
+        "list" | "ls" if flags.b("pinned") => { let keys = repo_keys(); super::pins::list(board(true), &|t| line(t, &say_id(t.s("id"), &keys), false), &brief) }
         "list" | "ls" => {
-            let q = flag("query").unwrap_or_default().trim().to_lowercase(); // a task is found by its number and its tag too: 134, #134, hsw-134
-            let keys = repo_keys();
-            let all: Vec<Obj> = board(true).into_iter().filter(|t| if flags.b("archived") { t.b("archivedAt") } else { flags.b("all") || !q.is_empty() || !t.b("archivedAt") })
-                .filter(|t| q.is_empty() || format!("{} #{} {} {} {} {} {} {}", tag_of(t.s("id"), &keys), t.t("n"), t.s("id"), t.s("title"), t.s("note"), t.t("state"), t.s("shownApp"), t.s("description")).to_lowercase().contains(&q)).collect();
-            let (v, text) = (Value::Array(all.iter().map(brief).collect()), if all.is_empty() { "No tasks.".into() } else { all.iter().map(|t| line(t, &keys)).collect::<Vec<_>>().join("\n") });
+            let (v, text) = super::list::list(board(true), a, &line, &brief);
             // In an autopilot turn, its history too: the board is its only memory (autopilot/history.rs).
             match &pilot { Some(co) => crate::autopilot::history::with_history(co, v, text), None => (v, text) }
         }

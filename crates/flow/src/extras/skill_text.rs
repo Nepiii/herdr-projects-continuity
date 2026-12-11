@@ -22,7 +22,9 @@ Every command accepts `--json`. Below, `herdr-projects` stands for that path.
   Every repo has a short key, so the human may name a task by it: `HSW-134` (any letter case) is accepted wherever an
   `<id>` is and means the same task, and so is a key the repo had before. The id stays its real name: use the id in
   what you write back. To change a key: `herdr-projects set repo.key <KEY> --repo <name>`.
-  `--query TEXT` searches, `--archived` shows the archive, `--all` includes it.
+  `--query TEXT` searches, `--archived` shows the archive, `--all` includes it. Other machines' tasks come too, named
+  by their machine first (`vm-b:WEB-108`, and a line for a machine that did not answer); `--here` keeps to this one.
+  A key given alone that is not here is looked for on the other machines.
 - `herdr-projects add "<short title>" --desc "<full description>"`: add a new task to the current repo
   (a title is a few words, {TITLE_RULE}: a longer one is cut short and its full text kept in the description;
   `--repo <name or path>` for another). Adding starts nothing. Add `--delegate` only if the human asked for an agent.

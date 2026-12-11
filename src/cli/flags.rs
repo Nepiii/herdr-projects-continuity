@@ -44,7 +44,7 @@ pub struct Takes { pub flags: &'static [&'static str], pub settings: bool }
 const fn f(flags: &'static [&'static str]) -> Takes { Takes { flags, settings: false } }
 const fn s(flags: &'static [&'static str]) -> Takes { Takes { flags, settings: true } }
 const ADD: &[&str] = &["desc", "description", "from-pr", "plan", "proposition", "repo", "delegate", "research", "chat", "after", "on"];
-const LIST: &[&str] = &["archived", "all", "query", "pinned"];
+const LIST: &[&str] = &["archived", "all", "query", "pinned", "here"];
 const WHERE: &[&str] = &["repo", "task", "automation", "main-coordinator", "machine-coordinator", "project-coordinator"];
 const AUTO_ADD: &[&str] = &["prompt", "desc", "schedule", "tz", "when", "every-repo", "if", "repo", "research", "chat"];
 const AUTO_CHANGE: &[&str] = &["name", "prompt", "schedule", "tz", "when", "every-repo", "if", "research", "chat"];

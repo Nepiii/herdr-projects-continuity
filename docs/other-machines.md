@@ -115,6 +115,19 @@ vm-a: herdr-projects is not found there.
   "update herdr-projects on <machine>". It sends no chat: its agent's last message still shows, and for a reviewer or
   its Coordinator the box says the machine needs the update.
 
+## Every machine from the command line
+
+`herdr-projects list` (with `--query TEXT`, `--archived` or `--all`) holds the tasks of every other machine that
+answers, after this machine's own. Each is named by its machine first, then its key there: `vm-b:WEB-108`. With
+`--json` its `id` is the same, `vm-b:web/108`, and `machine` names the machine. A machine that does not answer is
+named on a line of its own with why (`vm-b did not answer: cannot connect (it refused the connection)`). `--here` keeps
+to this machine and asks no one.
+
+`details`, `tell`, `approve`, `retry`, `stop`, `archive` and `delegate` take another machine's task by its full name
+(`vm-b:WEB-108`). A key or an id given alone (`WEB-108`, `web/108`) that this machine does not have is
+looked for on the other machines: the one that has it gets the command. When several have it, the command is
+refused and names each one in full. When none has it, the refusal names each machine that did not answer.
+
 ## Going into another machine's agent
 
 Open another machine's task with `Enter` or **Full task** to see its details and reply there.
