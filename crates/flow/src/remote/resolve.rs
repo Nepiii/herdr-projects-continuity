@@ -1,6 +1,7 @@
 //! The one look-up of a task the command line names (docs/other-machines.md): a key, a `repo/n`, an attempt's id or
 //! `<machine>:<any of those>`. A machine is named by the name `herdr-projects machines` gives it, compared whole, and
-//! this machine by its own; a name two machines share names neither. A name alone is this machine's task when it has
+//! this machine by its own. A name two machines share, or another machine's that is this machine's own, is a clash in
+//! the board's machines: that machine is never asked, its name never resolved, here or there. A name alone is this machine's task when it has
 //! one. Only a reading (`details`, `show`) finds a name alone on another machine; an action on another machine's task
 //! takes its full id, which the refusal gives. Each machine asked that did not answer is named, found or not.
 use super::{machines, Machine};
@@ -18,30 +19,43 @@ impl Found {
 
 /// This machine's name, as `herdr-projects machines` says it.
 pub fn me() -> String { super::check::hostname() }
-/// The other machines the board knows: every one but the one named as this machine is.
-pub fn others() -> Vec<Machine> { let me = me(); machines().into_iter().filter(|m| m.label != me).collect() }
-/// The other machine `name` names, whole, with that name. None: no other machine (this one, or none). A name two
-/// machines share is refused.
+/// Why another machine's name is not its own alone (`all`: the board's other machines), or None.
+pub fn clash(m: &Machine, all: &[Machine]) -> Option<String> {
+    let fix = "give each a name of its own (herdr machine list, or the board.machines setting)";
+    if m.label == me() { return Some(format!("its name {} is this machine's too: {fix}", m.label)); }
+    let same: Vec<&str> = all.iter().filter(|o| o.label == m.label).map(|o| o.target.as_str()).collect();
+    (same.len() > 1).then(|| format!("{} machines are named {} ({}): {fix}", same.len(), m.label, same.join(", ")))
+}
+/// The board's other machines whose names clash, each with why: never asked.
+pub fn clashes() -> Vec<(Machine, String)> { let all = machines(); all.iter().filter_map(|m| clash(m, &all).map(|w| (m.clone(), w))).collect() }
+/// The other machines the board asks: every one whose name is its own alone.
+pub fn others() -> Vec<Machine> { let all = machines(); all.iter().filter(|m| clash(m, &all).is_none()).cloned().collect() }
+/// The other machine `name` names, whole, with that name. None: none does (`name` may be this machine's). A name in a
+/// clash is refused.
 pub fn machine_named(name: &str) -> Res<Option<(Machine, String)>> {
-    let named: Vec<Machine> = others().into_iter().filter(|m| m.label == name).collect();
+    let all = machines();
+    let named: Vec<&Machine> = all.iter().filter(|m| m.label == name).collect();
     match named.as_slice() {
         [] => Ok(None),
-        [m] => Ok(Some((m.clone(), name.to_string()))),
-        _ => crate::fail!("{name} names {} machines the board knows ({}): give each a name of its own (herdr machine list, or the board.machines setting).", named.len(), named.iter().map(|m| m.target.as_str()).collect::<Vec<_>>().join(", ")),
+        [m] if clash(m, &all).is_none() => Ok(Some(((*m).clone(), name.to_string()))),
+        [m, ..] => crate::fail!("{name}: {}. Nothing was done.", clash(m, &all).unwrap_or_default()),
     }
 }
+/// The line that names a machine in a clash, which was not asked.
+pub fn unasked(label: &str, why: &str) -> String { format!("{label} was not asked: {why}") }
 
 /// The task `r` names. With a machine (`vm-a:WEB-3`): that machine's. Alone: this machine's when it has one, else
 /// asked of every other machine: for a reading (`reads`), the one that has it; for an action, refused with the full id
 /// to type. Several: refused, each id said whole.
 pub fn resolve(r: &str, reads: bool) -> Res<Found> {
     if let Some((name, rid)) = crate::after::far::split(r) {
-        if name == me() { return crate::store::tasks::find(&rid).map(|t| Found { id: t.t("id"), ..Default::default() }); }
+        // A name in a clash is refused before it could be taken for this machine's.
         if let Some((m, _)) = machine_named(&name)? { return Ok(Found { machine: Some(m), id: rid, silent: vec![] }); }
+        if name == me() { return crate::store::tasks::find(&rid).map(|t| Found { id: t.t("id"), ..Default::default() }); }
     }
     let here = match crate::store::tasks::find(r) { Ok(t) => return Ok(Found { id: t.t("id"), ..Default::default() }), Err(e) => e };
     let asked: Vec<_> = others().into_iter().map(|m| { let r = r.to_string(); std::thread::spawn(move || { let a = crate::after::far_ask::ask(&m, &[r]); (m, a) }) }).collect();
-    let (mut found, mut silent): (Vec<Found>, Vec<String>) = (vec![], vec![]);
+    let (mut found, mut silent): (Vec<Found>, Vec<String>) = (vec![], clashes().iter().map(|(m, why)| unasked(&m.label, why)).collect());
     for (m, a) in asked.into_iter().filter_map(|h| h.join().ok()) {
         match a {
             // The task itself (`own`), an attempt as much as any: `id` is its parent's for an attempt. A machine

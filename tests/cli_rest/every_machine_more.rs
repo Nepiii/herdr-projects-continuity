@@ -46,3 +46,17 @@ fn a_refusal_after_several_machines_were_asked_names_each_that_did_not_answer() 
     found(&far, "vm-b", "web/1", "WEB-1");
     assert_eq!(run(&["details", "WEB-1"]).unwrap_err(), format!("WEB-1 is on several machines: vm-a:web/1, vm-b:web/1. Name the one you mean. Nothing was done.\n{}", silent("vm-c")));
 }
+
+#[test]
+fn a_refusal_gives_the_tasks_real_id_there_which_no_key_of_this_machine_rewrites() {
+    let (w, far) = two_machines();
+    w.add("Mine here");
+    // This machine's repo proj has the key LOC; vm-a's task WEB-1 is proj/1 there, where LOC may name another repo.
+    sw::actions::settings::settings_command("set", &["set".into(), "repo.key".into()], &sw::actions::settings::Where { task: None, repo: Some("proj".into()), automation: None, coord: None }, Some(json!("LOC"))).unwrap();
+    found(&far, "vm-a", "proj/1", "WEB-1");
+    let e = run(&["archive", "WEB-1"]).unwrap_err();
+    let said = sw::store::keys::say_ids(&e, &sw::store::keys::repo_keys());
+    assert!(said.starts_with("WEB-1 is no task of this machine: it is vm-a:proj/1. "), "{said}");
+    // This machine's own ids still read by their key.
+    assert_eq!(sw::store::keys::say_ids("proj/1: archived", &sw::store::keys::repo_keys()), "LOC-1: archived");
+}

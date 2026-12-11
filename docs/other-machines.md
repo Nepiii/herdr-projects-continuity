@@ -143,9 +143,13 @@ vm-a: herdr-projects is not found there.
 ## Every machine from the command line
 
 A machine is named on the command line as `herdr-projects machines` names it: `VM`, `VM-comms`, and this machine by its
-own name. The name is compared whole. A short name or a part of a host name stands for no machine. A name two machines
-share names neither: the command is refused until each has a name of its own (`herdr machine list`, or the
-`board.machines` setting).
+own name. The name is compared whole. A short name or a part of a host name stands for no machine.
+
+Two machines with the same name are a clash in the board's machines. So is another machine named as this one is.
+`herdr-projects machines` says so. The command line never asks such a machine: `list`, `details` and `show` name it
+on a line of their own, as a machine that did not answer (`vm-a was not asked: 2 machines are named vm-a …`). Its
+name before a task is refused, even when it is this machine's own name: it is never taken for this machine's task.
+Give each machine a name of its own (`herdr machine list`, or the `board.machines` setting).
 
 `herdr-projects list` (with `--query TEXT`, `--archived` or `--all`) holds the tasks of every other machine that
 answers, after this machine's own. Every line starts with its machine, this machine's too, alone or not: `Mac:WEB-1`,
@@ -161,7 +165,8 @@ Otherwise:
 - `details` and `show` only read, so they look for it on the other machines and read it where it is.
 - Every other command (`tell`, `approve`, `archive`, `delegate`, `stop`…) acts, so it takes another machine's task
   by its full id only. A name alone is refused, with the full id to type: `WEB-108 is no task of this machine: it is
-  VM:web/108`. By its full id, `tell`, `retry`, `stop`, `archive`, `approve` and `delegate` reach it there. A flag the
+  VM:web/108`. That id is the task's real id on its machine, never a key: a key of this machine may name another
+  repo there. By its full id, `tell`, `retry`, `stop`, `archive`, `approve` and `delegate` reach it there. A flag the
   request would not carry (`--after`, `--now`, a setting) is refused, and the other commands are refused with the
   task's full name.
 - When several machines have it, the command is refused and names each one in full.

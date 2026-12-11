@@ -2,7 +2,7 @@
 //! machine first (`vm-b:WEB-108`), by the name `herdr-projects machines` gives it (remote/resolve.rs). A machine that
 //! does not answer is named with why, never left out. Only the command line asks: never the door, so two
 //! machines that know each other never ask each other in a loop.
-use super::resolve::others;
+use super::resolve::{clashes, others, unasked};
 use super::why::{not_list, unanswered};
 use super::ask;
 use crate::json::*;
@@ -10,8 +10,13 @@ use crate::json::*;
 /// How long `list` waits for a machine.
 const ASK_MS: u64 = 15000;
 
-/// What one other machine answered: its tasks, or why there are none. `label`: its name on the board.
-pub struct Heard { pub label: String, pub answer: Result<Vec<Obj>, String> }
+/// What one other machine answered: its tasks, or why there are none. `label`: its name on the board. `asked`: false
+/// for a machine whose name clashes (remote/resolve.rs), which is never asked.
+pub struct Heard { pub label: String, pub answer: Result<Vec<Obj>, String>, pub asked: bool }
+impl Heard {
+    /// The line that names it when it has no tasks to show, and why.
+    pub fn line(&self, why: &str) -> String { if self.asked { silent(&self.label, why) } else { unasked(&self.label, why) } }
+}
 
 /// Every other machine's tasks, each asked on a thread of its own, in the board's order of machines.
 pub fn lists() -> Vec<Heard> {
@@ -21,9 +26,11 @@ pub fn lists() -> Vec<Heard> {
             Ok(j) => Err(not_list(&j, &label, &m.target).t("line")),
             Err(why) => Err(why.t("line")),
         };
-        Heard { label, answer }
+        Heard { label, answer, asked: true }
     }) }).collect();
-    asked.into_iter().filter_map(|h| h.join().ok()).collect()
+    let mut heard: Vec<Heard> = asked.into_iter().filter_map(|h| h.join().ok()).collect();
+    heard.extend(clashes().into_iter().map(|(m, why)| Heard { label: m.label, answer: Err(why), asked: false }));
+    heard
 }
 /// A task as a person names it, its machine first: its key there (`vm-b:WEB-108`), or its id.
 pub fn name(label: &str, t: &Obj) -> String {
