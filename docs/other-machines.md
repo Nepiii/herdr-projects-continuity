@@ -119,7 +119,8 @@ vm-a: herdr-projects is not found there.
 
 `herdr-projects list` (with `--query TEXT`, `--archived` or `--all`) holds the tasks of every other machine that
 answers, after this machine's own. Each is named by its machine first, then its key there: `vm-b:WEB-108`. With
-`--json` its `id` is the same, `vm-b:web/108`, and `machine` names the machine. A machine that does not answer is
+`--json` its `id` is the same, `vm-b:web/108`, and `machine` names the machine. This machine's own tasks keep their
+plain name (`WEB-108`, and their id in `--json`), with no machine before it. A machine that does not answer is
 named on a line of its own with why (`vm-b did not answer: cannot connect (it refused the connection)`), and in
 `--json` as `{"machine": "vm-b", "unreachable": "…"}`. `--here` keeps to this machine and asks no one.
 
