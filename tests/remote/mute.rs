@@ -4,7 +4,7 @@
 //! lists its last outages with how long each lasted.
 use crate::common;
 use crate::far;
-use common::board::open;
+use common::board::{open, web_as};
 use common::*;
 use far::{theirs, Far};
 use serde_json::json;
@@ -69,6 +69,25 @@ fn a_machine_that_stops_answering_keeps_its_tasks_on_screen_marked_with_when_the
     let pin = sw::board::keys::by_name("pin").unwrap().keys[0];
     s.press(&[pin]);
     assert_eq!(s.s.msg, "vm-a did not answer: cannot connect (it refused the connection)");
+
+    // a board opened while it is silent shows the list it last sent
+    let mut again = open(&w.root, 34);
+    update(&mut again.s, Event::Machines(sw::remote::machines()));
+    while again.s.scope != "*" { again.press(&["alt+m"]); }
+    ask(&mut again, "vm-a");
+    let text = again.screen(140).join("\n");
+    assert!(text.contains("Which port") && text.contains("last seen"), "{text}");
+
+    // the web board shows them too, with when they were last seen, and says why above the list
+    let mut b = web_as(&w, "t", "board", json!({ "role": "watch" })).unwrap();
+    for _ in 0..4 { if b.at("flags").s("scope") == "*" { break; } b = web_as(&w, "t", "press", json!({ "id": "scope", "role": "watch" })).unwrap(); }
+    far::answered("t", 1);
+    let b = web_as(&w, "t", "board", json!({ "role": "watch" })).unwrap();
+    assert_eq!(b.at("flags").s("scope"), "*");
+    let rows: Vec<serde_json::Value> = b.at("list").arr("groups").iter().flat_map(|g| g.arr("rows").to_vec()).collect();
+    let says = |title: &str| rows.iter().find(|r| r.s("title") == title).map(|r| r.arr("says").iter().map(|p| p.t("t")).collect::<String>()).unwrap_or_default();
+    assert!(says("Which port").starts_with("last seen "), "{} {:?} {rows:?}", b.at("flags"), b.at("list").at("unread"));
+    assert!(b.at("list").arr("unread").iter().any(|u| u.s("line").contains("does not answer since") && u.i("seenAt") > 0), "{:?}", b.at("list").at("unread"));
 
     // `machines` says since when it does not answer; once it answers again, the outage is listed with how long it lasted
     let said = machines();

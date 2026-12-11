@@ -98,7 +98,8 @@ machine is silent and why:
 vm-a does not answer since 14:35 (cannot connect (it refused the connection)): its tasks as last seen at 14:32.
 ```
 
-When the machine answers again, the marks go.
+The board keeps the last list each machine sent in its data folder (`machines/<label>.json`, written at most once a
+minute): a board opened while a machine is silent shows that list. When the machine answers again, the marks go.
 
 **A machine never read** (or with no list kept) has, where its tasks would be, one line with the reason:
 

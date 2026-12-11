@@ -59,6 +59,7 @@ pub fn answered(s: &mut State, label: &str, answer: Result<Value, Value>) {
     if super::pending::polled(s, label) { relist(s); }
 }
 fn failed(m: &mut Remote, label: &str, why: Value, now: i64) {
+    if m.seen_at == 0 { if let Some((at, j)) = crate::remote::last_list::last(label) { read(m, label, &j, now); m.seen_at = at; } }
     if m.down_at == 0 { m.down_at = now; }
     m.ok = false; m.fail_at = now; m.why = Some(why);
     if m.seen_at == 0 { m.items.clear(); m.autos.clear(); m.archived.clear(); m.pins = Default::default(); m.health.clear(); m.briefs.clear(); m.projects = None; m.coord = Value::Null; return; }

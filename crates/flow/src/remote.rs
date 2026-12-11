@@ -14,6 +14,7 @@ pub mod carry;
 pub mod check;
 pub mod control;
 pub mod lookup;
+pub mod last_list;
 pub mod outages;
 pub mod own_names;
 pub mod pins;
@@ -99,7 +100,7 @@ pub fn ask(m: &Machine, what: &str, arg: Option<&Value>, ms: u64) -> Result<Valu
 pub fn ask_list(m: &Machine, ms: u64) -> Result<Value, Value> {
     let mut answer = ask(m, "list", None, ms);
     // What a board heard is what the main Coordinator's autopilot sees of that machine (autopilot/heard.rs).
-    if let Ok(j) = &answer { crate::autopilot::heard::heard(&m.label, j); }
+    if let Ok(j) = &answer { crate::autopilot::heard::heard(&m.label, j); last_list::keep(&m.label, j); }
     outages::note(&m.label, said(&m.label, &m.target, &answer).as_deref());
     if let Ok(j) = &mut answer {
         if j.at("tasks").is_array() && j.get("sidebar").is_none() { if let Some(l) = sidebar::asked(m) { j["sidebar"] = l; } }
