@@ -1,6 +1,9 @@
 //! Telling you that a task needs you, is ready to approve, or failed: the `board.notify` setting. `bell` rings the
 //! terminal bell where a board is open; a command is run once per event, with the task's id, its title and what
-//! happened in its environment; `none` does neither.
+//! happened in its environment; `none` does neither. A task another machine's board listens to is told there
+//! (notify/far.rs).
+pub mod far;
+
 use crate::clock::now;
 use crate::json::*;
 use crate::store::attempts::attempts_of;
@@ -27,24 +30,39 @@ pub fn event_at(t: &Obj) -> &'static str {
     ""
 }
 fn noted(t: &Obj, event: &str) -> bool { t.at("notice").s("event") == event && (event.is_empty() || t.at("notice").s("stage") == t.s("stage")) }
-/// The housekeeping pass: each event is noted on its task once (`notice`), and the command is run for it.
+/// An event left open for another machine's board that none claimed in time: this machine tells it after all.
+fn overdue(t: &Obj, at: i64) -> bool { t.at("notice").b("open") && at - t.at("notice").i("at") >= far::GRACE }
+/// The words a task's event is told by: a risky task that waits for your yes, with its criteria, its proofs and the
+/// command (risk_class.rs).
+pub fn told_title(t: &Obj) -> String {
+    let risk = if t.s("stage") == "approval" { crate::risk_class::words(t) } else { String::new() };
+    if risk.is_empty() { t.t("title") } else { format!("{} ; {risk}", t.s("title")) }
+}
+/// The housekeeping pass: each event is noted on its task once (`notice`), and the command is run for it. While a board
+/// of another machine listens, a new event is left open for it to tell (`open`), and told here once `far::GRACE` is past.
 pub fn notify_pass(tasks: &[Obj]) {
     let how = setting_text("board.notify", None);
+    let at = now();
+    let listened = far::watched(at);
     for seen in tasks {
-        if noted(seen, event_of(seen)) { continue; }
+        if noted(seen, event_of(seen)) && !overdue(seen, at) { continue; }
         let mut fresh = false;
         let Ok(t) = update(seen.s("id"), |t| {
             let ev = event_of(t);
-            if noted(t, ev) { return Ok(Change::Keep); }
-            t.put("notice", if ev.is_empty() { Value::Null } else { json!({ "event": ev, "stage": t.s("stage"), "at": now() }) });
-            fresh = !ev.is_empty();
+            if noted(t, ev) {
+                if !overdue(t, at) { return Ok(Change::Keep); }
+                let n = t.obj_mut("notice");
+                n.del("open"); n.put("told", crate::util::hostname()); n.put("at", at);
+                fresh = true;
+                return Ok(Change::Write);
+            }
+            let open = listened && !ev.is_empty();
+            t.put("notice", if ev.is_empty() { Value::Null } else if open { json!({ "event": ev, "stage": t.s("stage"), "at": at, "open": true }) } else { json!({ "event": ev, "stage": t.s("stage"), "at": at }) });
+            fresh = !ev.is_empty() && !open;
             Ok(Change::Write)
         }) else { continue };
         if !fresh || how == "none" || how == "bell" { continue; }
-        // A risky task that waits for your yes is told with its criteria, its proofs and the command (risk_class.rs).
-        let risk = if t.s("stage") == "approval" { crate::risk_class::words(&t) } else { String::new() };
-        let title = if risk.is_empty() { t.t("title") } else { format!("{} ; {risk}", t.s("title")) };
-        let env = [("HERDR_PROJECTS_ID", t.t("id")), ("HERDR_PROJECTS_TITLE", title), ("HERDR_PROJECTS_EVENT", t.at("notice").t("event"))];
+        let env = [("HERDR_PROJECTS_ID", t.t("id")), ("HERDR_PROJECTS_TITLE", told_title(&t)), ("HERDR_PROJECTS_EVENT", t.at("notice").t("event"))];
         crate::runner::detached_sh(&how, &env);
     }
 }
