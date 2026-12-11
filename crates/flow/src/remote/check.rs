@@ -30,12 +30,17 @@ pub fn here(ms: u64) -> Value {
     why.as_object_mut().unwrap().put("detail", detail);
     json!({ "label": hostname(), "here": true, "ok": false, "shell": shell, "why": why })
 }
-fn asked(m: &Machine, ms: u64) -> Value {
-    match ask(m, "list", None, ms) {
+/// One other machine, asked as the board asks it: its line of the check, with its outages (outages.rs).
+pub fn asked(m: &Machine, ms: u64) -> Value {
+    let answer = ask(m, "list", None, ms);
+    super::outages::note(&m.label, super::said(&m.label, &m.target, &answer).as_deref());
+    let mut out = match answer {
         Ok(j) if j.at("tasks").is_array() => json!({ "label": m.label, "target": m.target, "ok": true, "version": j.t("version"), "tasks": j.arr("tasks").iter().filter(|t| !t.b("archivedAt")).count(), "free": j.at("free") }),
         Ok(j) => json!({ "label": m.label, "target": m.target, "ok": false, "why": not_list(&j, &m.label, &m.target) }),
         Err(why) => json!({ "label": m.label, "target": m.target, "ok": false, "why": why }),
-    }
+    };
+    out["outages"] = super::outages::of(&m.label);
+    out
 }
 pub fn check(ms: u64) -> Value {
     let list = machines();
@@ -60,6 +65,7 @@ pub fn say(r: &Value) -> String {
             if x.at("why").b("said") { d.push("What came back:".into()); d.extend(x.at("why").s("said").lines().map(|l| format!("  {l}"))); }
             out.extend(d.into_iter().map(|l| format!("    {l}")));
         }
+        out.extend(super::outages::lines(x.at("outages"), crate::clock::now()).into_iter().map(|l| format!("    {l}")));
         out.join("\n")
     };
     let mut all: Vec<String> = rows.iter().map(|x| one(x)).collect();

@@ -6,7 +6,9 @@ use std::process::Command;
 use sw::docs::publishable::{check, leaks, problems_at, verdict, rules::{terms_at, terms_of, Rules}};
 
 /// The repo's own rules, as the check reads them.
-fn rules() -> Rules { Rules::parse(&std::fs::read_to_string(".publishable").unwrap()).unwrap() }
+fn rules() -> Rules { Rules::parse(&std::fs::read_to_string(own(".publishable")).unwrap()).unwrap() }
+/// A file of the repo, by its whole path: another test of the process may have moved the working folder.
+fn own(f: &str) -> PathBuf { Path::new(env!("CARGO_MANIFEST_DIR")).join(f) }
 fn one(path: &str, text: &str, terms: &str) -> Vec<String> { check(&[(path.to_string(), text.as_bytes().to_vec())], &rules(), &terms_of(terms)) }
 const PLACE: &str = "a personal path or a machine's address";
 
@@ -15,7 +17,7 @@ fn repo(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("publishable-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("docs")).unwrap();
-    for f in [".publishable", ".gitleaks.toml"] { std::fs::copy(f, d.join(f)).unwrap(); }
+    for f in [".publishable", ".gitleaks.toml"] { std::fs::copy(own(f), d.join(f)).unwrap(); }
     git(&d, &["init", "-q"]);
     d
 }
