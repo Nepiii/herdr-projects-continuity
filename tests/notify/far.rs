@@ -176,9 +176,86 @@ fn the_boards_poll_says_it_listens_only_when_it_would_tell_and_claims_and_tells_
     set_value("board.notify", &json!("tell-me"), &Scope::you()).unwrap();
     let answer = sw::remote::ask_list_for(&m, 20000, false).unwrap();
     assert_eq!(asked("list").last().unwrap().s("from"), sw::util::hostname());
-    let claim = asked("told").pop().unwrap();
+    let told = asked("told");
+    assert_eq!((told.len(), told[1].at("acked").as_array().map(|a| a.len())), (2, Some(1)), "claimed, then said told: {told:?}");
+    let claim = told[0].clone();
     assert_eq!((claim.s("from"), claim.at("events")), (sw::util::hostname().as_str(), &json!([{ "id": "far/1", "event": "needs you", "stage": "asks", "at": 5 }])));
     assert_eq!(answer.i("toldHere"), 1);
     assert_eq!(ran().last().unwrap(), &vec!["HERDR_PROJECTS_ID=vm-b:far/1".to_string(), "HERDR_PROJECTS_TITLE=Theirs 1".into(), "HERDR_PROJECTS_EVENT=needs you".into()]);
     let _ = set_value("board.notify", &json!("none"), &Scope::you());
+}
+
+/// A board of `me` whose link to this machine loses some answers: `lose(req)` says which.
+fn hears_lossy(me: &str, lose: impl Fn(&Value) -> bool) -> usize {
+    let mut answer = sw::remote::door("list", &json!({ "from": me })).unwrap();
+    heard_as(me, "vm", &mut answer, true, |req| { let a = sw::remote::door("told", req).map_err(|e| json!(e.msg)); if lose(req) { Err(json!({ "kind": "slow" })) } else { a } })
+}
+
+#[test]
+fn a_claim_whose_answer_or_acknowledgement_was_lost_is_still_told_once() {
+    let w = world_with(Opts { repo: true, settings: json!({ "board.notify": "tell-me" }), ..Default::default() });
+    sw::clock::set(Some(sw::clock::now()));
+    let id = w.add("Far question");
+    sw::remote::door("list", &json!({ "from": "mac" })).unwrap();
+    // the claim went through there, its answer was lost on the way back: nothing told yet
+    put(&id, |t| { t.put("stage", "asks"); t.put("kind", "question"); });
+    keeper();
+    assert_eq!(hears_lossy("mac", |r| r.at("events").is_array()), 0);
+    assert_eq!((ran().len(), task(&id).at("notice").b("pending")), (0, true));
+    // vm2 cannot take it, mac's next poll claims it again and tells it, once
+    assert_eq!(hears_lossy("vm2", |_| false), 0);
+    assert_eq!(hears_lossy("mac", |_| false), 1);
+    assert_eq!(hears_lossy("mac", |_| false), 0);
+    assert_eq!(ran().len(), 1);
+    assert!(!task(&id).at("notice").b("pending"));
+    sw::clock::advance(GRACE + 1);
+    keeper();
+    assert_eq!(ran().len(), 1, "said told: the keeper leaves it");
+    // told, but the word that it was told was lost: claimed again, not told again
+    put(&id, |t| { t.put("stage", "failed"); });
+    sw::remote::door("list", &json!({ "from": "mac" })).unwrap();
+    keeper();
+    assert_eq!(hears_lossy("mac", |r| r.at("acked").is_array()), 1);
+    assert_eq!(hears_lossy("mac", |_| false), 0);
+    assert_eq!(ran().len(), 2);
+    assert!(!task(&id).at("notice").b("pending"));
+    // the claim's answer lost and mac gone: the task's machine tells it itself once the grace is past
+    put(&id, |t| { t.put("stage", "approval"); });
+    keeper();
+    hears_lossy("mac", |r| r.at("events").is_array());
+    keeper();
+    assert_eq!(ran().len(), 2);
+    sw::clock::advance(GRACE + 1);
+    keeper(); keeper();
+    assert_eq!(ran().len(), 3);
+    assert_eq!(task(&id).at("notice").s("told"), sw::util::hostname());
+}
+
+#[test]
+fn a_board_open_here_keeps_this_machines_own_events_here_even_while_another_machine_listens() {
+    let w = world_with(Opts { repo: true, settings: json!({ "board.notify": "tell-me" }), ..Default::default() });
+    sw::clock::set(Some(sw::clock::now()));
+    let id = w.add("Mine");
+    sw::remote::door("list", &json!({ "from": "mac" })).unwrap();
+    sw::notify::far::board_here(); // this machine's board asked another machine, as it would tell
+    put(&id, |t| { t.put("stage", "failed"); t.put("msg", "Check failed"); });
+    keeper();
+    assert_eq!(ran().len(), 1);
+    assert!(!task(&id).at("notice").b("open"));
+    assert_eq!(board_hears("mac", true).0, 0);
+    // that board closed: after a minute, mac's board gets the next one
+    sw::clock::advance(WATCH);
+    sw::remote::door("list", &json!({ "from": "mac" })).unwrap();
+    put(&id, |t| { t.put("stage", "approval"); });
+    keeper();
+    assert_eq!((ran().len(), board_hears("mac", true).0), (1, 1));
+}
+
+#[test]
+fn two_events_won_in_one_poll_ring_twice() {
+    let w = world_with(Opts { repo: true, settings: json!({ "board.notify": "bell" }), ..Default::default() });
+    let mut b = common::board::open(&w.root, 40);
+    b.s.remotes.insert("vm".into(), sw::board::data::Remote { machine: sw::remote::Machine { label: "vm".into(), target: "me@vm".into(), ..Default::default() }, ..Default::default() });
+    let fx = sw::board::update::update(&mut b.s, sw::board::update::Event::Remote { label: "vm".into(), answer: Ok(json!({ "host": "vm", "tasks": [], "toldHere": 2 })) });
+    assert_eq!(fx.iter().filter(|e| matches!(e, sw::board::update::Effect::Bell)).count(), 2);
 }

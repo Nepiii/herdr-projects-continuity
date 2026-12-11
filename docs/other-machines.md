@@ -126,15 +126,16 @@ From the board of the machine you are on, another machine's tasks wait for you a
   ready to approve, failed), the board that hears it tells you with this machine's own `board.notify`: the bell, or
   your command, with `HERDR_PROJECTS_ID` set to `<machine>:<id>` (what `tell` and `details` take). Each event is told
   once in all, however many boards on however many machines hear it: the first board to claim it on the task's machine
-  tells it, and the others do not. While a board of another machine listens to a machine (it asked for its tasks in the
-  last minute), that machine's keeper leaves its new events to that board for 90 seconds, then tells them itself if no
-  board took them. With no board of another machine open, a machine tells its own events at once, as before. Only a
-  board that would tell counts as listening: one whose `board.notify` is `none` claims nothing and holds nothing back,
-  and the web board, which has no bell, counts only with a command. A machine on an older version tells its own
-  events, and the board does not.
-- **Two machines that listen to each other.** With a board open on each of two machines, each one's events go to the
-  other's board: the alert comes once, on the machine whose board claimed it first, which may not be the one you sit
-  at. Set `board.notify` to `none` on the machine whose alerts you do not want.
+  tells it, and the others do not. While a board of another machine listens to a machine (it asked for its tasks in
+  the last minute) and no board of that machine itself is open, that machine's keeper leaves its new events to the
+  listening board for 90 seconds, then tells them itself if no board took them. With a board open on the machine
+  itself, or none listening from elsewhere, a machine tells its own events at once, as before: with a board open on
+  each of two machines, each machine's own events are told on it, and a third machine's once, by whichever board takes
+  it first. Only a board that would tell counts: one whose `board.notify` is `none` claims nothing and holds nothing
+  back, and the web board, which has no bell, counts only with a command. A board whose claim's answer was lost claims
+  it again at its next poll and tells it then, once; one that never comes back leaves it to the task's machine after 90
+  seconds. With the bell, each event won rings once. A machine on an older version tells its own events, and the board
+  does not.
 - **Your answer is noted there as yours.** A reply or a decision you give from this board to another machine's task is
   recorded on the task's machine exactly as one given there: your words in the task's `said-by.jsonl` with `by` `you`,
   and the `answered` line of that machine's measures journal with `by` `jean`.

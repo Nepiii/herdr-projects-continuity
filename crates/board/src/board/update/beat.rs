@@ -59,8 +59,8 @@ fn ring(s: &mut State, first: bool, fx: &mut Vec<Effect>) {
     s.rang = newest;
     if s.data.notify == "bell" { fx.push(Effect::Bell); }
 }
-/// `bell`: a task of another machine that this machine won the telling of (notify/far.rs) rings it once.
-pub fn rang_far(s: &State, told: i64, fx: &mut Vec<Effect>) { if told > 0 && s.data.notify == "bell" { fx.push(Effect::Bell); } }
+/// `bell`: each event of another machine's task that this machine won the telling of (notify/far.rs) rings once.
+pub fn rang_far(s: &State, told: i64, fx: &mut Vec<Effect>) { if s.data.notify == "bell" { for _ in 0..told.max(0) { fx.push(Effect::Bell); } } }
 /// For a board run as a plain command: its tasks as OSC 7501 records on its own terminal. Output only.
 fn announce(s: &mut State, fx: &mut Vec<Effect>) {
     if s.ctx.web || crate::util::env_set("HERDR_PLUGIN_ID") || std::env::var("HERDR_PROJECTS_PROGRAM_STATUS").as_deref() == Ok("0") { return; }

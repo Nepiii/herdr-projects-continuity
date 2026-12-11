@@ -3,6 +3,7 @@
 //! happened in its environment; `none` does neither. A task another machine's board listens to is told there
 //! (notify/far.rs).
 pub mod far;
+pub mod told;
 
 use crate::clock::now;
 use crate::json::*;
@@ -30,8 +31,12 @@ pub fn event_at(t: &Obj) -> &'static str {
     ""
 }
 fn noted(t: &Obj, event: &str) -> bool { t.at("notice").s("event") == event && (event.is_empty() || t.at("notice").s("stage") == t.s("stage")) }
-/// An event left open for another machine's board that none claimed in time: this machine tells it after all.
-fn overdue(t: &Obj, at: i64) -> bool { t.at("notice").b("open") && at - t.at("notice").i("at") >= far::GRACE }
+/// An event left open for another machine's board that none claimed in time, or claimed by one that never said it
+/// told it (it went away, or its answer was lost and it never asked again): this machine tells it after all.
+fn overdue(t: &Obj, at: i64) -> bool {
+    let n = t.at("notice");
+    (n.b("open") && at - n.i("at") >= far::GRACE) || (n.b("pending") && at - n.i("claimedAt") >= far::GRACE)
+}
 /// The words a task's event is told by: a risky task that waits for your yes, with its criteria, its proofs and the
 /// command (risk_class.rs).
 pub fn told_title(t: &Obj) -> String {
@@ -52,7 +57,8 @@ pub fn notify_pass(tasks: &[Obj]) {
             if noted(t, ev) {
                 if !overdue(t, at) { return Ok(Change::Keep); }
                 let n = t.obj_mut("notice");
-                n.del("open"); n.put("told", crate::util::hostname()); n.put("at", at);
+                for k in ["open", "pending", "claimedAt"] { n.del(k); }
+                n.put("told", crate::util::hostname()); n.put("at", at);
                 fresh = true;
                 return Ok(Change::Write);
             }
