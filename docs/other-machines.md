@@ -152,8 +152,10 @@ From the board of the machine you are on, another machine's tasks wait for you a
   also tells you by this machine's `board.notify`: the bell, or your command, with `HERDR_PROJECTS_ID` set to
   `<machine>:<id>` (what `tell` and `details` take). Each event is told once on this machine, however many of its
   boards read it (the terminal board and the web board, which has no bell and tells only by a command); which ones were
-  told is kept here, in `notify-far.json`, and nothing is written on the other machine. What already waits when a
-  machine is first heard is not told. With `board.notify` set on both machines, you are told on both: that is
+  told is kept here, in `notify-far.json` (the task's id, its event and when its machine noted it), only ever added to
+  and dropped after 30 days, so no answer, late or not, makes an event told twice; nothing is written on the other
+  machine. What started to wait before this machine's boards first tried to read that machine is not told; what started
+  after is, also when that machine did not answer at first. With `board.notify` set on both machines, you are told on both: that is
   expected. Set it to `none` on the one whose alerts you do not want. A machine that does not answer for a while
   changes nothing: what started to wait meanwhile is told at its next answer.
 - **Your answer is noted there as yours.** A reply or a decision you give from this board to another machine's task is

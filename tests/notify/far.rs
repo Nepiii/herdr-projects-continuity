@@ -29,22 +29,22 @@ fn told_env(event: &str) -> Vec<String> { vec!["HERDR_PROJECTS_ID=vm-b:far/1".in
 #[test]
 fn a_task_of_another_machine_that_newly_waits_for_you_is_told_here_once_and_nothing_is_written_there() {
     let w = world_with(Opts { repo: true, settings: json!({ "board.notify": "tell-me", "board.machines": "vm-b" }), ..Default::default() });
+    sw::clock::set(Some(sw::clock::now()));
+    let start = sw::clock::now();
     let f = stand_in::Far::new(&w.base);
-    // first heard: what is already so there is not told
-    f.tasks("vm-b", "1.0.0", json!([far_task("needs you", 5)]));
+    // what waited there before this machine's boards started to follow it is not told
+    f.tasks("vm-b", "1.0.0", json!([far_task("needs you", start - 60_000)]));
     assert_eq!(sw::remote::ask_list(&vm_b(), 20000).unwrap().i("toldHere"), 0);
     assert_eq!(ran().len(), 0);
-    // it starts to wait for you again (its machine noted it at another moment): told here, once, by the id that reaches it from here
-    f.tasks("vm-b", "1.0.0", json!([far_task("", 0)]));
-    sw::remote::ask_list(&vm_b(), 20000).unwrap();
-    f.tasks("vm-b", "1.0.0", json!([far_task("failed", 9)]));
+    // it starts to wait for you again (its machine noted it since): told here, once, by the id that reaches it from here
+    f.tasks("vm-b", "1.0.0", json!([far_task("failed", start + 9)]));
     assert_eq!(sw::remote::ask_list(&vm_b(), 20000).unwrap().i("toldHere"), 1);
     // read again, by this board, by the web board, by a second board of this machine: told already
     sw::remote::ask_list(&vm_b(), 20000).unwrap();
     sw::remote::ask_list_for(&vm_b(), 20000, false).unwrap();
     assert_eq!(ran(), vec![told_env("failed")]);
     // the same event noted anew there (another moment): a new event, told
-    f.tasks("vm-b", "1.0.0", json!([far_task("failed", 12)]));
+    f.tasks("vm-b", "1.0.0", json!([far_task("failed", start + 12)]));
     sw::remote::ask_list(&vm_b(), 20000).unwrap();
     assert_eq!(ran().len(), 2);
     // only its list was asked of vm-b, with nothing: nothing is claimed or noted there
@@ -52,16 +52,16 @@ fn a_task_of_another_machine_that_newly_waits_for_you_is_told_here_once_and_noth
     // a lost answer changes nothing: nothing told, and the next answer tells what is new since
     f.ends("vm-b", "list", "", "", 255);
     assert!(sw::remote::ask_list(&vm_b(), 20000).is_err());
-    f.tasks("vm-b", "1.0.0", json!([far_task("ready to approve", 20)]));
+    f.tasks("vm-b", "1.0.0", json!([far_task("ready to approve", start + 20)]));
     sw::remote::ask_list(&vm_b(), 20000).unwrap();
     assert_eq!(ran().last().unwrap(), &told_env("ready to approve"));
     assert_eq!(ran().len(), 3);
     // `none` here: nothing told; the web board under `bell`, which has no bell, neither
-    f.tasks("vm-b", "1.0.0", json!([far_task("needs you", 30)]));
+    f.tasks("vm-b", "1.0.0", json!([far_task("needs you", start + 30)]));
     set_value("board.notify", &json!("none"), &Scope::you()).unwrap();
     assert_eq!(sw::remote::ask_list(&vm_b(), 20000).unwrap().i("toldHere"), 0);
     set_value("board.notify", &json!("bell"), &Scope::you()).unwrap();
-    f.tasks("vm-b", "1.0.0", json!([far_task("needs you", 31)]));
+    f.tasks("vm-b", "1.0.0", json!([far_task("needs you", start + 31)]));
     assert_eq!(sw::remote::ask_list_for(&vm_b(), 20000, false).unwrap().i("toldHere"), 0);
     assert_eq!(ran().len(), 3);
 }
@@ -72,8 +72,10 @@ fn this_machines_own_tasks_are_told_here_as_before_whatever_another_machines_lin
     sw::clock::set(Some(sw::clock::now()));
     let f = stand_in::Far::new(&w.base);
     let id = w.add("Mine");
-    f.tasks("vm-b", "1.0.0", json!([far_task("needs you", 5)]));
+    let start = sw::clock::now();
+    f.tasks("vm-b", "1.0.0", json!([far_task("needs you", start - 5)]));
     sw::remote::ask_list(&vm_b(), 20000).unwrap();
+    assert_eq!(ran().len(), 0);
     // vm-b's link breaks while this machine's task starts to wait: its own command runs at once, once
     f.ends("vm-b", "list", "", "ssh: connect to host vm-b port 22: Connection timed out\n", 255);
     put(&id, |t| { t.put("stage", "failed"); t.put("msg", "Check failed"); });
@@ -81,7 +83,7 @@ fn this_machines_own_tasks_are_told_here_as_before_whatever_another_machines_lin
     keeper(); keeper();
     assert_eq!(ran(), vec![vec![format!("HERDR_PROJECTS_ID={id}"), "HERDR_PROJECTS_TITLE=Mine".into(), "HERDR_PROJECTS_EVENT=failed".into()]]);
     // back, with a new event there: told here as well, and this machine's own is not told again
-    f.tasks("vm-b", "1.0.0", json!([far_task("failed", 9)]));
+    f.tasks("vm-b", "1.0.0", json!([far_task("failed", start + 9)]));
     sw::remote::ask_list(&vm_b(), 20000).unwrap();
     keeper();
     assert_eq!(ran().len(), 2);
@@ -127,4 +129,46 @@ fn another_machines_tasks_that_need_you_are_counted_filtered_and_ordered_with_th
     let at = |what: &str| text.find(what).unwrap_or_else(|| panic!("{what}: {text}"));
     assert!(at("PRJ-1 Mine waits") < at("PRJ-2 Mine to do") && at("PRJ-2 Mine to do") < at("#2    Theirs 2") && at("#2    Theirs 2") < at("#1    Theirs 1") && at("#1    Theirs 1") < at("#3    Theirs 3"), "{text}");
     assert!(regex::Regex::new(r"Needs( you)? 2 ").unwrap().is_match(&text), "{text}");
+}
+
+/// (a) The line under which nothing is told is when this machine's boards started to follow the machine (their first
+/// try, answered or not), never its first answer: what started to wait during a first outage is told when it answers.
+#[test]
+fn an_event_noted_during_the_first_outage_of_a_machine_is_told_at_its_first_answer() {
+    let w = world_with(Opts { repo: true, settings: json!({ "board.notify": "tell-me", "board.machines": "vm-b" }), ..Default::default() });
+    sw::clock::set(Some(sw::clock::now()));
+    let f = stand_in::Far::new(&w.base);
+    f.ends("vm-b", "list", "", "ssh: connect to host vm-b port 22: Connection timed out\n", 255);
+    let start = sw::clock::now();
+    assert!(sw::remote::ask_list(&vm_b(), 20000).is_err());
+    // its task fails meanwhile (its own machine tells nobody: `none` there); one that waited before is not told
+    sw::clock::advance(30_000);
+    f.tasks("vm-b", "1.0.0", json!([far_task("failed", start + 20_000), { "id": "far/2", "title": "Older", "stage": "asks", "kind": "question", "notice": { "event": "needs you", "stage": "asks", "at": start - 1 } }]));
+    sw::remote::ask_list(&vm_b(), 20000).unwrap();
+    sw::remote::ask_list(&vm_b(), 20000).unwrap();
+    assert_eq!(ran(), vec![told_env("failed")]);
+}
+
+/// (b) What was told is only added to: a list answered late, taken before the event, takes nothing away, so the same
+/// event is never told twice.
+#[test]
+fn a_late_list_taken_before_an_event_does_not_make_it_told_twice() {
+    let w = world_with(Opts { repo: true, settings: json!({ "board.notify": "tell-me", "board.machines": "vm-b" }), ..Default::default() });
+    sw::clock::set(Some(sw::clock::now()));
+    let f = stand_in::Far::new(&w.base);
+    let start = sw::clock::now();
+    f.tasks("vm-b", "1.0.0", json!([far_task("", 0)]));
+    sw::remote::ask_list(&vm_b(), 20000).unwrap();
+    // the first board hears the failure; the second board's list, taken before it, comes in late; then the failure again
+    f.tasks("vm-b", "1.0.0", json!([far_task("failed", start + 7)]));
+    sw::remote::ask_list(&vm_b(), 20000).unwrap();
+    f.tasks("vm-b", "1.0.0", json!([far_task("", 0)]));
+    sw::remote::ask_list_for(&vm_b(), 20000, false).unwrap();
+    f.tasks("vm-b", "1.0.0", json!([far_task("failed", start + 7)]));
+    sw::remote::ask_list(&vm_b(), 20000).unwrap();
+    assert_eq!(ran(), vec![told_env("failed")]);
+    // remembered for a month, then dropped by age alone
+    sw::clock::advance(29 * 24 * 3_600_000);
+    sw::remote::ask_list(&vm_b(), 20000).unwrap();
+    assert_eq!(ran().len(), 1);
 }
