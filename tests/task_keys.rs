@@ -49,7 +49,7 @@ fn the_key_names_the_task_wherever_an_id_does_in_any_letter_case_the_id_stays_it
     assert_eq!(run(&w, &["archive", "hsw-1"]), "HSW-1: archived\n"); assert_eq!(run(&w, &["restore", "HSW-1"]), "HSW-1: restored\n");
     assert_eq!(sw::actions::filing::pin("hsw-2").unwrap().at("pinned"), &json!(true)); assert_eq!(sw::actions::filing::rename("HSW-2", "Second, renamed").unwrap().s("title"), "Second, renamed");
     // `list --query` finds a task by its number and its tag.
-    for q in ["hsw-2", "HSW-2", "#2"] { let l = run(&w, &["list", "--query", q]); assert!(has(&l, r"^HSW-2 [^\n]*Second, renamed\n$"), "{q}: {l}"); }
+    for q in ["hsw-2", "HSW-2", "#2"] { let l = run(&w, &["list", "--query", q]); assert!(has(&l, r"^[^:\s]+:HSW-2 [^\n]*Second, renamed\n$"), "{q}: {l}"); }
     // What a task's agent is told names both, a message says the short name, and a path is left alone.
     assert!(sw::delegate::rules::rules(&task("proj/1")).starts_with("Rules for this task (its id on the work board is proj/1; the human also calls it HSW-1, and every command takes that name too):"));
     assert_eq!(w.add("Third"), "proj/3"); let k = repo_keys(); assert_eq!(say_ids("proj/3: added", &k), "HSW-3: added");
