@@ -128,16 +128,22 @@ From the board of the machine you are on, another machine's tasks wait for you a
   once in all, however many boards on however many machines hear it: the first board to claim it on the task's machine
   tells it, and the others do not. While a board of another machine listens to a machine (it asked for its tasks in the
   last minute), that machine's keeper leaves its new events to that board for 90 seconds, then tells them itself if no
-  board took them. With no board of another machine open, a machine tells its own events at once, as before. A board
-  whose `board.notify` is `none` claims nothing; the web board, which has no bell, claims only for a command. A machine
-  on an older version tells its own events, and the board does not.
+  board took them. With no board of another machine open, a machine tells its own events at once, as before. Only a
+  board that would tell counts as listening: one whose `board.notify` is `none` claims nothing and holds nothing back,
+  and the web board, which has no bell, counts only with a command. A machine on an older version tells its own
+  events, and the board does not.
+- **Two machines that listen to each other.** With a board open on each of two machines, each one's events go to the
+  other's board: the alert comes once, on the machine whose board claimed it first, which may not be the one you sit
+  at. Set `board.notify` to `none` on the machine whose alerts you do not want.
 - **Your answer is noted there as yours.** A reply or a decision you give from this board to another machine's task is
   recorded on the task's machine exactly as one given there: your words in the task's `said-by.jsonl` with `by` `you`,
   and the `answered` line of that machine's measures journal with `by` `jean`.
-- **Coordinators.** Only this machine's main Coordinator may be woken for another machine's task, by its autopilot, for
-  a task it added there itself (`add --on`), and only while an open board here heard that machine in the last 3 minutes
-  ([autopilot](autopilot.md#other-machines)). The `Board:` messages ([task news](task-news.md)), machine and project
-  coordinators, and `approve.coordinator yes` stay with each machine's own tasks.
+- **Coordinators**, as the rules stood before this: only this machine's main Coordinator may be woken for another
+  machine's task, by its autopilot, and only while an open board here heard that machine in the last 3 minutes
+  ([autopilot](autopilot.md#other-machines)). Its `autopilot.when` events `done`, `added` and `approval` reach any task
+  of that machine; `stuck` (failed, a question) only a task it added there itself (`add --on`). The `Board:` messages
+  ([task news](task-news.md)), machine and project coordinators, and `approve.coordinator yes` stay with each machine's
+  own tasks.
 
 ## Going into another machine's agent
 

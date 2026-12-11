@@ -27,6 +27,9 @@ pub fn watched_by(from: &str) {
         write_json(&file(), &Value::Object(all))
     });
 }
+/// Would a board of this machine tell another machine's events: a command, or the bell where it can ring (`can_ring`).
+/// Only such a board says it listens, so one that cannot tell never holds the task's machine back.
+pub fn would_tell(can_ring: bool) -> bool { let how = setting_text("board.notify", None); how != "none" && (how != "bell" || can_ring) }
 /// A board of another machine listens to this one.
 pub fn watched(at: i64) -> bool { read_obj(&file()).unwrap_or_default().values().any(|w| at - w.i("at") < WATCH) }
 
@@ -62,8 +65,8 @@ pub fn heard_as(me: &str, label: &str, answer: &mut Value, can_ring: bool, ask: 
     let events: Vec<Value> = answer.arr("tasks").iter().filter(|t| t.at("notice").b("open") && !t.b("archivedAt"))
         .map(|t| { let n = t.at("notice"); json!({ "id": t.at("id"), "event": n.at("event"), "stage": n.at("stage"), "at": n.at("at") }) }).collect();
     if events.is_empty() { return 0; }
+    if !would_tell(can_ring) { return 0; }
     let how = setting_text("board.notify", None);
-    if how == "none" || (how == "bell" && !can_ring) { return 0; }
     // A machine on an older program does not know the request: it tells its own events itself, as it always did.
     let Ok(j) = ask(&json!({ "from": me, "events": events })) else { return 0 };
     let won = j.arr("told").to_vec();

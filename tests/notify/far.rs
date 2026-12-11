@@ -112,6 +112,13 @@ fn with_the_bell_the_board_that_won_rings_once_and_the_task_machines_own_board_d
     assert_eq!(rings(&sw::board::update::update(&mut b.s, sw::board::update::Event::Remote { label: "vm".into(), answer: Ok(answer) })), 0);
     // told by mac: the task's machine's own board still does not ring
     assert_eq!(loaded(&mut b), 0);
+    // left open, claimed by no board in time: the task's machine tells it itself, and its own board rings once
+    put(&id, |t| { t.put("stage", "failed"); });
+    keeper();
+    assert_eq!(loaded(&mut b), 0);
+    sw::clock::advance(GRACE);
+    keeper();
+    assert_eq!(loaded(&mut b) + loaded(&mut b), 1);
     let _ = set_value("board.notify", &json!("none"), &Scope::you());
 }
 
@@ -145,4 +152,33 @@ fn another_machines_tasks_that_need_you_are_counted_filtered_and_ordered_with_th
     let at = |what: &str| text.find(what).unwrap_or_else(|| panic!("{what}: {text}"));
     assert!(at("PRJ-1 Mine waits") < at("PRJ-2 Mine to do") && at("PRJ-2 Mine to do") < at("#2    Theirs 2") && at("#2    Theirs 2") < at("#1    Theirs 1") && at("#1    Theirs 1") < at("#3    Theirs 3"), "{text}");
     assert!(regex::Regex::new(r"Needs( you)? 2 ").unwrap().is_match(&text), "{text}");
+}
+
+#[test]
+fn the_boards_poll_says_it_listens_only_when_it_would_tell_and_claims_and_tells_what_is_open_there() {
+    let w = world_with(Opts { repo: true, settings: json!({ "board.notify": "none", "board.machines": "vm-b" }), ..Default::default() });
+    let f = stand_in::Far::new(&w.base);
+    let mut open = stand_in::theirs(1);
+    open["stage"] = json!("asks"); open["kind"] = json!("question");
+    open["notice"] = json!({ "event": "needs you", "stage": "asks", "at": 5, "open": true });
+    f.tasks("vm-b", "1.0.0", json!([open]));
+    f.answers("vm-b", "told", &json!({ "ok": true, "told": [{ "id": "far/1", "title": "Theirs 1", "event": "needs you" }] }));
+    let m = sw::remote::machines().into_iter().next().unwrap();
+    let asked = |what: &str| f.asked().into_iter().filter(|(_, w, _)| w == what).map(|(_, _, a)| a).collect::<Vec<Value>>();
+    // `none` here: it does not say it listens, so vm-b tells its own at once, and it claims nothing
+    let answer = sw::remote::ask_list(&m, 20000).unwrap();
+    assert_eq!((asked("list").last().unwrap(), asked("told").len(), answer.i("toldHere")), (&Value::Null, 0, 0));
+    // the web board under `bell` has no bell: the same
+    set_value("board.notify", &json!("bell"), &Scope::you()).unwrap();
+    sw::remote::ask_list_for(&m, 20000, false).unwrap();
+    assert_eq!((asked("list").last().unwrap(), asked("told").len()), (&Value::Null, 0));
+    // a command here: it says it listens, claims the open event there, and tells it with this machine's command
+    set_value("board.notify", &json!("tell-me"), &Scope::you()).unwrap();
+    let answer = sw::remote::ask_list_for(&m, 20000, false).unwrap();
+    assert_eq!(asked("list").last().unwrap().s("from"), sw::util::hostname());
+    let claim = asked("told").pop().unwrap();
+    assert_eq!((claim.s("from"), claim.at("events")), (sw::util::hostname().as_str(), &json!([{ "id": "far/1", "event": "needs you", "stage": "asks", "at": 5 }])));
+    assert_eq!(answer.i("toldHere"), 1);
+    assert_eq!(ran().last().unwrap(), &vec!["HERDR_PROJECTS_ID=vm-b:far/1".to_string(), "HERDR_PROJECTS_TITLE=Theirs 1".into(), "HERDR_PROJECTS_EVENT=needs you".into()]);
+    let _ = set_value("board.notify", &json!("none"), &Scope::you());
 }
