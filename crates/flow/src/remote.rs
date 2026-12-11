@@ -20,6 +20,7 @@ pub mod outages;
 pub mod own_names;
 pub mod pins;
 pub mod projects;
+pub mod resolve;
 pub mod sidebar;
 pub mod why;
 
@@ -242,6 +243,8 @@ pub fn door_with(what: &str, req: &Value, bytes: &[u8]) -> Res<Value> {
                 "stop" => { let s = talk::stop(&id)?; ok(talk::stopped(&format!("{id}: stopped."), &s.msg)) }
                 // Where a task stands, whole, with its closing note: for a coordinator elsewhere that looks after it.
                 "pr-details" => Ok(json!({ "ok": true, "details": crate::land::readable::details(&id, req.s("pr")) })),
+                // Its settings, as `show` says them of a task here (actions/settings.rs).
+                "show" => { let (v, said) = crate::actions::settings::settings_command("show", &[], &crate::actions::settings::Where { task: Some(id.clone()), repo: None, automation: None, coord: None }, None)?; Ok(json!({ "ok": true, "msg": said, "show": v })) }
                 "details" => { let mut d = tidy(finish_line::details(&id)?); crate::task_plan::with_plan(&mut d); crate::autopilot::history::with_note(&mut d); Ok(json!({ "ok": true, "msg": "", "details": d })) }
                 // Going into a task from another machine: reopen its space and restart its exited agent here first,
                 // with the same function the local board calls, and answer with the pane to attach to. With `focus`

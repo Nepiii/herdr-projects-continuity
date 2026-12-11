@@ -5,6 +5,7 @@ pub mod choix;
 pub mod flags;
 pub mod help;
 pub mod list;
+pub mod named;
 pub mod pins;
 pub mod tasks;
 

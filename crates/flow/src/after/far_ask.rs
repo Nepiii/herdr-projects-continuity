@@ -38,7 +38,7 @@ pub fn door(req: &Value) -> Value {
             let label = raw.split(':').next().unwrap_or("").to_string();
             if !hosts.contains_key(&label) { if let Some(m) = machine(&label) { hosts.put(&label, m.target); } }
         }
-        json!({ "ref": r, "found": true, "proposition": get(&id).is_some_and(|t| t.b("proposition")), "id": id, "name": say_id(&id, &keys), "stand": stand, "why": why, "handed": handed::of(&id), "corrections": get(&id).map(|t| super::corrected::of(&t)).unwrap_or_default(), "edges": edges, "names": names, "machines": hosts })
+        json!({ "ref": r, "found": true, "own": d.t("id"), "proposition": get(&id).is_some_and(|t| t.b("proposition")), "id": id, "name": say_id(&id, &keys), "stand": stand, "why": why, "handed": handed::of(&id), "corrections": get(&id).map(|t| super::corrected::of(&t)).unwrap_or_default(), "edges": edges, "names": names, "machines": hosts })
     }).collect();
     json!({ "ok": true, "host": crate::remote::check::hostname(), "tasks": tasks })
 }

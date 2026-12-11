@@ -1,6 +1,6 @@
 //! `list` on the command line: this machine's tasks, then each other machine's that answers, named by its machine
 //! first (`vm-b:WEB-108`), and a line for each machine that did not answer, with why (remote/everywhere.rs). `--here`
-//! keeps to this machine.
+//! keeps to this machine. With other machines, this machine's tasks are named by it too (`mac:WEB-1`).
 use super::flags::Args;
 use crate::json::*;
 use crate::remote::everywhere::{lists, name, silent};
@@ -16,10 +16,15 @@ fn wanted(t: &Obj, named: &str, a: &Args, q: &str) -> bool {
 pub fn list(tasks: Vec<Obj>, a: &Args, line: &dyn Fn(&Obj, &str, bool) -> String, brief: &dyn Fn(&Obj) -> Value) -> (Value, String) {
     let q = a.flags.get("query").filter(|v| !matches!(v, Value::Bool(_))).map(text).unwrap_or_default().trim().to_lowercase();
     let keys = repo_keys();
-    let mine: Vec<Obj> = tasks.into_iter().filter(|t| wanted(t, &tag_of(t.s("id"), &keys), a, &q)).collect();
-    let (mut v, mut lines): (Vec<Value>, Vec<String>) = (mine.iter().map(brief).collect(), mine.iter().map(|t| line(t, &say_id(t.s("id"), &keys), false)).collect());
+    let heard = if a.flags.b("here") { vec![] } else { lists() };
+    // This machine named too, once there are others: the name that `details` and the others take back.
+    let me = if heard.is_empty() { String::new() } else { crate::remote::short_label(&crate::remote::check::hostname()) };
+    let local = |t: &Obj| if me.is_empty() { say_id(t.s("id"), &keys) } else { format!("{me}:{}", say_id(t.s("id"), &keys)) };
+    let mine: Vec<Obj> = tasks.into_iter().filter(|t| wanted(t, &format!("{} {}", tag_of(t.s("id"), &keys), local(t)), a, &q)).collect();
+    let mut v: Vec<Value> = mine.iter().map(|t| { let mut b = brief(t); if let (false, Some(o)) = (me.is_empty(), b.as_object_mut()) { o.put("machine", me.clone()); } b }).collect();
+    let mut lines: Vec<String> = mine.iter().map(|t| line(t, &local(t), false)).collect();
     let mut silent_ones = vec![];
-    for h in if a.flags.b("here") { vec![] } else { lists() } {
+    for h in heard {
         match h.answer {
             Ok(theirs) => for t in theirs.iter().filter(|t| wanted(t, &format!("{} {}:{}", name(&h.label, t), h.label, t.s("id")), a, &q)) {
                 let mut b = brief(t);

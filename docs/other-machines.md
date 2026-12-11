@@ -143,18 +143,22 @@ vm-a: herdr-projects is not found there.
 ## Every machine from the command line
 
 `herdr-projects list` (with `--query TEXT`, `--archived` or `--all`) holds the tasks of every other machine that
-answers, after this machine's own. Each is named by its machine first, then its key there: `vm-b:WEB-108`. With
-`--json` its `id` is the same, `vm-b:web/108`, and `machine` names the machine. This machine's own tasks keep their
-plain name (`WEB-108`, and their id in `--json`), with no machine before it. A machine that does not answer is
-named on a line of its own with why (`vm-b did not answer: cannot connect (it refused the connection)`), and in
-`--json` as `{"machine": "vm-b", "unreachable": "…"}`. `--here` keeps to this machine and asks no one.
+answers, after this machine's own. Each line starts with its machine, then the task's key there: `vm-b:WEB-108`, and
+this machine's own `mac:WEB-1` once there are others. With `--json`, `machine` names the machine. Another machine's
+task has the `id` `vm-b:web/108`; this machine's keeps its plain id. A machine that does not answer is named on a
+line of its own with why (`vm-b did not answer: cannot connect (it refused the connection)`), and in `--json` as
+`{"machine": "vm-b", "unreachable": "…"}`. `--here` keeps to this machine and asks no one.
 
-`details`, `tell`, `approve`, `retry`, `stop`, `archive` and `delegate` take another machine's task by its full name
-(`vm-b:WEB-108`). A key or an id given alone (`WEB-108`, `web/108`) that this machine does not have is
-looked for on the other machines: the one that has it gets the command, and a machine that did not answer is still
-named on a line of its own. When several have it, the command is
-refused and names each one in full. A name this machine has is always this machine's task, even when another machine
-has a task by that name too: no other machine is asked. When none has it, the refusal names each machine that did not answer.
+A machine is named by its board name. When two machines share it (`vm-a.groupe-a.test` and `vm-a.groupe-b.test` are
+both `vm-a`), each is named by its whole host. The shared name alone is refused, with both named.
+
+Every command that takes a task (`details`, `show`, `tell`, `approve`, `archive`, `describe` and the others) finds it
+in one way. It takes a key (`WEB-108`), an id (`web/108`), an attempt's id (`web/108b`) or any of those after a
+machine (`vm-b:WEB-108`). A name this machine has is this machine's task, and no other machine is asked. Otherwise
+the other machines are asked. When one has it, `details`, `show`, `tell`, `retry`, `stop`, `archive`, `approve` and
+`delegate` reach it there. Every other command is refused with the task's full name. When several have it, the command
+is refused and names each one in full (`vm-a:web/108, vm-b:web/108`). A machine that did not answer is named in every
+case: after the answer, in a `--json` answer as `unreachable`, or in the refusal.
 
 ## Going into another machine's agent
 

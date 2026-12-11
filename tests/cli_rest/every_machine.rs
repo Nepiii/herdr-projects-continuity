@@ -8,10 +8,10 @@ use serde_json::{json, Value};
 use sw::cli::{flags::parse, tasks::command};
 use sw::json::*;
 
-fn run(a: &[&str]) -> Result<(Value, String), String> { command(a[0], &parse(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>())).map_err(|e| e.msg) }
-const REFUSED: &str = "ssh: connect to host vm-b port 22: Connection refused\n";
+pub fn run(a: &[&str]) -> Result<(Value, String), String> { command(a[0], &parse(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>())).map_err(|e| e.msg) }
+pub const REFUSED: &str = "ssh: connect to host vm-b port 22: Connection refused\n";
 /// vm-a has WEB-108 (and an archived WEB-7); vm-b does not answer.
-fn two_machines() -> (World, Far) {
+pub fn two_machines() -> (World, Far) {
     let w = world_with(Opts { repo: true, settings: json!({ "board.machines": "vm-a, vm-b" }), ..Default::default() });
     let far = Far::new(&w.base);
     let mut t = theirs(108);
@@ -22,7 +22,9 @@ fn two_machines() -> (World, Far) {
     for what in ["list", "after"] { far.ends("vm-b", what, "", REFUSED, 255); }
     (w, far)
 }
-fn found(far: &Far, label: &str, id: &str, name: &str) { far.answers(label, "after", &json!({ "ok": true, "tasks": [{ "ref": name, "found": true, "id": id, "name": name }] })); }
+pub fn found(far: &Far, label: &str, id: &str, name: &str) { far.answers(label, "after", &json!({ "ok": true, "tasks": [{ "ref": name, "found": true, "own": id, "id": id, "name": name }] })); }
+/// This machine's name, as `list` puts it before its own tasks once there are others.
+pub fn me() -> String { sw::remote::short_label(&sw::remote::check::hostname()) }
 
 #[test]
 fn list_holds_the_tasks_of_every_machine_that_answers_and_names_the_one_that_does_not() {
@@ -30,7 +32,9 @@ fn list_holds_the_tasks_of_every_machine_that_answers_and_names_the_one_that_doe
     let id = w.add("Mine here");
     let (v, said) = run(&["list"]).unwrap();
     let lines: Vec<&str> = said.lines().collect();
-    assert!(lines[0].starts_with(&short(&id)) && lines[0].contains("Mine here"), "{said}");
+    // This machine's tasks are named by it too, in the text and in --json.
+    assert!(lines[0].starts_with(&format!("{}:{}", me(), short(&id))) && lines[0].contains("Mine here"), "{said}");
+    assert_eq!((v[0].s("id"), v[0].s("machine")), (id.as_str(), me().as_str()));
     assert!(lines.iter().any(|l| l.starts_with("vm-a:WEB-108 idle") && l.contains("Far work  · on it")), "{said}");
     assert!(!said.contains("Old far work"), "the archive is left out: {said}");
     assert_eq!(*lines.last().unwrap(), "vm-b did not answer: cannot connect (it refused the connection)");
@@ -68,7 +72,7 @@ fn a_task_named_alone_is_found_on_the_other_machine_and_refused_when_several_hav
     found(&far, "vm-a", "web/108", "WEB-108");
     found(&far, "vm-b", "web/108", "WEB-108");
     let n = far.asked().len();
-    assert_eq!(run(&["tell", "WEB-108", "hello"]).unwrap_err(), "WEB-108 is on several machines: vm-a:WEB-108, vm-b:WEB-108. Name the one you mean.");
+    assert_eq!(run(&["tell", "WEB-108", "hello"]).unwrap_err(), "WEB-108 is on several machines: vm-a:web/108, vm-b:web/108. Name the one you mean.");
     assert!(far.asked()[n..].iter().all(|(_, what, _)| what == "after"), "nothing was sent: {:?}", far.asked());
     // A task of this machine is this machine's: no one is asked.
     let id = w.add("Mine here");
