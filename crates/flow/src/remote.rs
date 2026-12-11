@@ -96,8 +96,12 @@ pub fn ask(m: &Machine, what: &str, arg: Option<&Value>, ms: u64) -> Result<Valu
 }
 /// Ask a machine for its tasks. An answer that came without its herdr list (an older program there) gets it from
 /// that machine's herdr itself, so the board follows its sidebar all the same; one whose list came without the
-/// addresses of its machines has them looked up here (remote/sidebar.rs).
-pub fn ask_list(m: &Machine, ms: u64) -> Result<Value, Value> {
+/// addresses of its machines has them looked up here (remote/sidebar.rs). Its tasks that newly wait for you are told
+/// here (notify/far.rs), by the terminal's bell too.
+pub fn ask_list(m: &Machine, ms: u64) -> Result<Value, Value> { ask_list_for(m, ms, true) }
+/// The same, for a board that has a terminal bell (`can_ring`) or not (the web board).
+pub fn ask_list_for(m: &Machine, ms: u64, can_ring: bool) -> Result<Value, Value> {
+    crate::notify::far::following(&m.label);
     let mut answer = ask(m, "list", None, ms);
     // What a board heard is what the main Coordinator's autopilot sees of that machine (autopilot/heard.rs).
     if let Ok(j) = &answer { crate::autopilot::heard::heard(&m.label, j); last_list::keep(&m.label, j); }
@@ -105,6 +109,7 @@ pub fn ask_list(m: &Machine, ms: u64) -> Result<Value, Value> {
     if let Ok(j) = &mut answer {
         if j.at("tasks").is_array() && j.get("sidebar").is_none() { if let Some(l) = sidebar::asked(m) { j["sidebar"] = l; } }
         if let Some(l) = j.get_mut("sidebar") { sidebar::looked_up(l); }
+        crate::notify::far::heard(&m.label, j, can_ring);
     }
     answer
 }

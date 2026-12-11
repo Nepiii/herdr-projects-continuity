@@ -72,7 +72,7 @@ pub fn update(s: &mut State, ev: Event) -> Vec<Effect> {
         Event::Tick(now) => beat::tick(s, now, &mut fx),
         Event::Loaded(d) => beat::loaded(s, *d, &mut fx),
         Event::Done(d) => done::apply(s, d, &mut fx),
-        Event::Remote { label, answer } => remotes::answered(s, &label, answer),
+        Event::Remote { label, answer } => { let told = answer.as_ref().map_or(0, |j| crate::json::Js::i(j, "toldHere")); remotes::answered(s, &label, answer); beat::rang_far(s, told, &mut fx); }
         Event::Machines(list) => remotes::machines(s, list, &mut fx),
         Event::Held(h, viewed) => beat::held(s, h, viewed),
         Event::Stamp(st) => beat::stamp(s, st, &mut fx),

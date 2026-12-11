@@ -31,6 +31,8 @@ mod measures_recovery;
 mod eta;
 /// Your answer typed into the task's own session.
 mod typed_answer;
+/// Your answer to a task of another machine, given from this board.
+mod far_answer;
 
 fn line(file: &Path, o: Value) { use std::io::Write; let mut f = std::fs::OpenOptions::new().create(true).append(true).open(file).unwrap(); writeln!(f, "{o}").unwrap(); }
 fn iso(at: i64) -> String { sw::clock::iso(at) }

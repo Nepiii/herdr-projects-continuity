@@ -140,6 +140,34 @@ vm-a: herdr-projects is not found there.
   "update herdr-projects on <machine>". It sends no chat: its agent's last message still shows, and for a reviewer or
   its Coordinator the box says the machine needs the update.
 
+## What waits for you on another machine
+
+From the board of the machine you are on, another machine's tasks wait for you as this machine's do.
+
+- **Counted, filtered, ordered.** With every machine shown, the filter row's **Needs you** counts the tasks of every
+  machine, the Needs you filter shows them all, and in each machine's part of the list the tasks that need you come
+  first.
+- **Told here too.** A task always tells by its own machine's `board.notify`, as before. When another machine's
+  task starts to wait for you (a question, needs you, ready to approve, failed), the board that reads that machine
+  also tells you by this machine's `board.notify`: the bell, or your command, with `HERDR_PROJECTS_ID` set to
+  `<machine>:<id>` (what `tell` and `details` take). Each event is told once on this machine, however many of its
+  boards read it (the terminal board and the web board, which has no bell and tells only by a command); which ones were
+  told is kept here, in `notify-far.json` (the task's id, its event and when its machine noted it), only ever added to
+  and dropped after 30 days, so no answer, late or not, makes an event told twice; nothing is written on the other
+  machine. What started to wait before this machine's boards first tried to read that machine is not told; what started
+  after is, also when that machine did not answer at first. With `board.notify` set on both machines, you are told on both: that is
+  expected. Set it to `none` on the one whose alerts you do not want. A machine that does not answer for a while
+  changes nothing: what started to wait meanwhile is told at its next answer.
+- **Your answer is noted there as yours.** A reply or a decision you give from this board to another machine's task is
+  recorded on the task's machine exactly as one given there: your words in the task's `said-by.jsonl` with `by` `you`,
+  and the `answered` line of that machine's measures journal with `by` `jean`.
+- **Coordinators**, as the rules stood before this: only this machine's main Coordinator may be woken for another
+  machine's task, by its autopilot, and only while an open board here heard that machine in the last 3 minutes
+  ([autopilot](autopilot.md#other-machines)). Its `autopilot.when` events `done`, `added` and `approval` reach any task
+  of that machine; `stuck` (failed, a question) only a task it added there itself (`add --on`). The `Board:` messages
+  ([task news](task-news.md)), machine and project coordinators, and `approve.coordinator yes` stay with each machine's
+  own tasks.
+
 ## Going into another machine's agent
 
 Open another machine's task with `Enter` or **Full task** to see its details and reply there.
