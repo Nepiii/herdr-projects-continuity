@@ -27,7 +27,7 @@ pub fn list(tasks: Vec<Obj>, a: &Args, line: &dyn Fn(&Obj, &str, bool) -> String
                 v.push(b);
                 lines.push(line(t, &name(&h.label, t), true));
             },
-            Err(why) => silent_ones.push(silent(&h.label, &why)),
+            Err(why) => { v.push(json!({ "machine": h.label, "unreachable": why })); silent_ones.push(silent(&h.label, &why)); }
         }
     }
     let mut text = if lines.is_empty() { "No tasks.".to_string() } else { lines.join("\n") };

@@ -36,6 +36,7 @@ fn list_holds_the_tasks_of_every_machine_that_answers_and_names_the_one_that_doe
     assert_eq!(*lines.last().unwrap(), "vm-b did not answer: cannot connect (it refused the connection)");
     let far_one = v.as_array().unwrap().iter().find(|t| t.s("machine") == "vm-a").unwrap();
     assert_eq!((far_one.s("id"), far_one.s("title")), ("vm-a:web/108", "Far work"));
+    assert!(v.as_array().unwrap().contains(&json!({ "machine": "vm-b", "unreachable": "cannot connect (it refused the connection)" })), "{v}");
     // The words looked for find another machine's task by its name, its note or its number.
     for q in ["web-108", "vm-a:WEB-108", "on it", "#108"] {
         let (v, said) = run(&["list", "--query", q]).unwrap();
