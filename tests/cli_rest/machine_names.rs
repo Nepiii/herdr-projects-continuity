@@ -48,6 +48,7 @@ fn a_clash_is_said_by_machines_named_by_readings_and_its_name_refused() {
     far.answers("vm-c", "after", &json!({ "ok": true, "tasks": [{ "ref": "WEB-9", "found": false }] }));
     let id = w.add("Mine");
     let said = sw::remote::check::say(&sw::remote::check::check(1000));
+    assert!(far.asked().iter().all(|x| x.0 == "vm-c"), "machines asks no machine whose name clashes: {:?}", far.asked());
     assert!(said.contains("Names that clash") && said.contains("2 machines are named vm-a") && said.contains(&format!("its name {me} is this machine's too")), "{said}");
     // `machines` checks every machine it knows; the command line asks none that clashes.
     let n = far.asked().len();
