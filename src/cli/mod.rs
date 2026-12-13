@@ -54,7 +54,7 @@ pub fn main(argv: Vec<String>) -> i32 {
     let cmd = a.pos.first().cloned().unwrap_or_else(|| if a.flags.b("skill") { "--skill".into() } else if a.flags.b("help") { "help".into() } else { "board".into() });
     match run(&cmd, &a) {
         Ok(code) => code,
-        Err(e) => { eprintln!("{}", say_ids(&e.msg, &repo_keys())); 1 }
+        Err(e) => { eprintln!("{}", shown(&e.msg)); 1 }
     }
 }
 fn run(cmd: &str, a: &Args) -> Res<i32> {
@@ -133,7 +133,7 @@ fn run(cmd: &str, a: &Args) -> Res<i32> {
     else if cmd == "report" && value.b("automaticRecommendation") { println!("{said}"); }
     // Shown as they are: `list`'s lines (it puts keys in its own) and a reading of another machine's task (remote/resolve.rs).
     else if crate::remote::resolve::as_is(cmd, a.flags.b("pinned"), &value) { println!("{said}"); }
-    else { println!("{}", if said.is_empty() { serde_json::to_string_pretty(&value).unwrap_or_default() } else { say_ids(&said, &repo_keys()) }); }
+    else { println!("{}", if said.is_empty() { serde_json::to_string_pretty(&value).unwrap_or_default() } else { shown(&said) }); }
     crate::housekeeping::housekeeping(&crate::herdr::cli::current_socket(), crate::housekeeping::Force::No);
     Ok(0)
 }
@@ -148,4 +148,22 @@ fn approve_current() {
     if t.s("stage") != "approval" { return; }
     let to = crate::board::place::show(None, true);
     let _ = crate::actions::finish_line::ask_approve(t.s("id"), &socket, &to);
+}
+/// What a person reads: this machine's ids by its keys (`proj/1` -> `LOC-1`), but never another machine's words. A
+/// message a machine sent, which this program shows after its name (`vm-a: proj/1 is archived`, remote/act.rs), is
+/// shown as it sent it.
+pub fn shown(text: &str) -> String {
+    if let Some((label, _)) = text.split_once(": ").filter(|(l, _)| !l.is_empty() && !l.contains(|c: char| c.is_whitespace() || c == '/')) {
+        if crate::remote::machines().iter().any(|m| m.label == label) { return text.to_string(); }
+    }
+    put_keys(text, &repo_keys())
+}
+/// This machine's keys put in, except in an id said with its machine (`vm-a:proj/2`), which is another machine's.
+pub fn put_keys(text: &str, keys: &crate::store::keys::Keys) -> String {
+    static FAR: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let far = FAR.get_or_init(|| regex::Regex::new(r"[A-Za-z0-9_.\-]+:[^\s:/]+/[0-9]+").unwrap());
+    let (mut out, mut at) = (String::new(), 0);
+    for m in far.find_iter(text) { out.push_str(&say_ids(&text[at..m.start()], keys)); out.push_str(m.as_str()); at = m.end(); }
+    out.push_str(&say_ids(&text[at..], keys));
+    out
 }

@@ -10,6 +10,7 @@ use sw::json::*;
 /// A task's `--plan` document and `--proposition`.
 mod every_machine;
 mod far_names;
+mod far_words;
 mod machine_names;
 mod task_document;
 
