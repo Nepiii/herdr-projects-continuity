@@ -8,6 +8,8 @@ use sw::notify::event_of;
 use sw::store::settings::change::{set_value, unset_value};
 use sw::store::settings::lookup::{setting, Scope};
 use sw::store::tasks::{update, Change};
+/// What waits for you on another machine, told here once.
+mod far;
 
 fn pass() { sw::housekeeping::housekeeping(&sw::herdr::cli::current_socket(), sw::housekeeping::Force::Yes); }
 thread_local! { static RAN: std::cell::RefCell<Vec<(String, Vec<String>)>> = const { std::cell::RefCell::new(vec![]) }; }

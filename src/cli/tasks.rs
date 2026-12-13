@@ -33,6 +33,10 @@ fn brief(t: &Obj) -> Value {
 fn shown_of(id: &str) -> Value { board(true).into_iter().find(|t| t.s("id") == id).map(|t| brief(&t)).unwrap_or(Value::Null) }
 
 pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
+    // Who runs it decides what is allowed (autopilot/allow.rs): Some, a coordinator's autopilot turn. Checked on the
+    // words as typed, before the task they name is looked for anywhere: a refused command asks no machine.
+    let me = caller();
+    let pilot = crate::autopilot::allow::guard(cmd, &a.pos, &a.flags, me.as_ref().map(|(t, r)| (t, *r)))?;
     // The task it names, here or on another machine (cli/named.rs).
     let (pos, flags, found) = super::named::named(cmd, a)?;
     let (pos, flags) = (&pos, &flags);
@@ -41,9 +45,6 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
     let flag = |k: &str| flags.get(k).filter(|v| !matches!(v, Value::Bool(_))).map(text);
     let here = context_folder();
     let said = |r: finish_line_said::Said| (shown_of(r.task.s("id")), r.msg);
-    // Who runs it decides what is allowed (autopilot/allow.rs): Some, a coordinator's autopilot turn.
-    let me = caller();
-    let pilot = crate::autopilot::allow::guard(cmd, pos, flags, me.as_ref().map(|(t, r)| (t, *r)))?;
     let set = pos.get(1).filter(|_| ["set", "unset"].contains(&cmd)).map(String::as_str);
     crate::limits::budget::settings(set.into_iter().chain(flags.keys().map(String::as_str)))?;
     // Another machine's task (`vm-b:web/7`): the action is that machine's (remote/act.rs).

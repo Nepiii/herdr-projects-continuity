@@ -1,6 +1,9 @@
 //! Telling you that a task needs you, is ready to approve, or failed: the `board.notify` setting. `bell` rings the
 //! terminal bell where a board is open; a command is run once per event, with the task's id, its title and what
-//! happened in its environment; `none` does neither.
+//! happened in its environment; `none` does neither. A board also tells the tasks of the other machines it reads
+//! (notify/far.rs).
+pub mod far;
+
 use crate::clock::now;
 use crate::json::*;
 use crate::store::attempts::attempts_of;
