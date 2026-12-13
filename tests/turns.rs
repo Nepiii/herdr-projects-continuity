@@ -17,6 +17,9 @@ mod coordinator_guard;
 mod coordinator_guard_props;
 /// The board's own half of it: what it shows and what it types in.
 mod coordinator_held;
+/// It lets through what only Jean can give, and the answer to Jean's own request.
+mod coordinator_jeans_own;
+mod coordinator_jeans_own_props;
 /// It lets through a report of what was done, and the message after a board command once it held one back.
 mod coordinator_report;
 /// A turn's end that is not a turn (Claude Code compacting an idle session), and the words of one with no summary.
