@@ -140,6 +140,33 @@ vm-a: herdr-projects is not found there.
   "update herdr-projects on <machine>". It sends no chat: its agent's last message still shows, and for a reviewer or
   its Coordinator the box says the machine needs the update.
 
+## Every machine from the command line
+
+A machine is named on the command line as `herdr-projects machines` names it (`VM`, `VM-comms`), and this machine by
+its own name. The name is compared whole: a short name or a part of a host name stands for no machine.
+
+`herdr-projects list` (with `--query TEXT`, `--archived` or `--all`) holds the tasks of every other machine that
+answers, after this machine's own. Every line starts with its machine, this machine's too, even when it is the only
+one: `Mac:WEB-1`, `VM:web/108`. Another machine's task is named by its machine and its id there, taken from what that
+machine sent. Its title and words are shown as it sent them. With `--json`, `machine` names the machine and another
+machine's task has the `id` `VM:web/108`. `--here` keeps to this machine and asks no one.
+
+`details` and `show` read a task on any machine. They take a key (`WEB-108`), an id (`web/108`) or an attempt's id
+(`web/108b`), any of those after its machine (`VM:WEB-108`). A name alone that this machine has is this machine's task,
+and no other machine is asked. Otherwise the one other machine that has it is read. When several have it, the reading
+is refused and names each one (`VM:web/108, VM-comms:web/108`). The answer is that machine's: its `machine` is added,
+and its task's `id` is said with its machine. The actions (`tell`, `approve`, `archive`…) work as before: another
+machine's task is named with its machine first.
+
+A machine that does not answer is named on a line of its own with why (`VM did not answer: cannot connect (it refused
+the connection)`), after the answer or the refusal, and in `--json` as `unreachable`.
+
+Two machines with the same name are a clash in the board's machines, and so is another machine named as this one is.
+`herdr-projects machines` says so and does not ask them. `list`, `details` and `show` do not ask them either. They name
+each one on a line of its own (`VM was not asked: 2 machines are named VM …`). Its name before a task is refused, even
+when it is this machine's own name: it is never taken for this machine's task. Give each machine a name of its own
+(`herdr machine list`, or the `board.machines` setting).
+
 ## What waits for you on another machine
 
 From the board of the machine you are on, another machine's tasks wait for you as this machine's do.
