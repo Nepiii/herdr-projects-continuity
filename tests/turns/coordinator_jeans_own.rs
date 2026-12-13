@@ -62,10 +62,10 @@ fn the_answer_to_jeans_own_request_for_the_command_passes() {
     let id = at_approval(&w, false);
     let m = format!("Voici la commande : `herdr-projects approve {}`. Tape-la dans ton terminal.", short(&id));
     assert!(held_back(&m).is_some());
-    for prompt in ["Donne moi la commande pour approve", "Comment je fais pour l'approuver ?", "I cannot approve either wtf. Ive no way to approve ??", "Which command do I type?"] {
+    for prompt in ["Donne moi la commande pour approve", "Comment je fais pour l'approuver ?", "I cannot approve either wtf. Ive no way to approve ??", "Which command do I type to approve it?"] {
         let file = conversation(&w, prompt, &m);
         assert_eq!(decision(&json!({ "transcript_path": file.clone(), "last_assistant_message": m }), true), None, "{prompt}");
-        assert!(sw::coordinator::ask_guard::let_through(std::path::Path::new(&file)), "the board shows it too: {prompt}");
+        assert!(sw::coordinator::jeans_own::answers(std::path::Path::new(&file), &m), "the board shows it too: {prompt}");
     }
     // Held back once in that turn: the hook's word back is no request of Jean's, and the answer still passes.
     let file = w.base.join("coordinator-jean.jsonl");
@@ -74,4 +74,34 @@ fn the_answer_to_jeans_own_request_for_the_command_passes() {
     rows.push('\n');
     std::fs::write(&file, rows).unwrap();
     assert_eq!(decision(&json!({ "transcript_path": file.display().to_string(), "last_assistant_message": m }), true), None);
+}
+#[test]
+fn an_ask_for_an_ordinary_task_in_the_same_message_as_a_jean_only_one_is_still_held_back() {
+    let w = world();
+    let (risky, plain) = (short(&at_approval(&w, true)), short(&at_approval(&w, false)));
+    let m = format!("{risky} attend ton accord, le board me le refuse. Et approuve aussi {plain} : Ctrl+L sur {plain} dans le board.");
+    let held = held_back(&m).expect("the ask about the ordinary task is held back");
+    assert!(held.contains(&plain.to_lowercase()), "{held}");
+    assert!(decision(&json!({ "last_assistant_message": m }), true).is_some());
+    // A sentence that names no task reads the message's: held back unless every task it names is Jean's only.
+    let m = format!("{risky} et {plain} attendent. Approuve-les avec Ctrl+L.");
+    assert!(held_back(&m).is_some(), "{m}");
+    let m = format!("{risky} attend, le board me refuse le oui. Approuve-la avec Ctrl+L.");
+    assert_eq!(held_back(&m), None, "{m}");
+}
+#[test]
+fn a_request_of_jean_about_something_else_lets_no_ask_through() {
+    use sw::coordinator::jeans_own::asks_how;
+    for p in ["how do I read the logs?", "Comment je fais pour voir le rapport ?", "Donne-moi le moyen de lire ça", "C'est quoi la commande pour lister ?"] { assert!(!asks_how(p), "{p}"); }
+    let w = world();
+    let id = at_approval(&w, false);
+    let m = format!("Approuve {} : Ctrl+L dans le board.", short(&id));
+    for p in ["how do I read the logs?", "Comment je fais pour voir le rapport ?"] {
+        assert!(decision(&json!({ "transcript_path": conversation(&w, p, &m), "last_assistant_message": m }), true).is_some(), "{p}");
+    }
+    // Jean asked how to send a task back: an ask to approve is not that answer.
+    assert!(decision(&json!({ "transcript_path": conversation(&w, "Comment je renvoie la revue ?", &m), "last_assistant_message": m }), true).is_some());
+    // Jean asked about another task: an ask about this one is not that answer.
+    let other = short(&at_approval(&w, false));
+    assert!(decision(&json!({ "transcript_path": conversation(&w, &format!("Donne-moi la commande pour approuver {other}"), &m), "last_assistant_message": m }), true).is_some());
 }

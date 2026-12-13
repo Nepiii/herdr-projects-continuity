@@ -79,10 +79,13 @@ the request. A question where the coordinator announces its own next step ("… 
 
 Two asks always pass, whatever their words:
 
-- one that names a task only you can act on now, as its state says (`crates/flow/src/coordinator/jeans_own.rs`): a
+- an ask about tasks only you can act on now, as their state says (`crates/flow/src/coordinator/jeans_own.rs`): a
   risky task whose risk review does not let a coordinator say yes, a task stopped at its tokens, a plan or a pick that
-  waits for you, a task whose autopilot retries are used. The board refuses the coordinator those, so it asks you;
-- the answer to what you asked in the same turn, such as "donne-moi la commande" or "how do I approve".
+  waits for you, a task whose autopilot retries are used. The board refuses the coordinator those, so it asks you.
+  Each sentence is judged on its own: an ask about an ordinary task in the same message is still held back;
+- the answer to what you asked in the same turn about an action of the board, such as "donne-moi la commande pour
+  approve" or "how do I approve DEMO-118", when every ask of it is for that action (and those tasks, if you named any).
+  A question about anything else ("how do I read the logs?") lets nothing through.
 
 A refusal that says "ask Jean" also says how you give it: the key of the board on the task, or the command typed in a
 terminal of your own, one that is no agent's session (a command run in Claude Code's or Codex's shell is a session's,

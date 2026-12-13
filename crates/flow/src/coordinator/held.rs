@@ -62,6 +62,6 @@ pub fn last_turn(co: &Co, c: &Obj) -> Option<(String, String, bool)> {
     let file = crate::agents::adapter::transcript(&k, &session, &home(co))?;
     let t = crate::agents::installed::read_turn_of(&k, Some(&file), "", &home(co), false)?;
     // A message the hook let through after a board command (ask_guard.rs `let_through`) is not held by the board either.
-    let said = if held_back(&t.said).is_some() && super::ask_guard::let_through(&file) { String::new() } else { t.said };
+    let said = if held_back(&t.said).is_some() && (super::ask_guard::let_through(&file) || super::jeans_own::answers(&file, &t.said)) { String::new() } else { t.said };
     Some((t.id, said, t.finished))
 }

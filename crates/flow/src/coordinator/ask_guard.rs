@@ -27,17 +27,23 @@ pub fn asks_board_action(message: &str) -> Option<String> {
     if let Ok(mut k) = KEPT.lock() { if k.len() >= 512 { k.clear(); } k.insert(message.to_string(), a.clone()); }
     a
 }
-fn read_asks(message: &str) -> Option<String> {
+fn read_asks(message: &str) -> Option<String> { asks_all(message).into_iter().next() }
+/// Every sentence of this message that asks the human for an action of the board, lower case.
+pub fn asks_all(message: &str) -> Vec<String> {
     let all = sentences(message);
     // Read on the whole message: the task, or the command, may stand in another sentence or block than the request.
     let whole = all.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join("\n");
     let about_task = crate::re!(r"\b[a-z][a-z0-9]{1,5}-\d+\b|[a-z-]+/\d+\b|\bt[âa]ches?\b|\btasks?\b|\brevue\b|\breview\b|\bboard\b").is_match(&whole);
     let command_shown = all.iter().any(|(s, _)| command(s) || key_named(s));
-    all.iter().find(|(s, q)| asks(&own_step_left_out(s, *q), *q, about_task, command_shown)).map(|(s, _)| s.clone())
+    all.iter().filter(|(s, q)| asks(&own_step_left_out(s, *q), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
 }
-/// The sentence for which this message is held back: one that asks the human for an action of the board, unless the
-/// message names a task only Jean can act on now, by its state (jeans_own.rs): that ask is Jean's to answer.
-pub fn held_back(message: &str) -> Option<String> { asks_board_action(message).filter(|_| super::jeans_own::named_in(message).is_none()) }
+/// The sentence for which this message is held back: one that asks the human for an action of the board, unless every
+/// task it is about is one only Jean can act on now, by its state (jeans_own.rs): that ask is Jean's to answer. Each
+/// sentence is judged on its own, so an ask about an ordinary task beside it is still held back.
+pub fn held_back(message: &str) -> Option<String> {
+    asks_board_action(message)?;
+    asks_all(message).into_iter().find(|s| !super::jeans_own::only_jean(s, message))
+}
 /// A board command written out, flags before its verb too.
 fn command(s: &str) -> bool { crate::re!(r"(?:herdr-projects|\bboard)(?:\s+--?[\w.-]+)*\s+(?:retry|review|fix|approve|finish|tell|delegate)\b").is_match(s) }
 /// The sentence without the coordinator's own next step, announced after the question ("… before I run board tell
@@ -180,14 +186,12 @@ pub fn decision(input: &Value, yes: bool) -> Option<Value> {
     if !yes { return None; }
     let said = if input.b("last_assistant_message") { input.t("last_assistant_message") } else { last_said(Path::new(input.s("transcript_path")))? };
     let sentence = held_back(&said)?;
-    if input.b("transcript_path") && let_through(Path::new(input.s("transcript_path"))) { return None; }
+    if input.b("transcript_path") && (let_through(Path::new(input.s("transcript_path"))) || super::jeans_own::answers(Path::new(input.s("transcript_path")), &said)) { return None; }
     Some(json!({ "decision": "block", "reason": words(Some(&sentence)) }))
 }
 /// The safety net: in the turn this conversation ends with, a message was held back and a board command ran after
 /// that: what the coordinator says now passes, whatever its words (it did what it was told).
-/// So does the answer to Jean's own request in that turn for a command, a key or the way to do it (jeans_own.rs `asked`).
 pub fn let_through(file: &Path) -> bool {
-    if super::jeans_own::asked(file) { return true; }
     let Ok(rows) = crate::agents::read_turn::tail_lines(file, crate::agents::read_turn::TAIL) else { return false };
     let (mut held, mut ran) = (false, false);
     for e in rows.iter().filter(|e| !e.b("isSidechain")) {
