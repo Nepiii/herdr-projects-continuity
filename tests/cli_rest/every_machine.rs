@@ -35,7 +35,7 @@ fn list_names_every_task_by_its_machine_and_the_machine_that_did_not_answer() {
     let lines: Vec<&str> = said.lines().collect();
     assert!(lines[0].starts_with(&format!("{}:{}", me(), short(&id))) && lines[0].contains("Mine here"), "{said}");
     assert_eq!((v[0].s("id"), v[0].s("machine")), (id.as_str(), me().as_str()));
-    assert!(lines.iter().any(|l| l.starts_with("vm-a:WEB-108 idle") && l.contains("Far work  · on it")), "{said}");
+    assert!(lines.iter().any(|l| l.starts_with("vm-a:web/108 idle") && l.contains("Far work  · on it")), "{said}");
     assert!(!said.contains("Old far work"), "the archive is left out: {said}");
     assert_eq!(*lines.last().unwrap(), SILENT);
     let far_one = v.as_array().unwrap().iter().find(|t| t.s("machine") == "vm-a").unwrap();
@@ -44,11 +44,11 @@ fn list_names_every_task_by_its_machine_and_the_machine_that_did_not_answer() {
     // The words looked for find another machine's task by its name, its id, its note or its number.
     for q in ["web-108", "vm-a:WEB-108", "vm-a:web/108", "on it", "#108"] {
         let (v, said) = run(&["list", "--query", q]).unwrap();
-        assert!(said.starts_with("vm-a:WEB-108"), "{q}: {said}");
+        assert!(said.starts_with("vm-a:web/108"), "{q}: {said}");
         assert_eq!(v.as_array().unwrap().iter().filter(|t| t.b("id")).count(), 1, "{q}: {v}");
     }
     let (_, said) = run(&["list", "--archived"]).unwrap();
-    assert!(said.starts_with("vm-a:WEB-7") && said.contains("Old far work") && said.contains("(archived)") && !said.contains("Far work  ·"), "{said}");
+    assert!(said.starts_with("vm-a:web/7") && said.contains("Old far work") && said.contains("(archived)") && !said.contains("Far work  ·"), "{said}");
     // --here asks no one, and still names this machine.
     let asked = far.asked().len();
     let (v, said) = run(&["list", "--here"]).unwrap();

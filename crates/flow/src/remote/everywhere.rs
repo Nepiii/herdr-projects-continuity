@@ -32,10 +32,12 @@ pub fn lists() -> Vec<Heard> {
     heard.extend(clashes().into_iter().map(|(m, why)| Heard { label: m.label, answer: Err(why), asked: false }));
     heard
 }
-/// A task as a person names it, its machine first: its key there (`vm-b:WEB-108`), or its id.
-pub fn name(label: &str, t: &Obj) -> String {
+/// Another machine's task as this machine shows it: every id in it with its machine first (`vm-b:web/108`, remote/far_ids.rs).
+pub fn shown(label: &str, t: &Obj) -> Obj { super::far_ids::qualify_value(label, &Value::Object(t.clone())).as_object().cloned().unwrap_or_default() }
+/// Its key there (`WEB-108`), only for `list --query` to find it by: never shown.
+pub fn key_there(t: &Obj) -> String {
     let n = t.s("id").rsplit('/').next().filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).unwrap_or("");
-    format!("{label}:{}", if t.b("key") && !n.is_empty() { format!("{}-{n}", t.s("key")) } else { t.t("id") })
+    if t.b("key") && !n.is_empty() { format!("{}-{n}", t.s("key")) } else { String::new() }
 }
 /// The line that names a machine that did not answer, and why.
 pub fn silent(label: &str, why: &str) -> String { unanswered(label, &json!({ "line": why })) }

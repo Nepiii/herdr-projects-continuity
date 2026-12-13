@@ -3,7 +3,7 @@
 //! keeps to this machine. This machine's tasks are named by it too (`Mac:WEB-1`), as `herdr-projects machines` names it.
 use super::flags::Args;
 use crate::json::*;
-use crate::remote::everywhere::{lists, name};
+use crate::remote::everywhere::{key_there, lists, shown};
 use crate::store::keys::{repo_keys, say_id, tag_of};
 
 /// Does a task go in this list: the archive or not, and the words looked for (its number and tag too: 134, #134,
@@ -26,11 +26,11 @@ pub fn list(tasks: Vec<Obj>, a: &Args, line: &dyn Fn(&Obj, &str, bool) -> String
     let mut silent_ones = vec![];
     for h in heard {
         match &h.answer {
-            Ok(theirs) => for t in theirs.iter().filter(|t| wanted(t, &format!("{} {}:{}", name(&h.label, t), h.label, t.s("id")), a, &q)) {
-                let mut b = brief(t);
-                if let Some(o) = b.as_object_mut() { o.put("id", format!("{}:{}", h.label, t.s("id"))); o.put("machine", h.label.clone()); }
+            Ok(theirs) => for (t, _) in theirs.iter().map(|t| (shown(&h.label, t), key_there(t))).filter(|(t, key)| wanted(t, &format!("{} {}:{key}", t.s("id"), h.label), a, &q)) {
+                let mut b = brief(&t);
+                if let Some(o) = b.as_object_mut() { o.put("machine", h.label.clone()); }
                 v.push(b);
-                lines.push(line(t, &name(&h.label, t), true));
+                lines.push(line(&t, t.s("id"), true));
             },
             Err(why) => { v.push(json!({ "machine": h.label, "unreachable": why })); silent_ones.push(h.line(why)); }
         }

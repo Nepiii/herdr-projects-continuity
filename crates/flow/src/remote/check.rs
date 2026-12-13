@@ -3,7 +3,7 @@
 //! many tasks it has, or why it does not answer and what to do. The other machines are asked as the board asks them,
 //! and a failure is read by the same code (why.rs).
 use super::why::{not_list, read_answer, test_line, why_not, Ended};
-use super::{ask, machines, Machine};
+use super::{ask, Machine};
 use crate::json::*;
 use crate::store::settings::lookup::setting;
 
@@ -42,13 +42,13 @@ pub fn asked(m: &Machine, ms: u64) -> Value {
     out["outages"] = super::outages::of(&m.label);
     out
 }
+/// Every machine asked but those whose names clash (remote/resolve.rs), which are only named, with why.
 pub fn check(ms: u64) -> Value {
-    let list = machines();
+    let list = super::resolve::others();
     let me = std::thread::spawn(move || here(ms));
     let others: Vec<_> = list.into_iter().map(|m| std::thread::spawn(move || asked(&m, ms))).collect();
     let mut here = me.join().unwrap_or(Value::Null);
     if let Some(h) = here.as_object_mut() { h.put("free", crate::leftovers::room::free_here()); }
-    // Names that clash (remote/resolve.rs): the command line never asks those machines nor takes their names.
     let clashes: Vec<String> = super::resolve::clashes().into_iter().map(|(m, why)| format!("{} ({}): {why}", m.label, m.target)).collect();
     json!({ "here": here, "machines": others.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>(), "clashes": clashes, "off": setting("board.machines", None) == json!("none") })
 }
@@ -71,7 +71,7 @@ pub fn say(r: &Value) -> String {
         out.join("\n")
     };
     let mut all: Vec<String> = rows.iter().map(|x| one(x)).collect();
-    if !r.arr("clashes").is_empty() { all.push(format!("Names that clash: the command line does not ask these machines nor take their names.\n{}", r.arr("clashes").iter().map(|c| format!("    {}", text(c))).collect::<Vec<_>>().join("\n"))); }
-    if r.arr("machines").is_empty() { all.push(if r.b("off") { "Other machines are off (unset board.machines turns them on).".into() } else { "No other machines. Add one with: herdr machine add <name> <ssh target>  (or name them in the board.machines setting).".into() }); }
+    if !r.arr("clashes").is_empty() { all.push(format!("Names that clash: these machines are not asked, and their names name no machine.\n{}", r.arr("clashes").iter().map(|c| format!("    {}", text(c))).collect::<Vec<_>>().join("\n"))); }
+    if r.arr("machines").is_empty() && r.arr("clashes").is_empty() { all.push(if r.b("off") { "Other machines are off (unset board.machines turns them on).".into() } else { "No other machines. Add one with: herdr machine add <name> <ssh target>  (or name them in the board.machines setting).".into() }); }
     all.join("\n")
 }
