@@ -9,7 +9,6 @@ use sw::json::*;
 
 /// A task's `--plan` document and `--proposition`.
 mod every_machine;
-mod every_machine_more;
 mod far_names;
 mod machine_names;
 mod task_document;

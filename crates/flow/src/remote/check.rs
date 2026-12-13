@@ -42,14 +42,15 @@ pub fn asked(m: &Machine, ms: u64) -> Value {
     out["outages"] = super::outages::of(&m.label);
     out
 }
-/// Every machine asked but those whose names clash (remote/resolve.rs), which are only named, with why.
+/// Every machine asked but those whose names clash (remote/resolve.rs), which are only named, with why: both from one
+/// reading of the board's machines, taken first.
 pub fn check(ms: u64) -> Value {
-    let list = super::resolve::others();
+    let (list, clashed) = super::resolve::sorted(&super::machines());
     let me = std::thread::spawn(move || here(ms));
     let others: Vec<_> = list.into_iter().map(|m| std::thread::spawn(move || asked(&m, ms))).collect();
     let mut here = me.join().unwrap_or(Value::Null);
     if let Some(h) = here.as_object_mut() { h.put("free", crate::leftovers::room::free_here()); }
-    let clashes: Vec<String> = super::resolve::clashes().into_iter().map(|(m, why)| format!("{} ({}): {why}", m.label, m.target)).collect();
+    let clashes: Vec<String> = clashed.into_iter().map(|(m, why)| format!("{} ({}): {why}", m.label, m.target)).collect();
     json!({ "here": here, "machines": others.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>(), "clashes": clashes, "off": setting("board.machines", None) == json!("none") })
 }
 pub fn say(r: &Value) -> String {

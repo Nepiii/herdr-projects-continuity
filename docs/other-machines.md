@@ -142,42 +142,30 @@ vm-a: herdr-projects is not found there.
 
 ## Every machine from the command line
 
-A machine is named on the command line as `herdr-projects machines` names it: `VM`, `VM-comms`, and this machine by its
-own name. The name is compared whole. A short name or a part of a host name stands for no machine.
-
-Two machines with the same name are a clash in the board's machines. So is another machine named as this one is.
-`herdr-projects machines` says so and does not ask it either. The command line never asks such a machine: `list`, `details` and `show` name it
-on a line of their own, as a machine that did not answer (`vm-a was not asked: 2 machines are named vm-a …`). Its
-name before a task is refused, even when it is this machine's own name: it is never taken for this machine's task.
-Give each machine a name of its own (`herdr machine list`, or the `board.machines` setting).
+A machine is named on the command line as `herdr-projects machines` names it (`VM`, `VM-comms`), and this machine by
+its own name. The name is compared whole: a short name or a part of a host name stands for no machine.
 
 `herdr-projects list` (with `--query TEXT`, `--archived` or `--all`) holds the tasks of every other machine that
-answers, after this machine's own. Every line starts with its machine, this machine's too, alone or not: `Mac:WEB-1`,
-`VM:web/108`. With `--json`, `machine` names the machine. Another machine's task has the `id` `VM:web/108`; this
-machine's keeps its plain id.
+answers, after this machine's own. Every line starts with its machine, this machine's too, even when it is the only
+one: `Mac:WEB-1`, `VM:web/108`. Another machine's task is named by its machine and its id there, taken from what that
+machine sent. Its title and words are shown as it sent them. With `--json`, `machine` names the machine and another
+machine's task has the `id` `VM:web/108`. `--here` keeps to this machine and asks no one.
 
-Every output of another machine's task names it by its machine and its real id there, `VM:web/108`, never by a key:
-`list`, `details` as text and as `--json`, its answers, and its refusals, such as `VM:web/108 is archived. Restore it
-…`. A key of this machine may name another repo there, and that machine's keys are not this one's. A task named with
-its machine and a key (`VM:WEB-108`) is first asked of that machine for its real id. A machine that does not answer is named on a line of its own with why (`VM did not
-answer: cannot connect (it refused the connection)`), and in `--json` as `{"machine": "VM", "unreachable": "…"}`.
-`--here` keeps to this machine and asks no one.
+`details` and `show` read a task on any machine. They take a key (`WEB-108`), an id (`web/108`) or an attempt's id
+(`web/108b`), any of those after its machine (`VM:WEB-108`). A name alone that this machine has is this machine's task,
+and no other machine is asked. Otherwise the one other machine that has it is read. When several have it, the reading
+is refused and names each one (`VM:web/108, VM-comms:web/108`). The answer is that machine's: its `machine` is added,
+and its task's `id` is said with its machine. The actions (`tell`, `approve`, `archive`…) work as before: another
+machine's task is named with its machine first.
 
-A task is named by a key (`WEB-108`), an id (`web/108`) or an attempt's id (`web/108b`), any of those after its
-machine (`VM:WEB-108`). A name alone that this machine has is this machine's task, and no other machine is asked.
-Otherwise:
+A machine that does not answer is named on a line of its own with why (`VM did not answer: cannot connect (it refused
+the connection)`), after the answer or the refusal, and in `--json` as `unreachable`.
 
-- `details` and `show` only read, so they look for it on the other machines and read it where it is.
-- Every other command (`tell`, `approve`, `archive`, `delegate`, `stop`…) acts, so it takes another machine's task
-  by its full id only. A name alone is refused, with the full id to type: `No task of this machine is named so: it is
-  VM:web/108`. That id is the task's real id on its machine, never a key: a key of this machine may name another
-  repo there. By its full id, `tell`, `retry`, `stop`, `archive`, `restore`, `approve` and `delegate` reach it there. A flag the
-  request would not carry (`--after`, `--now`, a setting) is refused, and the other commands are refused with the
-  task's full name.
-- When several machines have it, the command is refused and names each one in full.
-
-A machine that did not answer is named in every answer that asked several machines, a refusal too. It comes on a line
-of its own after the answer, and in a `--json` answer as `unreachable`.
+Two machines with the same name are a clash in the board's machines, and so is another machine named as this one is.
+`herdr-projects machines` says so and does not ask them. `list`, `details` and `show` do not ask them either. They name
+each one on a line of its own (`VM was not asked: 2 machines are named VM …`). Its name before a task is refused, even
+when it is this machine's own name: it is never taken for this machine's task. Give each machine a name of its own
+(`herdr machine list`, or the `board.machines` setting).
 
 ## What waits for you on another machine
 

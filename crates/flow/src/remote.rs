@@ -14,7 +14,6 @@ pub mod carry;
 pub mod check;
 pub mod control;
 pub mod everywhere;
-pub mod far_ids;
 pub mod lookup;
 pub mod last_list;
 pub mod outages;

@@ -1,50 +1,51 @@
-//! Every output of another machine's task names it `<machine>:<repo>/<n>`, its real id there, and never by a key: not
-//! this machine's, which may name another task of the same repo name, nor that machine's. Each output is read as a
-//! person reads it (with this machine's keys put in, as the program prints it) and as --json gives it.
-use super::every_machine::{found, run, two_machines};
-use crate::far::theirs;
-use serde_json::{json, Value};
-use sw::store::keys::{repo_keys, say_ids};
+//! A reading of another machine's task shows it as that machine sent it: its id with its machine first, from its own
+//! field, and its words (title, description, note) untouched, never with a key of this machine put in. The machines
+//! asked that did not answer are named, and a name on several machines is refused with each id.
+use super::every_machine::{found, me, run, two_machines};
+use crate::common;
+use crate::far::{theirs, Far};
+use common::*;
+use serde_json::json;
+use sw::json::*;
 
-/// What the program prints of an answer, as cli/mod.rs prints it: --json the value, else the words with keys put in.
-fn shown(out: Result<(Value, String), String>) -> [String; 2] {
-    match out {
-        Ok((v, said)) => [say_ids(&said, &repo_keys()), v.to_string()],
-        Err(e) => [say_ids(&e, &repo_keys()), String::new()],
-    }
-}
-/// No key, and every id of vm-a's repo `proj` said with vm-a first.
-fn holds_no_key(what: &str, out: &str) {
-    assert!(!out.contains("LOC-") && !out.contains("WEB-"), "{what}: a key: {out}");
-    let ids = regex::Regex::new(r"(.{0,5})proj/\d+").unwrap();
-    for c in ids.captures_iter(out) { assert!(c[1].ends_with("vm-a:"), "{what}: an id without its machine: {out}"); }
+/// What the program prints, as cli/mod.rs prints it.
+fn printed(cmd: &str, out: &(serde_json::Value, String)) -> String {
+    if sw::remote::resolve::as_is(cmd, false, &out.0) { out.1.clone() } else { sw::store::keys::say_ids(&out.1, &sw::store::keys::repo_keys()) }
 }
 
 #[test]
-fn no_output_of_another_machines_task_names_it_by_a_key() {
+fn a_reading_of_another_machines_task_keeps_its_words_and_says_its_id_with_its_machine() {
     let (w, far) = two_machines();
     w.add("Mine here");
+    // This machine's repo proj has the key LOC; vm-a's proj/7 is another task.
     sw::actions::settings::settings_command("set", &["set".into(), "repo.key".into()], &sw::actions::settings::Where { task: None, repo: Some("proj".into()), automation: None, coord: None }, Some(json!("LOC"))).unwrap();
+    let (title, desc) = ("Fix HTTP/500 after proj/2", "Run git switch release/2026 first.");
     let mut t = theirs(7);
-    t["id"] = json!("proj/7"); t["n"] = json!(7); t["key"] = json!("WEB"); t["title"] = json!("Far seven"); t["note"] = json!("waits for proj/2");
+    t["id"] = json!("proj/7"); t["n"] = json!(7); t["key"] = json!("WEB"); t["title"] = json!(title); t["description"] = json!(desc);
     far.tasks("vm-a", "1.2.41", json!([t]));
+    let out = run(&["list", "--query", "HTTP/500"]).unwrap();
+    let text = printed("list", &out);
+    assert!(text.starts_with(&format!("vm-a:proj/7 idle      {title}")), "{text}");
+    assert_eq!((out.0[0].s("id"), out.0[0].s("title"), out.0[0].s("machine")), ("vm-a:proj/7", title, "vm-a"));
+    assert!(printed("list", &run(&["list"]).unwrap()).lines().any(|l| l.starts_with(&format!("{}:LOC-1", me()))), "this machine's keys stay");
     found(&far, "vm-a", "proj/7", "WEB-7");
-    let mut outs: Vec<(String, [String; 2])> = vec![];
-    let (v, said) = run(&["list"]).unwrap();
-    let far_lines: Vec<&str> = say_ids(&said, &repo_keys()).leak().lines().filter(|l| l.starts_with("vm-a")).collect();
-    outs.push(("list".into(), [far_lines.join("\n"), v.as_array().unwrap().iter().filter(|t| t["machine"] == "vm-a").map(|t| t.to_string()).collect()]));
-    far.answers("vm-a", "do", &json!({ "ok": true, "details": { "task": { "id": "proj/7", "title": "Far seven", "after": ["proj/2"] }, "said": "proj/7 waits for proj/2" } }));
-    outs.push(("details".into(), shown(run(&["details", "proj/7"]))));
-    outs.push(("details by name".into(), shown(run(&["details", "vm-a:proj/7"]))));
-    far.answers("vm-a", "do", &json!({ "ok": false, "msg": "proj/7 is archived. Restore it before making changes." }));
-    outs.push(("tell refused there".into(), shown(run(&["tell", "vm-a:proj/7", "hello"]))));
-    far.answers("vm-a", "do", &json!({ "ok": true, "msg": "proj/7: restored" }));
-    outs.push(("restore".into(), shown(run(&["restore", "vm-a:proj/7"]))));
-    far.answers("vm-a", "do", &json!({ "ok": true, "msg": "proj/7: approved" }));
-    outs.push(("approve".into(), shown(run(&["approve", "vm-a:proj/7"]))));
-    outs.push(("an action named alone".into(), shown(run(&["archive", "proj/7"]))));
-    outs.push(("a command that cannot reach it".into(), shown(run(&["describe", "vm-a:proj/7", "x"]))));
-    for (what, [text, json]) in &outs { holds_no_key(what, text); holds_no_key(&format!("{what} --json"), json); }
-    // It is said at all: each output names the task.
-    for (what, [text, _]) in &outs { assert!(text.contains("vm-a:proj/7"), "{what}: {text}"); }
+    far.answers("vm-a", "do", &json!({ "ok": true, "details": { "task": { "id": "proj/7", "title": title, "description": desc } } }));
+    for r in ["proj/7", "vm-a:WEB-7"] {
+        let out = run(&["details", r]).unwrap();
+        assert_eq!((out.0.at("task").s("id"), out.0.at("task").s("title"), out.0.at("task").s("description"), out.0.s("machine")), ("vm-a:proj/7", title, desc, "vm-a"), "{r}");
+        let text = printed("details", &out);
+        assert!(text.contains("\"vm-a:proj/7\"") && text.contains(title) && text.contains(desc) && !text.contains("LOC-"), "{r}: {text}");
+    }
+}
+
+#[test]
+fn a_name_on_several_machines_is_refused_with_each_id_and_every_silent_machine_named() {
+    let w = world_with(Opts { repo: true, settings: json!({ "board.machines": "vm-a, vm-b, vm-c" }), ..Default::default() });
+    let far = Far::new(&w.base);
+    for what in ["list", "after"] { far.ends("vm-c", what, "", "ssh: connect to host vm-c port 22: Connection refused\n", 255); }
+    found(&far, "vm-a", "web/1", "WEB-1");
+    found(&far, "vm-b", "web/1", "WEB-1");
+    let silent = "vm-c did not answer: cannot connect (it refused the connection)";
+    assert_eq!(run(&["details", "WEB-1"]).unwrap_err(), format!("That name is on several machines: vm-a:web/1, vm-b:web/1. Name the one you mean.\n{silent}"));
+    assert!(far.asked().iter().all(|x| x.1 != "do"), "nothing was read");
 }

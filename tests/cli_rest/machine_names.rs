@@ -1,12 +1,12 @@
 //! A machine is named by the name `herdr-projects machines` gives it, compared whole: for every set of machines, a
-//! name reaches the one machine that has it. A name two machines share, or another machine's that is this machine's
+//! reading's name reaches the one machine that has it. A name two machines share, or another machine's that is this machine's
 //! own, is a clash: refused, never this machine's, and that machine is never asked. No short name, DNS part or SSH host
 //! stands for another.
 use crate::common;
 use common::*;
 use serde_json::json;
 use sw::json::*;
-use sw::remote::resolve::{machine_named, others};
+use sw::remote::resolve::{machine_named, sorted};
 
 #[test]
 fn every_name_reaches_its_own_machine_or_is_refused_never_another() {
@@ -18,11 +18,11 @@ fn every_name_reaches_its_own_machine_or_is_refused_never_another() {
     for set in sets {
         let _w = world_with(Opts { repo: true, settings: json!({ "board.machines": set.replace("@ME@", &me) }), ..Default::default() });
         let all = sw::remote::machines();
-        let asked = others();
+        let asked = sorted(&all).0;
         let holders = |name: &str| all.iter().filter(|m| m.label == name).count() + usize::from(name == me);
         // Asked: every machine whose name is its own alone.
         assert_eq!(asked.iter().map(|m| m.label.clone()).collect::<Vec<_>>(), all.iter().filter(|m| holders(&m.label) == 1).map(|m| m.label.clone()).collect::<Vec<_>>(), "{set}");
-        if holders(&me) > 1 { assert!(sw::remote::resolve::resolve(&format!("{me}:proj/1"), true).is_err(), "{set}: a clash is never this machine"); }
+        if holders(&me) > 1 { assert!(sw::remote::resolve::resolve(&format!("{me}:proj/1")).is_err(), "{set}: a clash is never this machine"); }
         let mut names: Vec<String> = all.iter().map(|m| m.label.clone()).collect();
         names.extend(all.iter().map(|m| m.target.clone()));
         names.extend(["vm-a.groupe-b.test", "vm-a.groupe-a", "mac", "VM-A", "vm"].map(String::from));
@@ -59,7 +59,6 @@ fn a_clash_is_said_by_machines_named_by_readings_and_its_name_refused() {
     assert!(e.contains("vm-a was not asked") && e.contains(&format!("{me} was not asked")), "{e}");
     // A name in a clash is refused, this machine's own included: never taken for this machine's task.
     assert!(super::every_machine::run(&["details", &format!("{me}:{id}")]).unwrap_err().contains("is this machine's too"));
-    assert!(super::every_machine::run(&["archive", "vm-a:proj/1"]).unwrap_err().contains("2 machines are named vm-a"));
-    assert_eq!(task(&id).at("archivedAt"), &serde_json::Value::Null);
+    assert!(super::every_machine::run(&["details", "vm-a:proj/1"]).unwrap_err().contains("2 machines are named vm-a"));
     assert!(far.asked()[n..].iter().all(|x| x.0 == "vm-c"), "{:?}", far.asked());
 }

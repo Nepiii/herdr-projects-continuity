@@ -33,11 +33,7 @@ fn brief(t: &Obj) -> Value {
 fn shown_of(id: &str) -> Value { board(true).into_iter().find(|t| t.s("id") == id).map(|t| brief(&t)).unwrap_or(Value::Null) }
 
 pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
-    // Who runs it decides what is allowed (autopilot/allow.rs): Some, a coordinator's autopilot turn. Checked on the
-    // words as typed, before the task they name is looked for anywhere: a refused command asks no machine.
-    let me = caller();
-    let pilot = crate::autopilot::allow::guard(cmd, &a.pos, &a.flags, me.as_ref().map(|(t, r)| (t, *r)))?;
-    // The task it names, here or on another machine (cli/named.rs).
+    // A reading's task, here or on another machine (cli/named.rs).
     let (pos, flags, found) = super::named::named(cmd, a)?;
     let (pos, flags) = (&pos, &flags);
     let need = |n: usize, what: &str| -> Res<String> { match pos.get(n).filter(|s| !s.is_empty()) { Some(s) => Ok(s.clone()), None => crate::fail!("{cmd} needs {what}. Try: herdr-projects help") } };
@@ -45,10 +41,17 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
     let flag = |k: &str| flags.get(k).filter(|v| !matches!(v, Value::Bool(_))).map(text);
     let here = context_folder();
     let said = |r: finish_line_said::Said| (shown_of(r.task.s("id")), r.msg);
+    // Who runs it decides what is allowed (autopilot/allow.rs): Some, a coordinator's autopilot turn.
+    let me = caller();
+    let pilot = crate::autopilot::allow::guard(cmd, pos, flags, me.as_ref().map(|(t, r)| (t, *r)))?;
     let set = pos.get(1).filter(|_| ["set", "unset"].contains(&cmd)).map(String::as_str);
     crate::limits::budget::settings(set.into_iter().chain(flags.keys().map(String::as_str)))?;
     // Another machine's task (`vm-b:web/7`): the action is that machine's (remote/act.rs).
-    if let Some(f) = &found { if let Some((v, said)) = crate::remote::act::far_command(cmd, f, pos, flags, pilot.is_some()).map_err(|e| crate::remote::resolve::with_lines(e, &f.silent))? { if let Some(co) = &pilot { crate::autopilot::allow::note(co, cmd, pos); } return Ok(crate::remote::resolve::with_silent(v, said, &f.silent)); } }
+    if let Some((f, m)) = found.as_ref().and_then(|f| f.machine.as_ref().map(|m| (f, m))) {
+        let (v, said) = crate::remote::resolve::read_there(cmd, m, &f.id).map_err(|e| crate::remote::resolve::with_lines(e, &f.silent))?;
+        return Ok(crate::remote::resolve::with_silent(v, said, &f.silent));
+    }
+    if let Some(out) = crate::remote::act::far_command(cmd, pos, flags, pilot.is_some())? { if let Some(co) = &pilot { crate::autopilot::allow::note(co, cmd, pos); } return Ok(out); }
     let changes_wait = ["approve", "again", "archive", "delegate", "finish", "fix", "merge-then", "pick", "reopen", "report", "retry", "review", "start", "stop", "tell"];
     let _actor = changes_wait.contains(&cmd).then(|| crate::who_speaks::resolution(crate::who_speaks::speaker()));
     let out = match cmd {

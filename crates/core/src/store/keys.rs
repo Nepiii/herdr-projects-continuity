@@ -93,17 +93,15 @@ pub fn say_id(id: &str, keys: &Keys) -> String {
     match keys.get(id.split('/').next().unwrap_or("")) { Some(k) if !n.is_empty() => format!("{k}-{n}"), _ => id.to_string() }
 }
 fn word_char(c: char) -> bool { c.is_ascii_alphanumeric() || c == '_' }
-/// Every `repo/<number>` in a text that stands alone (no word, slash, dot, plus or dash right before it, nor a
-/// machine's name and its colon: `vm-a:web/1` is another machine's task, which this machine's keys do not name; no
-/// word, slash or `#` right after), each replaced by what `f` makes of its number.
+/// Every `repo/<number>` in a text that stands alone (no word, slash, dot, plus or dash right before it, no word,
+/// slash or `#` right after), each replaced by what `f` makes of its number.
 pub fn replace_ids(text: &str, repo: &str, f: impl Fn(&str) -> String) -> String {
     let needle = format!("{repo}/");
     let mut out = String::new();
     let mut i = 0;
     while let Some(off) = text[i..].find(&needle) {
         let at = i + off;
-        let mut back = text[..at].chars().rev();
-        let before_ok = match (back.next(), back.next()) { (Some(':'), Some(m)) => !(word_char(m) || "-.".contains(m)), (Some(c), _) => !(word_char(c) || "/.+-".contains(c)), (None, _) => true };
+        let before_ok = text[..at].chars().last().map(|c| !(word_char(c) || "/.+-".contains(c))).unwrap_or(true);
         let digits: String = text[at + needle.len()..].chars().take_while(|c| c.is_ascii_digit()).collect();
         let end = at + needle.len() + digits.len();
         // `proj/12#1` names a choice in a commit's line: kept as it is written, beside its key's form.

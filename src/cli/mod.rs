@@ -131,6 +131,8 @@ fn run(cmd: &str, a: &Args) -> Res<i32> {
     // What a person reads names a task by its repo's short key where it has one (`HSW-134: updated`); --json keeps ids.
     if a.flags.b("json") { println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default()); }
     else if cmd == "report" && value.b("automaticRecommendation") { println!("{said}"); }
+    // Shown as they are: `list`'s lines (it puts keys in its own) and a reading of another machine's task (remote/resolve.rs).
+    else if crate::remote::resolve::as_is(cmd, a.flags.b("pinned"), &value) { println!("{said}"); }
     else { println!("{}", if said.is_empty() { serde_json::to_string_pretty(&value).unwrap_or_default() } else { say_ids(&said, &repo_keys()) }); }
     crate::housekeeping::housekeeping(&crate::herdr::cli::current_socket(), crate::housekeeping::Force::No);
     Ok(0)
