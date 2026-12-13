@@ -105,8 +105,8 @@ pub fn answers(file: &Path, message: &str) -> bool {
     })
 }
 /// The action of the board Jean's words ask how to do, on a task: the verb right after "comment je fais pour", "how do I",
-/// "la commande pour", …, followed by nothing, a pronoun or a task ("how do I read the review?", "comment je relance le
-/// serveur ?" ask nothing of the board). Neither the board's own words ("Board: …") nor the Stop hook's word back are
+/// "la commande pour", …, followed by nothing, a pronoun or a task, and then by nothing but the board ("how do I read the
+/// review?", "comment je relance le serveur ?", "how do I approve it in Slack?" ask nothing of the board). Neither the board's own words ("Board: …") nor the Stop hook's word back are
 /// Jean's (`prompt` passes over them).
 pub fn asks_how(prompt: &str) -> Option<&'static str> {
     let p = prompt.trim_start().to_lowercase().replace('’', "'");
@@ -117,9 +117,12 @@ pub fn asks_how(prompt: &str) -> Option<&'static str> {
         // A verb of the board, but only the word itself ("approve", "relancer"), not a word that holds it.
         if !crate::re!(r"^(?:approu?v|valid|fusionn|merg|relanc|retry|r[ée]essa|renvo|send back|termin|finish|finir|pick|choisi|garde|keep)").is_match(verb) { return None; }
         let rest = c.get(3).map(|m| m.as_str().trim()).unwrap_or("");
-        let task_like = c.get(1).is_some() || rest.is_empty()
-            || crate::re!(r"^(?:[a-z][a-z0-9]{1,5}-\d+|[\w.-]+/\d+|it\b|this\b|that\b|them\b|[çc]a\b|cela\b|la t[âa]che|cette t[âa]che|ma t[âa]che|the task|this task|la revue|sa revue|its review|la pr\b|the pr\b|le plan|the plan|la tentative|the attempt)").is_match(rest)
-            || (act == "review" && crate::re!(r"^the review\b").is_match(rest));
-        task_like.then_some(act)
+        // Its object: a pronoun before the verb, or nothing, a pronoun or a task after it.
+        let object = crate::re!(r"^(?:[a-z][a-z0-9]{1,5}-\d+|[\w.-]+/\d+|it\b|this\b|that\b|them\b|[çc]a\b|cela\b|la t[âa]che|cette t[âa]che|ma t[âa]che|the task|this task|la revue|sa revue|its review|la pr\b|the pr\b|le plan|the plan|la tentative|the attempt)");
+        let tail = if c.get(1).is_some() { rest } else if act == "review" && rest.starts_with("the review") { &rest["the review".len()..] } else { object.find(rest).map(|m| &rest[m.end()..]).unwrap_or(rest) };
+        // After it, only the board itself or a word of politeness: another place ("sur Hyperprod", "in Slack", "this
+        // branch") makes it a question about something else.
+        let on_board = crate::re!(r"^(?:(?:dans|sur|depuis|avec|on|in|from|with)\s+(?:le |the )?(?:board|herdr-projects)|maintenant|now|moi-m[êe]me|myself|stp|svp|please|du coup|alors|then)?\s*$");
+        on_board.is_match(tail.trim()).then_some(act)
     })
 }

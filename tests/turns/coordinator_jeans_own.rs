@@ -117,3 +117,14 @@ fn review_round_2_a_question_about_something_else_and_a_send_back_of_a_jean_only
     // Sending the work back is the coordinator's, on a task only Jean can approve too.
     assert!(held_back(&format!("Renvoie {risky} en revue : `herdr-projects review {risky}` dans ton terminal.")).is_some());
 }
+#[test]
+fn review_round_3_a_question_whose_object_is_a_pronoun_in_another_place_lets_nothing_through() {
+    let w = world();
+    let plain = short(&at_approval(&w, false));
+    let m = format!("Approuve {plain} : Ctrl+L dans le board.");
+    for prompt in ["Comment je valide ça sur Hyperprod ?", "How do I merge this branch on GitHub?", "how do I approve it in Slack?", "Comment je fais pour fusionner ça dans git en local ?", "how do I approve the deploy?"] {
+        assert_eq!(sw::coordinator::jeans_own::asks_how(prompt), None, "{prompt}");
+        assert!(decision(&json!({ "transcript_path": conversation(&w, prompt, &m), "last_assistant_message": m }), true).is_some(), "{prompt}");
+    }
+    for prompt in ["how do I approve it on the board?", "Comment je valide ça dans le board ?", "Comment je fais pour l'approuver ?"] { assert_eq!(sw::coordinator::jeans_own::asks_how(prompt), Some("approve"), "{prompt}"); }
+}

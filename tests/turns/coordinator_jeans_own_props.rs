@@ -62,15 +62,20 @@ fn jeans_question_lets_an_ask_through_only_when_it_asks_how_to_do_that_action_on
     let en_how = ["How do I {v} {o}?", "Which command do I type to {v} {o}?", "Give me the command to {v} {o}"];
     let fr_verbs = [("approuver", "approve"), ("relancer", "retry"), ("renvoyer", "review"), ("terminer", "finish"), ("voir", ""), ("lire", ""), ("lister", "")];
     let en_verbs = [("approve", "approve"), ("retry", "retry"), ("send back", "review"), ("finish", "finish"), ("see", ""), ("read", ""), ("list", "")];
-    let fr_objects = [("{id}", true), ("la tâche", true), ("", true), ("le serveur", false), ("le rapport", false), ("ce qui a été validé", false)];
-    let en_objects = [("{id}", true), ("it", true), ("", true), ("the logs", false), ("what got merged today", false), ("the review", true)];
-    let prompts = (prop::bool::ANY, 0..3usize, 0..7usize, 0..6usize).prop_map(move |(fr, h, v, o)| {
-        let (how, (verb, label), (obj, task_like)) = if fr { (fr_how[h], fr_verbs[v], fr_objects[o]) } else { (en_how[h], en_verbs[v], en_objects[o]) };
+    let fr_objects = [("{id}", true), ("la tâche", true), ("", true), ("le serveur", false), ("le rapport", false), ("ce qui a été validé", false), ("ça", true)];
+    let en_objects = [("{id}", true), ("it", true), ("", true), ("the logs", false), ("what got merged today", false), ("the review", true), ("this", true)];
+    // What follows the object: the board itself, or another place, which makes it a question about something else.
+    let fr_tails = [("", true), (" dans le board", true), (" sur Hyperprod", false), (" dans git en local", false)];
+    let en_tails = [("", true), (" on the board", true), (" in Slack", false), (" on GitHub", false), (" branch", false)];
+    let prompts = (prop::bool::ANY, 0..3usize, 0..7usize, 0..7usize, 0..5usize).prop_map(move |(fr, h, v, o, t)| {
+        let (how, (verb, label), (obj, task_like), (tail, here)) = if fr { (fr_how[h], fr_verbs[v], fr_objects[o], fr_tails[t % 4]) } else { (en_how[h], en_verbs[v], en_objects[o], en_tails[t]) };
+        let obj = format!("{obj}{tail}");
+        let task_like = task_like && here;
         // "the review" is the object of an action that reads it, never of one that sends it back.
-        let task_like = task_like && !(obj == "the review" && label != "review");
-        (how.replace("{v}", verb).replace("{o}", obj).replace("  ", " ").replace(" ?", " ?"), label, task_like)
+        let task_like = task_like && !(obj.starts_with("the review") && label != "review");
+        (how.replace("{v}", verb).replace("{o}", &obj).replace("  ", " ").replace(" ?", " ?"), label, task_like)
     });
-    let r = runner(300).run(&(prompts, prop::sample::select(ASKS.to_vec())), |((prompt, label, task_like), (asked, text))| {
+    let r = runner(500).run(&(prompts, prop::sample::select(ASKS.to_vec())), |((prompt, label, task_like), (asked, text))| {
         let (prompt, m) = (prompt.replace("{id}", &id), ask(text, &id));
         let line = |role: &str, content: serde_json::Value| json!({ "type": role, "message": { "role": role, "content": content } }).to_string();
         std::fs::write(&file, [line("user", json!(prompt)), line("assistant", json!([{ "type": "text", "text": m }]))].join("\n") + "\n").unwrap();
