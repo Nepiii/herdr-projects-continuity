@@ -92,7 +92,7 @@ fn an_ask_for_an_ordinary_task_in_the_same_message_as_a_jean_only_one_is_still_h
 #[test]
 fn a_request_of_jean_about_something_else_lets_no_ask_through() {
     use sw::coordinator::jeans_own::asks_how;
-    for p in ["how do I read the logs?", "Comment je fais pour voir le rapport ?", "Donne-moi le moyen de lire ça", "C'est quoi la commande pour lister ?"] { assert!(!asks_how(p), "{p}"); }
+    for p in ["how do I read the logs?", "Comment je fais pour voir le rapport ?", "Donne-moi le moyen de lire ça", "C'est quoi la commande pour lister ?"] { assert!(asks_how(p).is_none(), "{p}"); }
     let w = world();
     let id = at_approval(&w, false);
     let m = format!("Approuve {} : Ctrl+L dans le board.", short(&id));
@@ -104,4 +104,16 @@ fn a_request_of_jean_about_something_else_lets_no_ask_through() {
     // Jean asked about another task: an ask about this one is not that answer.
     let other = short(&at_approval(&w, false));
     assert!(decision(&json!({ "transcript_path": conversation(&w, &format!("Donne-moi la commande pour approuver {other}"), &m), "last_assistant_message": m }), true).is_some());
+}
+#[test]
+fn review_round_2_a_question_about_something_else_and_a_send_back_of_a_jean_only_task_are_held_back() {
+    let w = world();
+    let (risky, plain) = (short(&at_approval(&w, true)), short(&at_approval(&w, false)));
+    for (prompt, m) in [
+        ("how do I see what got merged today?", format!("Approuve {plain} : Ctrl+L")),
+        ("how do I read the review?", format!("Renvoie {plain} en revue : herdr-projects review {plain}")),
+        ("Comment je relance le serveur ?", format!("Appuie sur Ctrl+L sur {plain} dans le board.")),
+    ] { assert!(decision(&json!({ "transcript_path": conversation(&w, prompt, &m), "last_assistant_message": m }), true).is_some(), "{prompt} → {m}"); }
+    // Sending the work back is the coordinator's, on a task only Jean can approve too.
+    assert!(held_back(&format!("Renvoie {risky} en revue : `herdr-projects review {risky}` dans ton terminal.")).is_some());
 }

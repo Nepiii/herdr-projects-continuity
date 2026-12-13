@@ -79,13 +79,16 @@ the request. A question where the coordinator announces its own next step ("… 
 
 Two asks always pass, whatever their words:
 
-- an ask about tasks only you can act on now, as their state says (`crates/flow/src/coordinator/jeans_own.rs`): a
-  risky task whose risk review does not let a coordinator say yes, a task stopped at its tokens, a plan or a pick that
-  waits for you, a task whose autopilot retries are used. The board refuses the coordinator those, so it asks you.
-  Each sentence is judged on its own: an ask about an ordinary task in the same message is still held back;
-- the answer to what you asked in the same turn about an action of the board, such as "donne-moi la commande pour
-  approve" or "how do I approve DEMO-118", when every ask of it is for that action (and those tasks, if you named any).
-  A question about anything else ("how do I read the logs?") lets nothing through.
+- an ask for what the board refuses a coordinator on a task, as the task's state says
+  (`crates/flow/src/coordinator/jeans_own.rs`): the yes to a risky task whose risk review does not let a coordinator
+  give it, to a plan or a pick that waits for you; carrying on with, or taking as it is, a task stopped at its tokens;
+  a retry of a task whose autopilot retries are used. Each sentence is judged on its own, by its tasks and its action
+  (its words, or the key it names): an ask about an ordinary task, or for an action the coordinator may do on that task
+  (sending the work back), is still held back;
+- the answer to your own question in the same turn on how to do an action of the board on a task ("donne-moi la
+  commande pour approuver DEMO-118", "how do I approve it?"), when every ask of it is for that action (and those tasks,
+  if you named any). A question about anything else ("how do I read the review?", "comment je relance le serveur ?")
+  lets nothing through.
 
 A refusal that says "ask Jean" also says how you give it: the key of the board on the task, or the command typed in a
 terminal of your own, one that is no agent's session (a command run in Claude Code's or Codex's shell is a session's,

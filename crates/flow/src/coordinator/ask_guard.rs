@@ -81,12 +81,12 @@ fn asks(s: &str, question: bool, about_task: bool, command_shown: bool) -> bool 
     firm || pointing || !at_stake(s)
 }
 /// Does the sentence name one of the task keys, written as people write a chord (`Ctrl+R`, `ctrl-r`, `^R`)?
-fn key_named(s: &str) -> bool {
-    TASK_KEYS.iter().any(|id| {
-        let c = chord(*id);
-        let Some(k) = c.strip_prefix("ctrl+").filter(|k| k.chars().count() == 1) else { return false };
-        regex::Regex::new(&format!(r"(?:\b(?:ctrl|control|ctl)\s*[-+ ]\s*|\^){}\b", regex::escape(k))).map(|r| r.is_match(s)).unwrap_or(false)
-    })
+fn key_named(s: &str) -> bool { TASK_KEYS.iter().any(|id| names_key(s, *id)) }
+/// Does the sentence (lower case) name this key?
+pub fn names_key(s: &str, id: K) -> bool {
+    let c = chord(id);
+    let Some(k) = c.strip_prefix("ctrl+").filter(|k| k.chars().count() == 1) else { return false };
+    regex::Regex::new(&format!(r"(?:\b(?:ctrl|control|ctl)\s*[-+ ]\s*|\^){}\b", regex::escape(k))).map(|r| r.is_match(s)).unwrap_or(false)
 }
 /// Is it said to the human, for them to do: a question, a request to them, or an order.
 fn request(s: &str, question: bool) -> bool {

@@ -24,12 +24,32 @@ pub fn why(t: &Task) -> Option<&'static str> {
 fn named(text: &str) -> Vec<Task> {
     crate::re!(r"\b[A-Za-z][A-Za-z0-9]{1,5}-\d+\b|\b[\w.-]+/\d+\b").find_iter(text).filter_map(|m| find(m.as_str()).or_else(|_| find(&m.as_str().to_uppercase())).ok()).collect()
 }
-/// This sentence of the message asks only about tasks Jean alone can act on now: the tasks it names, or, when it names
-/// none, every task the message names. One ordinary task among them and it is the coordinator's to do.
+/// What the board refuses the coordinator on a task, for each reason of `why`: the actions only Jean gives there.
+fn reserved(why: &str) -> &'static [&'static str] {
+    match why { "risk" | "plan" => &["approve"], "pick" => &["pick", "approve"], "limits" => &["retry", "finish"], _ => &["retry", "review"] }
+}
+/// The tasks a sentence is about: those it names, or, when it names none, those the message names.
+fn about(sentence: &str, message: &str) -> Vec<Task> { let own = named(sentence); if own.is_empty() { named(message) } else { own } }
+/// The actions a sentence asks for on a task: those its words name and those of the keys it names (what the key does on
+/// that task, as the board's yes does: actions.rs `yes`); when it names none, those of the whole message.
+fn asked(sentence: &str, message: &str, t: &Task) -> Vec<&'static str> {
+    let of = |s: &str| {
+        let s = s.to_lowercase();
+        let mut a = actions(&s);
+        if super::ask_guard::names_key(&s, crate::board::keys::K::Yes) { a.push(match t.s("stage") { "approval" | "plan" => "approve", "pick" => "pick", _ if crate::limits::run::stopped_at_limit(t) => "finish", _ => "retry" }); }
+        if super::ask_guard::names_key(&s, crate::board::keys::K::SendBack) { a.push(if crate::limits::run::stopped_at_limit(t) { "retry" } else { "review" }); }
+        if super::ask_guard::names_key(&s, crate::board::keys::K::NextAttempt) { a.push("pick"); }
+        a
+    };
+    let own = of(sentence);
+    if own.is_empty() { of(message) } else { own }
+}
+/// This sentence of the message asks Jean only for what the board refuses the coordinator: on every task it is about,
+/// only the actions reserved to Jean there (sending the work back stays the coordinator's). One ordinary task among them,
+/// or one action the coordinator may do, and it is the coordinator's to do.
 pub fn only_jean(sentence: &str, message: &str) -> bool {
-    let own = named(sentence);
-    let tasks = if own.is_empty() { named(message) } else { own };
-    !tasks.is_empty() && tasks.iter().all(|t| why(t).is_some())
+    let tasks = about(sentence, message);
+    !tasks.is_empty() && tasks.iter().all(|t| why(t).is_some_and(|w| { let a = asked(sentence, message, t); !a.is_empty() && a.iter().all(|x| reserved(w).contains(x)) }))
 }
 /// How Jean gives it: the key of the board on the task, or the command typed in a terminal of Jean's own.
 pub fn means(t: &Task, why: &str) -> String {
@@ -66,29 +86,40 @@ fn prompt(file: &Path) -> Option<String> {
 /// The actions of the board a text names: approve, retry, send back, finish, pick, tell.
 fn actions(text: &str) -> Vec<&'static str> {
     let t = text.to_lowercase().replace('’', "'");
-    [("approve", crate::re!(r"approu?v|\bvalid|fusionn|\bmerg|\baccept")), ("retry", crate::re!(r"relanc|\bretry|r[ée]essa|\bcontinu|carry on")),
-     ("review", crate::re!(r"renvo|send (?:it |this )?back|\breview\b|\bfix\b")), ("finish", crate::re!(r"termin|\bfinish|\bfinir|tel quel|as it is")),
-     ("pick", crate::re!(r"\bpick|choisi|\bgarde|\bkeep")), ("tell", crate::re!(r"\btell\b|transmet"))]
+    [("approve", crate::re!(r"approu?v|\bvalid|fusionn|\bmerg|\baccept")), ("retry", crate::re!(r"relanc|\bretry|r[ée]essa|carry on")),
+     ("review", crate::re!(r"renvo|send (?:it |this )?back|\breview\b|\bfix\b")), ("finish", crate::re!(r"\btermin(?:e|es|ez|er|é|ée)\b|\bfinish|\bfinir|tel quel|as it is")),
+     ("pick", crate::re!(r"\bpick|\bchoisi|\bgarde[rsz]?\b|\bkeep")), ("tell", crate::re!(r"\btell\b|transmet"))]
         .into_iter().filter(|(_, r)| r.is_match(&t)).map(|(a, _)| a).collect()
 }
-/// This message answers what Jean asked in the turn: Jean asked how to do an action of the board ("donne-moi la commande
-/// pour approve", "how do I approve"), and every ask of the message is for that action (the action its sentence names, or
-/// the one of the command it points at) and on the tasks Jean named, if Jean named any. Never held back.
+/// This message answers what Jean asked in the turn: Jean asked how to do an action of the board on a task ("donne-moi la
+/// commande pour approuver DEMO-12", "how do I approve it"), and every ask of the message is for that action (by its
+/// words, or the key it names, or the command of the message it points at) on a task, Jean's named one if any. Never held back.
 pub fn answers(file: &Path, message: &str) -> bool {
     let Some(p) = prompt(file) else { return false };
-    if !asks_how(&p) { return false; }
-    let (wanted, theirs) = (actions(&p), named(&p).into_iter().map(|t| t.t("id")).collect::<Vec<_>>());
+    let Some(wanted) = asks_how(&p) else { return false };
+    let theirs: Vec<String> = named(&p).into_iter().map(|t| t.t("id")).collect();
     let all = super::ask_guard::asks_all(message);
     !all.is_empty() && all.iter().all(|s| {
-        let acts = if actions(s).is_empty() { actions(message) } else { actions(s) };
-        let tasks = { let own = named(s); if own.is_empty() { named(message) } else { own } };
-        acts.iter().all(|a| wanted.contains(a)) && (theirs.is_empty() || tasks.iter().all(|t| theirs.contains(&t.t("id"))))
+        let tasks = about(s, message);
+        !tasks.is_empty() && tasks.iter().all(|t| { let a = asked(s, message, t); !a.is_empty() && a.iter().all(|x| *x == wanted) && (theirs.is_empty() || theirs.contains(&t.t("id"))) })
     })
 }
-/// Jean's words ask how to do an action of the board: a command, a key or the way, and the action named. Neither the
-/// board's own words ("Board: …") nor the Stop hook's word back are Jean's (`prompt` passes over them).
-pub fn asks_how(prompt: &str) -> bool {
+/// The action of the board Jean's words ask how to do, on a task: the verb right after "comment je fais pour", "how do I",
+/// "la commande pour", …, followed by nothing, a pronoun or a task ("how do I read the review?", "comment je relance le
+/// serveur ?" ask nothing of the board). Neither the board's own words ("Board: …") nor the Stop hook's word back are
+/// Jean's (`prompt` passes over them).
+pub fn asks_how(prompt: &str) -> Option<&'static str> {
     let p = prompt.trim_start().to_lowercase().replace('’', "'");
-    if actions(&p).is_empty() { return false; }
-    crate::re!(r"\bdonne[sz]?(?:[- ]?(?:moi|nous))?\b[^.?!]*\b(?:commande|touche|moyen|raccourci)|\b(?:quelle|la) (?:commande|touche)\b|\bcomment (?:je |j'|on |puis-je |peux-tu |dois-je )?(?:peux |dois |vais |fais |fait )?(?:pour )?(?:l'|la |le |les )?(?:approuv|valid|fusionn|merg|relanc|renvo|termin|choisi)|\b(?:how (?:do|can|should|would) (?:i|we)|give me the (?:command|key)|(?:what|which) (?:command|key))\b|\bno way to\b|\bi (?:cannot|can't|can not) (?:approve|merge)").is_match(&p)
+    let how = crate::re!(r"(?:\bcomment\s+(?:est-ce qu'(?:on|je)\s+)?(?:(?:je|on|tu|puis-je|dois-je|peut-on|peux-tu)\s+|j')?(?:(?:peux|peut|dois|vais|fais|fait|faire|pourrais)\s+)?(?:pour\s+)?|\bhow\s+(?:do|can|should|would)\s+(?:i|we)\s+|\bhow\s+to\s+|\bdonne[sz]?(?:[- ]?(?:moi|nous))?\s+(?:la|une|le)\s+(?:commande|touche|moyen|raccourci)\s+(?:pour|de|d')\s*|\b(?:quelle|la)\s+(?:commande|touche)\s+(?:pour|qui)\s+|\bgive me the (?:command|key)\s+(?:to|for)\s+|\b(?:what|which)\s+(?:command|key)\b[^.?!]*?\bto\s+|\bno way to\s+|\bi (?:cannot|can't|can not)\s+)(l'|(?:la|le|les)\s+)?([a-zàâçéèêëîïôûù]+(?:\s+back)?)([^.?!]*)");
+    how.captures_iter(&p).find_map(|c| {
+        let verb = c.get(2)?.as_str();
+        let act = *actions(verb).first()?;
+        // A verb of the board, but only the word itself ("approve", "relancer"), not a word that holds it.
+        if !crate::re!(r"^(?:approu?v|valid|fusionn|merg|relanc|retry|r[ée]essa|renvo|send back|termin|finish|finir|pick|choisi|garde|keep)").is_match(verb) { return None; }
+        let rest = c.get(3).map(|m| m.as_str().trim()).unwrap_or("");
+        let task_like = c.get(1).is_some() || rest.is_empty()
+            || crate::re!(r"^(?:[a-z][a-z0-9]{1,5}-\d+|[\w.-]+/\d+|it\b|this\b|that\b|them\b|[çc]a\b|cela\b|la t[âa]che|cette t[âa]che|ma t[âa]che|the task|this task|la revue|sa revue|its review|la pr\b|the pr\b|le plan|the plan|la tentative|the attempt)").is_match(rest)
+            || (act == "review" && crate::re!(r"^the review\b").is_match(rest));
+        task_like.then_some(act)
+    })
 }
