@@ -77,11 +77,13 @@ pub fn said(t: &Obj) -> String {
 pub fn refusal(t: &Obj) -> Option<String> {
     let v = t.at(KEY);
     let id = t.s("id");
-    let again = format!("it runs again when the task comes back to its yes after more work (the board's tell command: tell {id} …); or ask Jean, whose own yes needs none");
-    if !crate::risk_class::risky(t) { return Some("its class of risk is missing or unreadable, so no risk review could judge it: ask Jean".into()); }
+    // "Ask Jean" says how Jean gives that yes: the key of the board, or the command in a terminal of Jean's own.
+    let jean = crate::coordinator::jeans_own::means(t, "risk");
+    let again = format!("it runs again when the task comes back to its yes after more work (the board's tell command: tell {id} …); or ask Jean, whose own yes needs none. {jean}");
+    if !crate::risk_class::risky(t) { return Some(format!("its class of risk is missing or unreadable, so no risk review could judge it: ask Jean. {jean}")); }
     if !v.is_object() || v.s("head") != t.s("reviewedHead") { return Some(format!("no risk review on the commit that was reviewed: {again}")); }
     if v.b("error") { return Some(format!("its risk review gave no verdict ({}): {again}", one_line(v.s("error"), 200))); }
     if !high(v.s("effort")) { return Some(format!("its risk review ran at effort {}, below high (reviewer.riskEffort): {again}", v.s("effort"))); }
-    if !v.b("meets") { return Some(format!("its risk review (effort {}) found the risks not handled: {}. Send the work back (herdr-projects tell {id} …) or ask Jean", v.s("effort"), one_line(v.s("text"), 300))); }
+    if !v.b("meets") { return Some(format!("its risk review (effort {}) found the risks not handled: {}. Send the work back (herdr-projects tell {id} …) or ask Jean. {jean}", v.s("effort"), one_line(v.s("text"), 300))); }
     None
 }

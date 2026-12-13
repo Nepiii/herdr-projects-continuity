@@ -3,7 +3,7 @@
 //! (look.rs: its last message, its conversation, its row, `coordinator status`) leaves out every message of it that asks
 //! the human for an action of the board, and the Stop hook's own word back to it; and when such a message ended its turn,
 //! the board types the order to do it itself into its chat (`tick`, run by the pump's tick), at most MOST times in a row.
-use super::ask_guard::{asks_board_action, words};
+use super::ask_guard::{held_back, words};
 use super::co::Co;
 use super::state::{change, home};
 use crate::agents::talk::Said;
@@ -17,7 +17,7 @@ const FEEDBACK: &str = "Stop hook feedback:";
 pub const NOTE: &str = "Held back by the board: the coordinator asked you for an action of the board, which it does itself under approve.coordinator yes. The board told it so.";
 
 /// Is this coordinator message held back from the human? `yes`: what approve.coordinator says.
-pub fn hidden(text: &str, yes: bool) -> bool { yes && asks_board_action(text).is_some() }
+pub fn hidden(text: &str, yes: bool) -> bool { yes && held_back(text).is_some() }
 /// The Stop hook's word back to it, as its conversation keeps it: never shown as the human's.
 pub fn feedback(text: &str) -> bool { text.trim_start().starts_with(FEEDBACK) && text.contains(super::ask_guard::HELD) }
 /// Its conversation as the human sees it: without what was held back. Whether its newest message was. `through`: its
@@ -36,7 +36,7 @@ pub fn tick(co: &Co, c: &Obj, turn: Option<(String, String, bool)>, yes: bool) {
     if c.b("stopped") || c.b("want") { return; }
     if id.is_empty() { return; }
     let held = c.at("held");
-    let Some(sentence) = asks_board_action(&said).filter(|_| yes) else {
+    let Some(sentence) = held_back(&said).filter(|_| yes) else {
         if held.is_object() { let _ = change(co, |c| { c.put("held", Value::Null); true }); } // it passed: the count starts again
         return;
     };
@@ -62,6 +62,6 @@ pub fn last_turn(co: &Co, c: &Obj) -> Option<(String, String, bool)> {
     let file = crate::agents::adapter::transcript(&k, &session, &home(co))?;
     let t = crate::agents::installed::read_turn_of(&k, Some(&file), "", &home(co), false)?;
     // A message the hook let through after a board command (ask_guard.rs `let_through`) is not held by the board either.
-    let said = if asks_board_action(&t.said).is_some() && super::ask_guard::let_through(&file) { String::new() } else { t.said };
+    let said = if held_back(&t.said).is_some() && super::ask_guard::let_through(&file) { String::new() } else { t.said };
     Some((t.id, said, t.finished))
 }

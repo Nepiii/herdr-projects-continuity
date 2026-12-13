@@ -76,6 +76,17 @@ started again for it. A message that asks you for a real decision (something tha
 lot, a business question, an open question such as "which retention do you want?") passes, and so does one that only
 says what was done. The whole message is read: the task or the command may stand in another sentence or block than
 the request. A question where the coordinator announces its own next step ("… before I run board tell DEMO-129") passes.
+
+Two asks always pass, whatever their words:
+
+- one that names a task only you can act on now, as its state says (`crates/flow/src/coordinator/jeans_own.rs`): a
+  risky task whose risk review does not let a coordinator say yes, a task stopped at its tokens, a plan or a pick that
+  waits for you, a task whose autopilot retries are used. The board refuses the coordinator those, so it asks you;
+- the answer to what you asked in the same turn, such as "donne-moi la commande" or "how do I approve".
+
+A refusal that says "ask Jean" also says how you give it: the key of the board on the task, or the command typed in a
+terminal of your own, one that is no agent's session (a command run in Claude Code's or Codex's shell is a session's,
+and is refused).
 The guard covers what the board shows and what it types to the coordinator. Out of it: the program's own chat that
 the web board's dock opens, the screen of a program whose conversation the board cannot read (Copilot), and a session
 that is not one of the board's coordinators. Under `no` the rules are as they were and nothing is held back.
