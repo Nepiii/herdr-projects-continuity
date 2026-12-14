@@ -6,21 +6,23 @@ GitHub (`install-report.yml`) and is a line in that machine's `keeper.log` and a
 
 ## The version
 
-`.github/workflows/tag-release.yml` runs `scripts/tag-release.sh` on every push to main. It works on main's tip.
+`.github/workflows/tag-release.yml` runs `scripts/tag-release.sh` on every push to main. It works on main's tip, and
+**it never pushes on main**: main is protected, every commit there needs the `check` job, and a commit made by the
+workflow has none (it was refused from 10/12/2026 to v1.2.58). The newest release is the highest tag `v<x.y.z>`;
+main's `Cargo.toml` and `herdr-plugin.toml` keep the version a pull request last gave them, often older.
 
-- **The version is not tagged yet** (a pull request raised it in `Cargo.toml` and `herdr-plugin.toml`): the tag
-  `v<version>` is put on the tip.
-- **The version is tagged, and delivered files changed since**: the patch number goes up by one (1.2.45 → 1.2.46) in
-  `Cargo.toml`, `herdr-plugin.toml`, `Cargo.lock` (the workspace's own crates) and `package.json`. That is committed
-  on main as `Version 1.2.46`, with the merges it holds, and tagged.
-- **Nothing delivered changed** since the tag: nothing is done. Not delivered: `docs/`, `tests/`, `.github/`,
-  `scripts/` (but the linker's, `scripts/ld/` and `scripts/linker.sh`), the `.md` files of the top folder,
-  `package.json`, `LICENSE` and the repo's own settings files. A `.md` file inside the code is delivered.
+- **The manifests' version is above every tag** (a pull request raised it): the tag `v<version>` is put on the tip.
+- **Else, delivered files changed** since the commit of main the newest release was built from: that release's patch
+  number goes up by one (1.2.57 → 1.2.58) in `Cargo.toml`, `herdr-plugin.toml`, `Cargo.lock` (the workspace's own
+  crates) and `package.json`, in a commit `Version 1.2.58` on top of main's tip, with the merges it holds. Only the tag
+  `v1.2.58` points at that commit: main never gets it. The release is built from the tag, so the program says 1.2.58.
+- **Nothing delivered changed** since: nothing is done. Not delivered: `docs/`, `tests/`, `.github/`, `scripts/`
+  (but the linker's, `scripts/ld/` and `scripts/linker.sh`), the `.md` files of the top folder, `package.json`,
+  `LICENSE` and the repo's own settings files. A `.md` file inside the code is delivered.
 
-Then it starts `release.yml` with the tag. The version commit is pushed with the workflow's own token, which starts
-no workflow: no loop. Two merges close together never conflict: a push refused because main moved on starts again
-from the new tip, so one version may hold both merges, and no merge is left out. A tag is never moved nor written
-again; of two runs that make the same tag, one wins and the other stops.
+Then it starts `release.yml` with the tag. The tag is pushed with the workflow's own token, which starts no workflow:
+no loop. A tag is never moved nor written again: of two runs that make the same tag, one wins, and the other starts
+again from the tags as they are then, so a merge it held but the winner did not gets the next version.
 
 When the two manifests do not give the same version, nothing is tagged and no release starts: the run fails and lists
 both. Each is read as TOML, never as a line of text. `package.json`, which only runs the tests, is not compared.

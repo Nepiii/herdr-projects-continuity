@@ -6,16 +6,19 @@
 # [package]) and herdr-plugin.toml's own, as TOML (python3's tomllib). The two must be the same string, and a version
 # (digits and dots, a `-`/`+` suffix: no space, no line), or the run stops with an error that lists them, tagging
 # nothing and starting nothing. package.json, which only runs the tests, is not compared.
-# - Its tag `v<version>` not there yet (a pull request raised the version): the tag is made on the tip.
-# - Its tag there, and a delivered file changed since (anything but docs/, tests/, .github/, scripts/ save the
-#   linker's, the top folder's .md files, package.json, LICENSE and the repo's own settings): the patch number goes up
-#   by one in Cargo.toml, herdr-plugin.toml, Cargo.lock (the workspace's own crates) and package.json, committed and
-#   pushed on main, and that commit is tagged. A push refused because main moved on starts again from its new tip.
-#   A push made with the workflow's own token starts no workflow: no loop.
-# - Its tag there and nothing delivered changed: nothing is done.
-# A tag is made through GitHub's API (making a ref that exists is refused, so of two runs one wins, and the other
-# stops) and release.yml is started with it: a tag made with the workflow's own token starts no other workflow, a
-# dispatch does. A tag is never moved nor written again. Needs GH_REPO, a logged-in `gh`, and `origin` to push to.
+# Nothing is ever pushed on main (its protection asks every commit for the `check` job): main's manifests keep the
+# version a pull request last gave them, and the newest release is the highest tag `v<digits and dots>`.
+# - The manifests' version above every tag (a pull request raised it): the tag `v<version>` is made on the tip.
+# - Else, a delivered file changed since the commit of main the newest release was built from (anything but docs/,
+#   tests/, .github/, scripts/ save the linker's, the top folder's .md files, package.json, LICENSE and the repo's own
+#   settings): that release's patch number plus one is written in Cargo.toml, herdr-plugin.toml, Cargo.lock (the
+#   workspace's own crates) and package.json, in a commit on top of main's tip that main never gets, and that commit
+#   is tagged. The release is built from the tag, so the program says its own version.
+# - Else nothing is done.
+# A tag is made by pushing that one ref (a push of a tag that is there is refused: of two runs one wins, and the other
+# starts again from the tags as they are then), then release.yml is started with it: a tag pushed with the workflow's
+# own token starts no other workflow, a dispatch does. A tag is never moved nor written again. Needs GH_REPO, a
+# logged-in `gh`, and `origin` to push the tag to.
 set -eu
 
 # the first python with tomllib (3.11 or newer): a Mac's own python3 is older
@@ -95,18 +98,29 @@ delivered() {
   done
 }
 
-there() { gh api "repos/$GH_REPO/git/ref/tags/$1" --silent 2>/dev/null; }
+# The newest release: the highest tag v<digits and dots> (printed without its `v`), or nothing when there is none.
+newest() {
+  git tag -l 'v[0-9]*' | "$py" -I -c '
+import re, sys
+v = [l.strip()[1:] for l in sys.stdin if re.fullmatch(r"v[0-9]+(\.[0-9]+)*", l.strip())]
+print(max(v, key=lambda s: [int(x) for x in s.split(".")]) if v else "")'
+}
+# Whether version $1 is above version $2 (an empty $2 is below every version).
+above() {
+  "$py" -I -c '
+import re, sys
+n = lambda s: [int(x) for x in re.match(r"[0-9.]*", s).group(0).strip(".").split(".") if x]
+sys.exit(0 if n(sys.argv[1]) > n(sys.argv[2]) else 1)' "$1" "$2"
+}
 
-# Makes tag $1 on commit $2 and starts its release; a tag made meanwhile by another run: nothing more to do.
+# Makes tag $1 on commit $2 with a push of that one ref (refused when the tag is there: of two runs one wins), then
+# starts its release. A refused push returns 1, and nothing is started: the caller starts again from what is there.
 tag_and_release() {
-  if ! gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$1" -f sha="$2" --silent; then
-    if there "$1"; then echo "$1 was made meanwhile: nothing to do"; return 0; fi
-    echo "::error::could not make $1"; return 1
-  fi
+  git push -q origin "$2:refs/tags/$1" || return 1
   echo "made $1 on $2"
   if ! gh workflow run release.yml --ref "$1" -f tag="$1"; then
     echo "::error::$1 is made but release.yml did not start: start it by hand with $1 (a run again of this one stops at the tag)"
-    return 1
+    exit 1
   fi
   echo "started release.yml for $1"
 }
@@ -114,34 +128,36 @@ tag_and_release() {
 # The whole run is one function, read before it starts: it checks out other commits, this file among them.
 main() {
   for attempt in 1 2 3 4 5; do
-    git fetch -q --tags origin main
+    git fetch -q --force --tags origin main
     git checkout -q --detach FETCH_HEAD
     tip=$(git rev-parse HEAD)
     version=$(read_version) || { printf '%s\n' "$version"; exit 1; }
-    tag="v$version"
-    if ! there "$tag"; then tag_and_release "$tag" "$tip"; exit; fi
-    changed=$(delivered "$tag")
-    if [ -z "$changed" ]; then echo "$tag is there already and nothing delivered changed since: nothing to do"; exit 0; fi
-    case "$version" in
-      *[!0-9.]*|.*|*.|*..*) echo "::error::$version is not plain numbers: raise it by hand, no tag"; exit 1 ;;
-    esac
-    next="${version%.*}.$((${version##*.} + 1))"
-    case "$version" in *.*) ;; *) next=$((version + 1)) ;; esac
-    echo "$tag is there already, and since then: $(printf '%s' "$changed" | tr '\n' ' ')"
+    last=$(newest)
+    # A version a pull request raised above every release: tagged on main's tip as it is.
+    if ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null && above "$version" "$last"; then
+      tag_and_release "v$version" "$tip" && exit 0
+      echo "v$version was made meanwhile (try $attempt): again from what is there now"; continue
+    fi
+    # What the newest release was built from: its own commit when it is on main, else the commit of main its version
+    # commit was made on (its first parent).
+    base=$(git rev-parse "v$last^{commit}")
+    if ! git merge-base --is-ancestor "$base" "$tip"; then
+      base=$(git rev-parse -q --verify "$base^1") && git merge-base --is-ancestor "$base" "$tip" ||
+        { echo "::error::v$last is made neither on main nor on a version commit of main: raise the version by hand, no tag"; exit 1; }
+    fi
+    changed=$(delivered "$base")
+    if [ -z "$changed" ]; then echo "v$last is there already and nothing delivered changed since: nothing to do"; exit 0; fi
+    case "$last" in *.*) next="${last%.*}.$((${last##*.} + 1))" ;; *) next=$((last + 1)) ;; esac
+    echo "v$last is there already, and since then: $(printf '%s' "$changed" | tr '\n' ' ')"
     write_version "$version" "$next"
     git add Cargo.toml herdr-plugin.toml Cargo.lock
     [ -e package.json ] && git add package.json
     git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-      commit -q -m "Version $next" -m "$(git log --format='- %s' "$tag..$tip" -- | head -n 30)"
-    if git push -q origin HEAD:refs/heads/main; then
-      echo "raised the version to $next on main"
-      tag_and_release "v$next" "$(git rev-parse HEAD)"; exit
-    fi
-    git fetch -q origin main
-    [ "$(git rev-parse FETCH_HEAD)" != "$tip" ] || { echo "::error::could not push the version $next on main"; exit 1; }
-    echo "main moved on meanwhile (try $attempt): again from its new tip"
+      commit -q -m "Version $next" -m "$(git log --format='- %s' "$base..$tip" -- | head -n 30)"
+    tag_and_release "v$next" "$(git rev-parse HEAD)" && exit 0
+    echo "v$next was made meanwhile (try $attempt): again from what is there now"
   done
-  echo "::error::main kept moving: no version raised after 5 tries"
+  echo "::error::the tags kept moving: no version made after 5 tries"
   exit 1
 }
 main "$@"; exit $?
