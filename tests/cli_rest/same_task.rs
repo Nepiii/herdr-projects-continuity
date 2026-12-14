@@ -138,12 +138,14 @@ fn reached(w: &World, far: &Far, now: &str, on: &Option<String>, name: &str) -> 
 /// machine's it names), this machine's named, those of its titles (with what they wait for), every task a name is on
 /// (a refusal that names each), or this machine's task delegated to wait for a task named with its machine.
 enum About { Asked, Here(&'static str), Titles, Named(&'static str), After(&'static str, &'static str, &'static str) }
-const COMMANDS: [(&[&str], About); 10] = [
+const COMMANDS: [(&[&str], About); 11] = [
     (&["list"], About::Titles), (&["details", "LOC-1"], About::Here("proj/1")),
     (&["details", "APP-1"], About::Asked), (&["details", "vm-a:LOC-1"], About::Asked), (&["details", "web/1"], About::Named("web/1")),
     (&["tell", "vm-a:proj/1", "hello"], About::Asked), (&["tell", "LOC-2", "hello"], About::Here("proj/2")),
     (&["archive", "vm-a:web/1"], About::Asked), (&["delegate", "vm-a:web/1"], About::Asked),
     (&["delegate", "LOC-3", "--after", "vm-a:web/1"], About::After("proj/3", "vm-a", "web/1")),
+    // Its line starts with LOC-1, a machine's name in some registries.
+    (&["delegate", "LOC-1", "--after", "vm-a:web/1"], About::After("proj/1", "vm-a", "web/1")),
 ];
 
 /// One command run with registry `then`: what it prints with each registry of `nows` (read as it prints), the tasks
@@ -227,13 +229,13 @@ fn a_task_waited_for_on_another_machine_is_named_by_its_id_there() {
 fn every_task_printed_and_taken_back_is_the_same_task_or_a_refusal() {
     let (w, far) = three_boards();
     let (mut wrong, mut taken) = (vec![], std::collections::HashMap::new());
-    let fresh: Vec<Obj> = ["proj/3", "proj/4"].iter().map(|id| sw::store::tasks::get(id).unwrap()).collect();
+    let fresh: Vec<Obj> = ["proj/1", "proj/3", "proj/4"].iter().map(|id| sw::store::tasks::get(id).unwrap()).collect();
     for then in REGISTRIES {
         // proj/4 waits for vm-a's web/1 as vm-a was then, when it can: what it waits for is that task.
-        sw::store::tasks::patch("proj/4", |t| *t = fresh[1].clone()).unwrap();
+        sw::store::tasks::patch("proj/4", |t| *t = fresh[2].clone()).unwrap();
         let waited = printed(&w, &far, &["delegate", "LOC-4", "--after", "vm-a:web/1"], then, then).2.then_some(None).unwrap_or_else(|| meant(then, &Some("vm-a".into()), "web/1"));
         for (args, about) in &COMMANDS { for json in [false, true] {
-            sw::store::tasks::patch("proj/3", |t| *t = fresh[0].clone()).unwrap();
+            for (id, t0) in [("proj/1", &fresh[0]), ("proj/3", &fresh[1])] { sw::store::tasks::patch(id, |t| *t = t0.clone()).unwrap(); }
             let args: Vec<&str> = args.iter().copied().chain(json.then_some("--json")).collect();
             let (texts, asked, refused) = printed_with(&w, &far, &args, then, &REGISTRIES);
             for (now, text) in REGISTRIES.iter().zip(texts) {
