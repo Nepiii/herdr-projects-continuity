@@ -15,8 +15,14 @@ use crate::store::tasks::{get, update, Change, Task};
 pub const MOTIF: &str = "limite-revue";
 /// Is the task stopped at the review limit?
 pub fn stopped(t: &Obj) -> bool { t.at("blocked").s("motif") == MOTIF && ["approval", "failed", "asks"].contains(&t.s("stage")) }
-/// Its reason: `why` when the caller gives one (a family of faults that keeps coming back), else the rounds by reason.
-fn motif(t: &Obj, why: Option<&str>) -> Value { json!({ "motif": MOTIF, "msg": why.map(str::to_string).unwrap_or_else(|| rounds::reached(t)) }) }
+/// Its reason: `why` when the caller gives one (a family of faults that keeps coming back), else a family's reason it
+/// already has (a poll or a failed check that stops it again never replaces it), else the rounds by reason.
+fn motif(t: &Obj, why: Option<&str>) -> Value {
+    let kept = family(t).then(|| t.at("blocked").t("msg"));
+    json!({ "motif": MOTIF, "msg": why.map(str::to_string).or(kept).unwrap_or_else(|| rounds::reached(t)) })
+}
+/// Is it stopped there because a family of faults keeps coming back (gate/reprises.rs)?
+fn family(t: &Obj) -> bool { t.at("blocked").s("motif") == MOTIF && t.at("blocked").s("msg").starts_with(gate::FAMILY_STOP) }
 /// Stopped at the limit from here on, or no longer. The motif of a wait its agent reported is left as it is.
 pub fn mark(t: &mut Obj, on: bool) { mark_why(t, on, None) }
 /// The same, with its reason when it is not the rounds by reason.
@@ -45,6 +51,13 @@ pub fn used_up(t: &Obj) -> bool { setting("review.rounds", Some(t)).as_i64() != 
 
 /// Only the human sends a task that is stopped at the limit back to its agent, or a coordinator under
 /// `approve.coordinator yes`.
+/// What lifts the stop, with the note it gives (`retry`, a review or a failure sent, words told; empty when it gives
+/// none): a session refused as below, and a family's stop only with a reduced scope or a question as its note.
+pub fn lift(t: &Task, note: &str) -> Res<()> {
+    refuse_session(t)?;
+    if stopped(t) && family(t) && note.trim().is_empty() { crate::fail!("{}: stopped because a family of faults keeps coming back; restart it with a reduced scope or a question as its note: herdr-projects retry {} \"<the scope, or the question>\".", t.s("id"), t.s("id")); }
+    Ok(())
+}
 pub fn refuse_session(t: &Task) -> Res<()> {
     if stopped(t) && !super::coordinator_yes::as_yours() { crate::fail!("{} is stopped at the review limit ({MOTIF}): only the human starts it again.", t.s("id")); }
     Ok(())
@@ -55,9 +68,8 @@ pub fn by_coordinator(cur: &Obj) -> bool { stopped(cur) && !crate::who_speaks::y
 /// The human's retry of a task stopped at the limit: what is open goes to its agent, with every count at 0. None: it is
 /// not stopped there.
 pub fn retry(t: &Task, note: &str) -> Res<Option<Said>> {
-    refuse_session(t)?;
+    lift(t, note)?;
     if !stopped(t) { return Ok(None); }
-    if note.trim().is_empty() && t.at("blocked").s("msg").starts_with(gate::FAMILY_STOP) { crate::fail!("{}: stopped because a family of faults keeps coming back; restart it with a reduced scope or a question as its note: herdr-projects retry {} \"<the scope, or the question>\".", t.s("id"), t.s("id")); }
     let (id, co) = (t.s("id"), by_coordinator(t));
     let (rv, owed) = (t.at("review"), t.b("requireApproval"));
     let note = if note.trim().is_empty() { String::new() } else { format!("\n\n{}", note.trim()) };

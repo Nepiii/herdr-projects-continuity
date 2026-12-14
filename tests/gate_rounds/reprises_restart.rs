@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use sw::actions::finish_line as fl;
 use sw::gate as g;
 use sw::json::*;
+use sw::store::tasks::{update, Change};
 
 fn reviews(rest: Vec<Value>) -> Vec<Value> { [vec![back("", "first form"), back("F1", "second form"), back("F2", "third form")], rest].concat() }
 fn world_of(settings: Value) -> World { world_with(Opts { repo: true, origin: true, settings, ..Default::default() }) }
@@ -135,18 +136,36 @@ fn three_forms_alike_at_both_ends_each_show_what_tells_it_from_every_other() {
 }
 
 #[test]
-fn a_familys_stop_is_not_restarted_with_a_blank_note_by_a_coordinator_or_by_you() {
+fn every_command_that_lifts_a_familys_stop_refuses_it_without_a_note_even_after_a_poll_stops_it_again() {
     let w = world_of(json!({ "review.rounds": 9, "review.total": 20 }));
     w.script(json!({ "worker": (1..=5).map(work).collect::<Vec<_>>(), "reviewer": reviews(vec![back("F3", "fourth form")]) }));
     let id = w.add("A loop");
     delegate(&id);
     let before = settled(&id, "approval");
-    assert_eq!(motif(&before).0, "limite-revue");
+    let why = motif(&before).1;
+    assert!(why.starts_with("the fault of F4"), "{why}");
+    let sent = pane_prompts(&w, &before).len();
+    let refused = |who: &str| {
+        let cmds: Vec<(&str, Box<dyn Fn() -> Result<sw::actions::shared::Said, sw::err::Error>>)> = vec![
+            ("retry", Box::new(|| fl::retry(&id))), ("retry with blank note", Box::new(|| fl::send_error_noted(&id, " \t "))),
+            ("review", Box::new(|| fl::send_review(&id))), ("fix", Box::new(|| fl::send_failure(&id))),
+            ("tell", Box::new(|| sw::actions::talk::tell(&id, "  ", false))),
+        ];
+        for (name, cmd) in cmds { let e = cmd().err().unwrap_or_else(|| panic!("{who}: {name} went through")); assert!(e.msg.contains("reduced scope or a question"), "{who}: {name}: {}", e.msg); }
+        let t = task(&id);
+        assert_eq!((t.s("stage"), motif(&t).0, pane_prompts(&w, &t).len()), ("approval", "limite-revue".to_string(), sent), "{who}");
+    };
+    refused("you");
     common::pilot::ok(&["set", "approve.coordinator", "yes"]);
-    { let _co = sw::who_speaks::from_afar("coordinator"); for said in [fl::send_error_noted(&id, "  "), fl::retry(&id)] { assert!(said.unwrap_err().msg.contains("reduced scope or a question"), "coordinator"); } }
-    for said in [fl::send_error_noted(&id, " \n "), fl::retry(&id)] { assert!(said.unwrap_err().msg.contains("reduced scope or a question"), "you"); }
-    let t = task(&id);
-    assert_eq!((t.s("stage"), motif(&t).0, pane_prompts(&w, &t).len()), ("approval", "limite-revue".to_string(), pane_prompts(&w, &before).len()));
+    { let _co = sw::who_speaks::from_afar("coordinator"); refused("coordinator"); }
+    // a failed check at the shared cap, read by a poll, stops it again (housekeeping/prs.rs): the family's reason stays
+    update(&id, |t| { sw::finish::review_limit::mark(t, true); Ok(Change::Write) }).unwrap();
+    assert_eq!(motif(&task(&id)).1, why);
+    { let _co = sw::who_speaks::from_afar("coordinator"); refused("coordinator after a poll"); }
+    // with a note: it goes
+    w.script(json!({ "worker": [work(6)], "reviewer": [back("", "unrelated")] }));
+    { let _co = sw::who_speaks::from_afar("coordinator"); fl::send_error_noted(&id, "Question first: which forms must the parser accept?").unwrap(); }
+    assert!(last_prompt(&w, &id).ends_with("Question first: which forms must the parser accept?"));
 }
 
 #[test]

@@ -135,7 +135,7 @@ pub fn send_failure(id: &str) -> Res<Said> {
     let cur = find(id)?;
     assert_unarchived(&cur)?;
     let cid = cur.t("id");
-    crate::finish::review_limit::refuse_session(&cur)?;
+    crate::finish::review_limit::lift(&cur, "")?;
     let f = failure_of(&cur).ok_or_else(|| Error::new(format!("{cid} has nothing that went wrong to send.")))?;
     let owed = owed_of(&cur);
     if !f.b("agentCanFix") { return Err(Error::new(if f.b("next") { f.t("next") } else { "This needs the human first.".into() })); }

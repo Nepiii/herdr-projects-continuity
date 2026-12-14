@@ -66,7 +66,9 @@ The severity says what the fault does:
 - **From its third reprise, the task stops at the review limit**, in every mode (`review.rounds 0` too): nothing goes
   back by itself, and it waits under `limite-revue` exactly as when its rounds are used up, with the family and its
   forms as the reason (`the fault of F4 came back 3 times: …`). It starts again the same way, by `retry` from you or
-  a coordinator under `approve.coordinator yes`, with a reduced scope or a question as its note: a blank note is refused. The family's next
+  a coordinator under `approve.coordinator yes`, with a reduced scope or a question as its note: a blank note is refused. The check is in the one step that lifts a
+  stop at the review limit, which every command that lifts it goes through with its note (`retry`, a review or a
+  failure sent, words told), and a poll or a failed check that stops it again keeps the family's reason. The family's next
   reprise stops it again: the count is read from the task's reviews, and no restart sets it back. A token limit
   reached at the same review, exactly at it too, never ends a report whose review still holds it back: it waits under
   that motif, or with its findings kept.

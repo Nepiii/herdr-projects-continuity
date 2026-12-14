@@ -88,7 +88,7 @@ pub fn tell(id: &str, text: &str, keep_intent: bool) -> Res<Said> { tell_as(id, 
 pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said> {
     let cur = find(id)?;
     assert_unarchived(&cur)?;
-    refuse_session(&cur)?;
+    crate::finish::review_limit::lift(&cur, text)?;
     let (cid, co) = (cur.t("id"), crate::finish::review_limit::by_coordinator(&cur)); // in your place: told (coordinator_yes.rs)
     let typed = text.trim();
     if typed.is_empty() { crate::fail!("Nothing to send."); }
