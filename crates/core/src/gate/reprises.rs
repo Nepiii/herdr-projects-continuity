@@ -51,26 +51,23 @@ fn canonical(v: &Value) -> String {
         v => v.to_string(),
     }
 }
-/// What tells one form from another: the print of its subject, its proof as they were written and the kind of that
-/// proof (a text, or fields), kept apart in one canonical JSON object, never joined by a separator: a text that copies
-/// a JSON object and that object are two forms.
-fn print(f: &Value) -> String {
+/// A form as it is told apart and shown: one canonical JSON object of its id, the kind of its proof, its subject and its
+/// proof, whole and as they were written. JSON says each the one way: two forms never read the same, and a text, a
+/// value it copies, or the same words on one line or on two are other forms.
+fn form(f: &Value) -> String {
     let proof = whole_proof(f);
-    let kind = if proof.is_string() { "text" } else { "object" };
-    sha1_smol::Sha1::from(canonical(&json!({ "kind": kind, "subject": subject(f), "proof": proof }))).digest().to_string()
+    let kind = match &proof { Value::String(_) => "text", Value::Object(_) => "object", Value::Array(_) => "array", Value::Number(_) => "number", Value::Bool(_) => "boolean", Value::Null => "none" };
+    canonical(&json!({ "id": f.t("id"), "kind": kind, "subject": subject(f), "proof": proof }))
 }
-/// A whole subject or proof as its excerpt shows it: its JSON (a text quoted, fields as an object), control characters
-/// escaped, and ⏎ too (`\u23ce`), so that two that differ never show the same.
-fn shown(v: &Value) -> String { canonical(v).replace('⏎', "\\u23ce") }
-/// Its whole subject and its whole proof, kept apart when they were not kept as written.
-fn subject(f: &Value) -> String { if f.b("subjectWhole") { f.t("subjectWhole") } else { f.t("subject") } }
-fn whole_proof(f: &Value) -> Value { if f.b("proofWhole") { f.at("proofWhole").clone() } else { json!(f.s("proof")) } }
+/// Its whole subject and its whole proof, kept apart when they were not kept as written: there when the field is (false,
+/// 0 and "" are proofs), never by their value.
+fn subject(f: &Value) -> String { if f.has("subjectWhole") { f.t("subjectWhole") } else { f.t("subject") } }
+fn whole_proof(f: &Value) -> Value { if f.has("proofWhole") { f.at("proofWhole").clone() } else { json!(f.s("proof")) } }
 /// The review as it is sent: each finding at its second reprise or more given `formes`, every form of its family the
-/// task's earlier reviews named, in the order they came. A form is a finding as one review saw it: the same id and
-/// subject in two reviews with another proof are two forms. Read from the whole history, a review saved before this
-/// rule included; the review itself, the history's last entry when it holds it, is left out.
+/// task's earlier reviews named, in the order they came, each once. Read from the whole history, a review saved before
+/// this rule included; the review itself, the history's last entry when it holds it, is left out.
 pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
-    let own = |e: &Value| e.arr("findings").iter().map(|f| (f.t("id"), print(f))).collect::<Vec<_>>();
+    let own = |e: &Value| e.arr("findings").iter().map(form).collect::<Vec<_>>();
     let last_is_mine = history.last().is_some_and(|e| own(e) == own(rv));
     let others: Vec<&Value> = history[..history.len() - usize::from(last_is_mine)].iter().collect();
     let all: Vec<Value> = others.iter().map(|e| (*e).clone()).collect();
@@ -79,38 +76,14 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
     let Some(list) = out.get_mut("findings").and_then(|v| v.as_array_mut()) else { return out };
     for f in list.iter_mut().filter(|f| f.i("reprises") >= 2) {
         let fam = family(&links, f.s("id"));
-        let mut seen: Vec<(String, String)> = vec![];
-        let mut forms: Vec<Form> = vec![];
+        let mut forms: Vec<String> = vec![];
         for e in others.iter().flat_map(|e| e.arr("findings")).filter(|e| fam.contains(&e.t("id"))) {
-            let key = (e.t("id"), print(e));
-            if seen.contains(&key) { continue; }
-            seen.push(key);
-            forms.push(Form { id: e.t("id"), subject: (crate::text::squash(&subject(e)), shown(&json!(subject(e)))), proof: (crate::text::squash(e.s("proof")), shown(&whole_proof(e))) });
+            let line = form(e);
+            if !forms.contains(&line) { forms.push(line); }
         }
-        f["formes"] = json!(lines(&forms));
+        f["formes"] = json!(forms);
     }
     out
-}
-/// A form as the list shows it: its id, then its subject and its proof, each as shown and whole.
-struct Form { id: String, subject: (String, String), proof: (String, String) }
-/// Each form's line. Its subject and its proof are each shown, and when another form of the list shows the same one
-/// though its whole one differs (cut, spaces or lines put on one, fields joined), the words of its whole one around the
-/// first character where they differ follow, as JSON with its control characters and ⏎ escaped: two forms never read
-/// the same.
-fn lines(forms: &[Form]) -> Vec<String> {
-    forms.iter().enumerate().map(|(i, f)| {
-        let part = |get: fn(&Form) -> &(String, String)| {
-            let (shown, whole) = get(f);
-            let mine: Vec<char> = whole.chars().collect();
-            let mut at: Vec<usize> = forms.iter().enumerate().filter(|(j, o)| *j != i && get(o).0 == *shown && get(o).1 != *whole)
-                .map(|(_, o)| { let other: Vec<char> = get(o).1.chars().collect(); (0..mine.len().max(other.len())).find(|k| mine.get(*k) != other.get(*k)).unwrap_or(0) }).collect();
-            at.sort_unstable(); at.dedup();
-            let words = at.iter().map(|k| format!("«{}»", mine[k.saturating_sub(60).min(mine.len())..(k + 60).min(mine.len())].iter().collect::<String>())).collect::<Vec<_>>().join(", ");
-            if words.is_empty() { shown.clone() } else { format!("{shown} [where it differs: {words}]") }
-        };
-        let (subject, proof) = (part(|f| &f.subject), part(|f| &f.proof));
-        format!("{}: {subject}{}", f.id, if f.proof.0.is_empty() { String::new() } else { format!(" (proof: {proof})") })
-    }).collect()
 }
 /// What a fault that came back asks of the agent beyond its fix: a property test the first time its family comes back;
 /// from the second, a change of structure, with every form already seen.

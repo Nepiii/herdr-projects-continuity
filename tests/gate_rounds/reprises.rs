@@ -47,7 +47,8 @@ fn the_real_loop_f20_at_its_sixth_reprise_is_never_sent_back_without_the_change_
     let msg = g::review_message(&g::with_forms(&h[7], &h[..8]), false);
     assert!(msg.contains(&format!("- {} (repete F13, reprise 6)\n  Forms already seen:", form(7, "F20"))) && msg.contains(STRUCTURE), "F20 sent without the change of structure:\n{msg}");
     let seen = [(1, "F4"), (2, "F4"), (2, "F6"), (3, "F4"), (3, "F6"), (4, "F9"), (5, "F12"), (6, "F13"), (6, "F14")];
-    let at: Vec<usize> = seen.iter().map(|(r, id)| msg.find(&format!("  - {id}: {}", form(*r, id))).unwrap_or_else(|| panic!("{} missing:\n{msg}", form(*r, id)))).collect();
+    let line = |r: usize, id: &str| format!("  - {}", json!({ "id": id, "kind": "text", "proof": "ran it → wrong", "subject": form(r, id) }));
+    let at: Vec<usize> = seen.iter().map(|(r, id)| msg.find(&line(*r, id)).unwrap_or_else(|| panic!("{} missing:\n{msg}", form(*r, id)))).collect();
     assert!(at.windows(2).all(|w| w[0] < w[1]), "{at:?}");
     // every round, every finding that comes back for the second time or more: the words that change the method
     for (r, rv) in h.iter().enumerate() {
@@ -59,6 +60,13 @@ fn the_real_loop_f20_at_its_sixth_reprise_is_never_sent_back_without_the_change_
     }
 }
 
+/// The forms a message gives, each line one JSON object.
+pub(super) fn forms_in(msg: &str) -> Vec<Value> {
+    let lines: Vec<&str> = msg.split("Forms already seen:").skip(1).flat_map(|b| b.lines().skip(1).take_while(|l| l.starts_with("  - {"))).collect();
+    let mut seen: Vec<&str> = vec![];
+    for l in &lines { assert!(!seen.contains(l), "two forms read the same: {l}"); seen.push(l); }
+    lines.iter().map(|l| serde_json::from_str(&l[4..]).unwrap_or_else(|e| panic!("{e}: {l}"))).collect()
+}
 pub(super) fn back(repete: &str, subject: &str) -> Value { verdict(vec![finding("major", subject, if repete.is_empty() { json!({}) } else { json!({ "repete": repete }) })], json!({})) }
 
 /// Three reviews of one family, the third at its second reprise; then `rest`.
@@ -75,5 +83,6 @@ fn a_fallback_that_takes_over_at_a_second_reprise_is_told_to_change_the_structur
     let t = settled(&id, "approval");
     let given = prompts(&w, t.at("link").s("pane"));
     let over = given.iter().find(|p| p.contains("You are taking this task over")).unwrap_or_else(|| panic!("{given:?}"));
-    assert!(over.contains(g::STRUCTURE) && over.contains("  - F1: first form (proof: ran it → it is wrong)\n  - F2: second form (proof: ran it → it is wrong)"), "{over}");
+    let subjects: Vec<String> = forms_in(over).iter().map(|f| f.t("subject")).collect();
+    assert!(over.contains(g::STRUCTURE) && subjects == ["first form", "second form"], "{over}");
 }
