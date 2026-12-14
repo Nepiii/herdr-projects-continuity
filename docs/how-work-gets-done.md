@@ -232,6 +232,9 @@ fine: the task's line says what was closed (`Merged into main. Closed #2203, #22
 
 With `merge.checks: github`, a pull request merges only once its checks on GitHub pass, by itself or on your yes, in
 every repo the board merges in. `merge.checks: none` does not look at GitHub's checks.
+`merge.ignoreChecks` names checks or commit statuses (`Vercel`, any case) that fail for a reason outside the work:
+the board neither waits for them nor counts them, passed or failed, and the task's GitHub CI details show them marked
+`ignored`. For one repo: `herdr-projects set merge.ignoreChecks Vercel --repo <repo>`.
 
 | GitHub's checks are | The board |
 |---|---|

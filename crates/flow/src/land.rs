@@ -10,6 +10,7 @@ pub mod cleanup_ends;
 pub mod closes;
 pub mod direct;
 pub mod expected;
+pub mod ignored;
 pub mod in_use;
 pub mod main_check;
 pub mod merge;
