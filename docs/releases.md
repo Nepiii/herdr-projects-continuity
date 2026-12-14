@@ -9,7 +9,8 @@ GitHub (`install-report.yml`) and is a line in that machine's `keeper.log` and a
 `.github/workflows/tag-release.yml` runs `scripts/tag-release.sh` on every push to main. It works on main's tip, and
 **it never pushes on main**: main is protected, every commit there needs the `check` job, and a commit made by the
 workflow has none (it was refused from 10/12/2026 to v1.2.58). The newest release is the highest tag `v<x.y.z>`;
-main's `Cargo.toml` and `herdr-plugin.toml` keep the version a pull request last gave them, often older.
+main's `Cargo.toml` and `herdr-plugin.toml` keep the version a pull request last gave them, often older: so
+`bin/run.sh` downloads the newest release, not that version, and a `git pull` brings no program.
 
 - **The manifests' version is above every tag** (a pull request raised it): the tag `v<version>` is put on the tip.
 - **Else, delivered files changed** since the commit of main the newest release was built from: that release's patch

@@ -123,7 +123,7 @@ herdr-projects update           # put the newest release in place of the program
 herdr-projects update 1.2.0     # a given version
 ```
 
-An open board and the keeper see the new program and load it by themselves, once nothing is half typed and no agent is held up. Pulling a newer plugin with `git pull` does the same at the next command Herdr runs. A program you built yourself is updated with `git pull` and `cargo build --release`, never by a download. [Installing](docs/install.md) has the details.
+An open board and the keeper see the new program and load it by themselves, once nothing is half typed and no agent is held up. Pulling the plugin with `git pull` does not change the program: a first install downloads the newest release, and `herdr-projects update` (or the update timer) brings the next ones. A program you built yourself is updated with `git pull` and `cargo build --release`, never by a download. [Installing](docs/install.md) has the details.
 
 ## Get your questions answered
 
