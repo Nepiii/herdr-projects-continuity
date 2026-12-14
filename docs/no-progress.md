@@ -27,4 +27,4 @@ This is the agent's own PostToolUseFailure hook (the one of the [guard against w
 wait), so it is for Claude Code only; Codex, pi and OpenCode have no such hook here.
 
 The reviews have their own limit on repeated work: a finding the reviewer marks as repeated asks for a property test,
-then a change of structure, then stops the task for a reduced scope or a question ([the gate](gate.md)).
+then a change of structure with every form already seen ([the gate](gate.md)).

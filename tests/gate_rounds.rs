@@ -16,7 +16,7 @@ mod proof;
 mod qa;
 mod repete;
 mod reprises;
-mod reprises_restart;
+mod reprises_forms;
 mod restart;
 mod total;
 mod who_speaks;

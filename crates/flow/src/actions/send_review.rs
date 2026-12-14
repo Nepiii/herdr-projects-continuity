@@ -13,7 +13,7 @@ pub fn send_review(id: &str) -> Res<Said> { send_review_noted(id, "") }
 /// The same, with a note of what to do differently after the findings (a coordinator's `retry <id> <note>`).
 pub fn send_review_noted(id: &str, note: &str) -> Res<Said> {
     let cur = find(id)?;
-    crate::finish::review_limit::lift(&cur, note)?;
+    crate::finish::review_limit::refuse_session(&cur)?;
     let owed = owed_of(&cur);
     assert_unarchived(&cur)?;
     let rv = cur.at("review");

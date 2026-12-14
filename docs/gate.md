@@ -63,19 +63,9 @@ The severity says what the fault does:
   `proofSum`, and the whole proof, `proofWhole`): the same id and subject seen again with another proof is one more form. Two forms whose lines would read the same each show the
   words of their proof around where they differ. The forms are read from the whole history of the task's reviews when
   the findings are sent, a review saved before this rule included.
-- **From its third reprise, the task stops at the review limit**, in every mode (`review.rounds 0` too): nothing goes
-  back by itself, and it waits under `limite-revue` exactly as when its rounds are used up, with the family and its
-  forms as the reason (`the fault of F4 came back 3 times: …`). It starts again the same way, by `retry` from you or
-  a coordinator under `approve.coordinator yes`, with a reduced scope or a question as its note: a blank note is refused. The check is in the one step that lifts a
-  stop at the review limit, which every command that lifts it goes through with its note (`retry`, a review or a
-  failure sent, words told), and a poll or a failed check that stops it again keeps the family's reason. The family's next
-  reprise stops it again: the count is read from the task's reviews, and no restart sets it back. A token limit
-  reached at the same review, exactly at it too, never ends a report whose review still holds it back: it waits under
-  that motif, or with its findings kept.
-- **Rule → control.** "A family back a second time changes the structure; a third time stops the task" is held by
+- **Rule → control.** "A family back a second time changes the structure, with every form seen" is held by
   `tests/gate_rounds/reprises.rs`: it replays a real loop of ten rounds (a finding at its sixth reprise) and fails if
-  any send-back of a family at its second reprise or more lacks the change of structure and its forms, or if one at its
-  third goes back by itself.
+  any send-back of a family at its second reprise or more lacks the change of structure and its forms.
 - **A `repete` that names no earlier finding of the task is refused**, the whole verdict with it: the review starts over
   once, its reviewer told why; refused again, it fails. Null or blank counts as such a mark; left out, there is none.
 - **After a review that passed**, the next review reads only what changed since: it is told the commit that review

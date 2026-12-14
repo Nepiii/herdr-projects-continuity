@@ -1,14 +1,10 @@
 //! A fault that comes back: the reviewer's `repete` marks, checked; each family's reprises counted; and what that asks
-//! of the agent: a property test the first time, a change of structure from the second, a stop from the third.
+//! of the agent: a property test the first time, a change of structure from the second, with every form seen.
 use super::{line, split};
 use crate::json::*;
 
 /// The words that change the method from a family's second reprise on.
 pub const STRUCTURE: &str = "Change the structure instead of adding one more case";
-/// How the reason of a family's stop starts: its restart wants a note (finish/review_limit.rs).
-pub const FAMILY_STOP: &str = "the fault of ";
-/// From this many reprises of one family nothing goes back by itself: the task stops for a reduced scope or a question.
-pub const STOP_AT: i64 = 3;
 
 /// Why a verdict's `repete` marks are refused: each must name a finding of an earlier round (`known`). A finding
 /// without the key has no mark; a key that is there, null or blank too, must name one.
@@ -108,11 +104,4 @@ pub(super) fn method(required: &[Value]) -> String {
     if !first.is_empty() { out.push(format!("These take up a fault of an earlier round:\n{first}\nBefore you fix them, write a property test of the whole family that fails on the fault; then fix it, and the test passes.")); }
     if !again.is_empty() { out.push(format!("These keep coming back, a new form each round:\n{again}\n{STRUCTURE}: normalize the input once, where it enters, so that every form above becomes one; or accept only a closed list of forms and refuse the rest; or reduce the scope to what you can close. Say in your pull request which one you chose and why it closes the whole family.")); }
     out.join("\n\n")
-}
-/// The task stops here: a finding that holds the work back and whose family came back `STOP_AT` times or more. Its
-/// words for the task; none when there is no such finding.
-pub fn stuck(rv: &Value) -> Option<String> {
-    let f = split(rv, None).required.into_iter().find(|f| f.i("reprises") >= STOP_AT)?;
-    let forms = f.arr("formes").iter().map(text).collect::<Vec<_>>().join("; ");
-    Some(format!("{FAMILY_STOP}{} came back {} times: nothing goes back by itself; restart it with a reduced scope, or ask a question{}", f.s("id"), f.i("reprises"), if forms.is_empty() { forms } else { format!(". Forms already seen: {forms}") }))
 }
