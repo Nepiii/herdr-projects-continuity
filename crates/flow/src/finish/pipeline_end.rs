@@ -132,7 +132,8 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
     let capped = fresh && !passed && max > 0 && rounds::at_cap(&t);
     // A family of faults back for the third time or more: nothing goes back by itself, the task waits for a reduced scope
     // or a question (gate/reprises.rs).
-    let stuck = fresh && !passed && review.as_ref().and_then(|r| gate::stuck(r)).is_some();
+    let stuck_why = review.as_ref().filter(|_| fresh && !passed && max > 0).and_then(gate::stuck);
+    let stuck = stuck_why.is_some();
     let again = rounds < max && !capped && !stuck;
     // The task's tokens, the reviewer's now among them. At the limit the task stops here, under "needs you".
     let over = tokens_over(id, "");
@@ -179,8 +180,8 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
         if let Some(rv) = review.as_ref().filter(|_| fresh && !passed) {
             let mut f = failure("review", "Approved merge repair is not ready", &format!("A reviewer went through the repair and found it not ready: {}.\n\n{}", gate::result(rv, "merge"), gate::findings_text(rv, false)), "The agent could not make this repair pass review. Address the findings before retrying.");
             f.put("agentCanFix", true);
-            if capped { let why = rounds::reached(&t); f.put("msg", format!("{why}. Approved merge repair is not ready")); let d = format!("{why}.\n\n{}", f.s("detail")); f.put("detail", d); }
-            let patch = review_limit::fail_patch(&t, &mut f, capped);
+            if capped || stuck { let why = stuck_why.clone().unwrap_or_else(|| rounds::reached(&t)); f.put("msg", format!("{why}. Approved merge repair is not ready")); let d = format!("{why}.\n\n{}", f.s("detail")); f.put("detail", d); }
+            let patch = review_limit::fail_patch_why(&t, &mut f, capped || stuck, stuck_why.as_deref());
             fail(g, f, FailHow { patch, ..Default::default() })?;
             return Ok(());
         }
@@ -195,9 +196,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
     if let (false, true, Some(rv)) = (to_land, limit, &review) {
         let mut f = failure("review", &gate::sentence(rv, "accept"), &gate::findings_text(rv, false), "Address the findings, then finish again.");
         f.put("agentCanFix", true);
-        let mut reviewed = t.clone();
-        set_review(&mut reviewed, rv);
-        let mut patch = review_limit::fail_patch(&reviewed, &mut f, true);
+        let mut patch = review_limit::fail_patch_why(&t, &mut f, true, stuck_why.as_deref());
         set_review(&mut patch, rv);
         fail(g, f, FailHow { patch, ..Default::default() })?;
         return Ok(());
@@ -207,7 +206,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
         return done(g, &t, &msg, review.as_ref());
     }
     let stat = change.as_ref().map(|x| x.at("stat").clone()).unwrap_or(Value::Null);
-    t = g.set(|t| { set_review(t, review.as_ref().unwrap_or(&Value::Null)); t.put("stat", stat.clone()); t.put("reviewedHead", head_v.clone()); t.put("mergeFailed", false); review_limit::mark(t, limit); })?;
+    t = g.set(|t| { set_review(t, review.as_ref().unwrap_or(&Value::Null)); t.put("stat", stat.clone()); t.put("reviewedHead", head_v.clone()); t.put("mergeFailed", false); review_limit::mark_why(t, limit, stuck_why.as_deref()); })?;
     if hold_pr_failure(g, &mut t)? { return Ok(()); }
     // A task that merges by itself (`merge.by`, read now) still wants a review that passed the gate.
     let skip = c.sync.map(|s| !sync::held_why(s).is_empty()).unwrap_or(false);

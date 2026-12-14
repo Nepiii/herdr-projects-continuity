@@ -68,5 +68,5 @@ pub(super) fn method(required: &[Value]) -> String {
 /// words for the task; none when there is no such finding.
 pub fn stuck(rv: &Value) -> Option<String> {
     let f = split(rv, None).required.into_iter().find(|f| f.i("reprises") >= STOP_AT)?;
-    Some(format!("the fault of {} came back {} times, a new form each round: nothing goes back by itself; restart it with a reduced scope, or ask a question", f.s("id"), f.i("reprises")))
+    Some(format!("the fault of {} came back {} times: nothing goes back by itself; restart it with a reduced scope, or ask a question", f.s("id"), f.i("reprises")))
 }

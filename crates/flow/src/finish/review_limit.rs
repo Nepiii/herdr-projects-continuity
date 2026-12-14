@@ -15,20 +15,24 @@ use crate::store::tasks::{get, update, Change, Task};
 pub const MOTIF: &str = "limite-revue";
 /// Is the task stopped at the review limit?
 pub fn stopped(t: &Obj) -> bool { t.at("blocked").s("motif") == MOTIF && ["approval", "failed", "asks"].contains(&t.s("stage")) }
-fn motif(t: &Obj) -> Value { json!({ "motif": MOTIF, "msg": why(t) }) }
-/// Why it stops: a family of faults that keeps coming back (its review says so), or the rounds by reason.
-fn why(t: &Obj) -> String { gate::stuck(t.at("review")).unwrap_or_else(|| rounds::reached(t)) }
+/// Why it stops: `why`, given by the caller (a family of faults that keeps coming back), or the rounds by reason.
+fn why(t: &Obj, why: Option<&str>) -> String { why.map(str::to_string).unwrap_or_else(|| rounds::reached(t)) }
+fn motif(t: &Obj, w: Option<&str>) -> Value { json!({ "motif": MOTIF, "msg": why(t, w) }) }
 /// Stopped at the limit from here on, or no longer. The motif of a wait its agent reported is left as it is.
-pub fn mark(t: &mut Obj, on: bool) {
-    if on { let m = motif(t); t.put("blocked", m); } else if t.at("blocked").s("motif") == MOTIF { t.put("blocked", Value::Null); }
+pub fn mark(t: &mut Obj, on: bool) { mark_why(t, on, None) }
+/// The same, with its reason when it is not the rounds by reason.
+pub fn mark_why(t: &mut Obj, on: bool, w: Option<&str>) {
+    if on { let m = motif(t, w); t.put("blocked", m); } else if t.at("blocked").s("motif") == MOTIF { t.put("blocked", Value::Null); }
 }
 /// The same for a failure (`fail` lifts an older one): its saved state, the rounds by reason first in its words.
-pub fn fail_patch(t: &Obj, failure: &mut Obj, on: bool) -> Obj {
+pub fn fail_patch(t: &Obj, failure: &mut Obj, on: bool) -> Obj { fail_patch_why(t, failure, on, None) }
+/// The same, with its reason when it is not the rounds by reason.
+pub fn fail_patch_why(t: &Obj, failure: &mut Obj, on: bool, w: Option<&str>) -> Obj {
     if !on { return Obj::new(); }
     let m = if failure.b("msg") { failure.t("msg") } else { failure.t("title") };
-    let why = why(t);
+    let why = why(t, w);
     if !m.starts_with(&why) { failure.put("msg", format!("{why}. {m}")); }
-    obj(json!({ "blocked": motif(t) }))
+    obj(json!({ "blocked": motif(t, w) }))
 }
 /// Words for a task's row, the rounds by reason first when it is stopped at the limit.
 pub fn said(t: &Obj, words: &str) -> String { if t.at("blocked").s("motif") == MOTIF { format!("{}. {words}", t.at("blocked").s("msg")) } else { words.to_string() } }
