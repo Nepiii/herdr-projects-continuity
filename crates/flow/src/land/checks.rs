@@ -5,7 +5,7 @@
 //! waited for, and so is one that is gone from the list, or a workflow's run not through: judge). `approve --anyway` merges without them.
 //! A token that may not read GitHub's list of them (a fine-grained one) has them read from GitHub Actions and commit
 //! statuses (readable.rs); what it cannot read is said on the task, never asked of you as a login.
-use super::{expected, readable};
+use super::{expected, ignored, readable};
 use super::merge::{fail, no_fix};
 use crate::clock::now;
 use crate::err::Res;
@@ -67,7 +67,7 @@ fn known(t: &Obj, head: &str, via: &str) -> Vec<String> { let w = t.at("checksWa
 /// Those that no check listed now is, by its name or its workflow's, in any case: not passed, so still waited for.
 pub fn missing(t: &Obj, head: &str, via: &str, listed: &[Value]) -> Vec<String> {
     let here = |n: &str| listed.iter().any(|c| name(c).eq_ignore_ascii_case(n) || c.s("workflowName").eq_ignore_ascii_case(n));
-    known(t, head, via).into_iter().filter(|n| !here(n)).collect()
+    ignored::drop(t, known(t, head, via)).into_iter().filter(|n| !here(n)).collect()
 }
 /// What judge decided: the look, the workflows still waited for by name (they are not checks: GitHub lists their
 /// jobs), and the checks the branch requires that this token cannot read (`blind`).
@@ -79,14 +79,17 @@ pub struct Judged { pub look: Look, pub flows: Vec<String>, pub unread: Vec<Stri
 /// repo, or the pull request had checks before (`prChecksSeen`). Read without the Checks permission (readable.rs),
 /// another app's check is never listed: a required check not listed is waited for while anything readable is still out, then it is one that could not be read, not one to wait for.
 pub fn judge(t: &Obj, head: &str, read: &readable::Read, root: &Path, base: &str) -> Judged {
-    let (listed, blind) = (read.listed(), !read.unread.is_empty());
+    // The checks `merge.ignoreChecks` names are not looked at (ignored.rs).
+    let (all, blind) = (read.listed(), !read.unread.is_empty());
+    let listed = &ignored::kept(t, all)[..];
     let look = sort(listed);
     if let Look::Failed(_) = look { return Judged { look, flows: vec![], unread: vec![] }; }
     let mut flows = expected::flows_state(t, root, base, head);
+    flows.failed = ignored::kept(t, &flows.failed); flows.waiting = ignored::drop(t, flows.waiting);
     if !flows.failed.is_empty() { return Judged { look: Look::Failed(flows.failed), flows: vec![], unread: vec![] }; }
     let names: Vec<String> = listed.iter().map(name).collect();
     let mut wait = missing(t, head, read.via(), listed);
-    let required: Vec<String> = expected::required(root, base).into_iter().filter(|n| !names.contains(n) && !wait.contains(n)).collect();
+    let required: Vec<String> = ignored::drop(t, expected::required(root, base)).into_iter().filter(|n| !names.contains(n) && !wait.contains(n)).collect();
     let mut unread = vec![];
     // Read blind, a required check waits beside the workflows (by name, not as one seen listed), so that what is
     // readable passing is enough to look again.
@@ -96,7 +99,7 @@ pub fn judge(t: &Obj, head: &str, read: &readable::Read, root: &Path, base: &str
     let look = match look {
         Look::Running(r) => Look::Running(unique(r.into_iter().chain(wait))),
         Look::Passed if !wait.is_empty() => Look::Running(wait),
-        Look::Passed if !flows.waiting.is_empty() || (listed.is_empty() && (t.b("prChecksSeen") || expected::outside_ci(root, base))) => Look::Running(vec![]),
+        Look::Passed if !flows.waiting.is_empty() || (listed.is_empty() && (t.b("prChecksSeen") || (all.is_empty() && expected::outside_ci(root, base)))) => Look::Running(vec![]),
         x => x,
     };
     Judged { look, flows: flows.waiting, unread }
@@ -146,11 +149,13 @@ pub fn blocker(pr: &str, head: &str, names: &[String], detail: &str) -> Value {
 pub fn stale(t: &Obj, head: &str) -> bool { let f = t.at("prFailure"); f.s("remoteKind") == "checks" && f.b("head") && !head.is_empty() && f.s("head") != head }
 /// A pull request blocker that stands for `head`: one of an older commit's checks does not.
 pub fn stands(t: &Obj, head: &str) -> bool { t.b("prFailure") && !stale(t, head) }
-/// The checks that failed on the commit that would merge, by name: what `approve` refuses without `--anyway`.
+/// The checks that failed on the commit that would merge, by name: what `approve` refuses without `--anyway`, but for the ignored ones.
 pub fn failed_on(t: &Obj) -> Option<String> {
     let f = t.at("prFailure");
     if f.s("remoteKind") != "checks" || stale(t, t.s("prHead")) { return None; }
     let names = strings(f.at("checks"));
+    // Every one of them ignored now (`merge.ignoreChecks`): they stop nothing.
+    let names = if names.is_empty() { names } else { let kept = ignored::drop(t, names); if kept.is_empty() { return None; } kept };
     Some(if names.is_empty() { "its pull request's checks failed on GitHub".into() } else { format!("GitHub's checks failed on its pull request: {}", names.join(", ")) })
 }
 /// The board has waited for GitHub's checks longer than `check.timeout`.
@@ -177,7 +182,7 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
     let v = &read.view;
     let reviewed = t.at("mergeIntent").s("verifiedHead");
     let head = if v.b("headRefOid") { v.t("headRefOid") } else { reviewed.to_string() };
-    let listed = read.listed();
+    let listed = &ignored::kept(t, read.listed())[..];
     if !listed.is_empty() && !t.b("prChecksSeen") { g.set(|t| t.put("prChecksSeen", true))?; }
     let base = if v.b("baseRefName") { v.t("baseRefName") } else { crate::sync::main_branch(root, t) };
     // GitHub's answer is of another commit than the one that would merge: its checks say nothing of that one.

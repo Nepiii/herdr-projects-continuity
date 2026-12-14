@@ -58,7 +58,8 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
     let late_for = if was.as_ref().map(|w| w.b("autoMerge")).unwrap_or(false) && !mine.is_empty() && !head.is_empty() && head != mine && remote_head(&root, was.as_ref().unwrap().s("branch")) == mine { mine.clone() } else { String::new() };
     // Pushed to, one taken over goes through the finish line again by itself (from_pr.rs).
     let pushed = was.as_ref().is_some_and(|w| crate::from_pr::is(w) && !mine.is_empty() && !head.is_empty() && head != mine && remote_head(&root, w.s("branch")) == head);
-    let checks: Vec<Value> = j.arr("statusCheckRollup").to_vec();
+    // Those `merge.ignoreChecks` names are not looked at (land/ignored.rs).
+    let checks: Vec<Value> = match &was { Some(w) => crate::land::ignored::kept(w, j.arr("statusCheckRollup")), None => j.arr("statusCheckRollup").to_vec() };
     // With `merge.checks` at `none` a failed check on GitHub blocks nothing (land/checks.rs).
     let ignored = was.as_ref().map(|w| !checks::looked_at(w)).unwrap_or(false);
     let bad: Vec<Value> = if ignored { vec![] } else { checks.iter().filter(|c| CHECK_BAD.contains(&checks::word(c).as_str())).cloned().collect() };

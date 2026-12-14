@@ -41,10 +41,12 @@ pub fn github(k: &mut Kit, s: &State, r: &Obj) {
         if result.b("head") { lines.extend(k.fact_text("Commit", result.s("head"))); }
         for job in result.arr("jobs") {
             let state = job.s("state");
-            let (icon, ink) = if crate::flow::git::CHECK_GOOD.contains(&state) { ("✓", Ink::RadarDone) }
+            // One `merge.ignoreChecks` names: shown, greyed, and said to count for nothing.
+            let (icon, ink) = if job.b("ignored") { ("-", Ink::Muted) } else if crate::flow::git::CHECK_GOOD.contains(&state) { ("✓", Ink::RadarDone) }
                 else if crate::flow::git::CHECK_BAD.contains(&state) { ("!", Ink::RadarBlocked) } else { ("⊛", Ink::RadarCi) };
             let name = if job.b("name") { job.s("name") } else { "(unnamed check)" };
-            lines.extend(k.wrap(&format!("{icon} {name} · {state}")).into_iter().map(|l| label(&l.text(), ink, job.s("link"))));
+            let ignored = if job.b("ignored") { " · ignored" } else { "" };
+            lines.extend(k.wrap(&format!("{icon} {name} · {state}{ignored}")).into_iter().map(|l| label(&l.text(), ink, job.s("link"))));
         }
         if result.b("error") { lines.extend(k.wrap(result.s("error")).into_iter().map(|l| l.recolor(Ink::Red))); }
         else if result.arr("jobs").is_empty() { lines.extend(k.wrap("GitHub lists no jobs for this pull request.")); }
