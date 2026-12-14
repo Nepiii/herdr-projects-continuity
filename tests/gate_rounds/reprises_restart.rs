@@ -1,6 +1,6 @@
-//! A task stopped because a family of faults came back a third time: it stops in every mode, a restart is taken only
-//! with a reduced scope or a question (a coordinator's too), a token budget reached never closes it, and the forms
-//! the agent is given are read from the whole history of reviews, each subject whole.
+//! A task stopped because a family of faults came back a third time: it stops at the review limit in every mode and
+//! starts again as from it, a token budget reached never closes it, and the forms the agent is given are read from the
+//! whole history of reviews, each subject whole, each told apart by its whole proof and shown where it differs.
 use super::reprises::{back, motif};
 use super::{pane_prompts, settled, work};
 use crate::common;
@@ -10,37 +10,9 @@ use sw::actions::finish_line as fl;
 use sw::gate as g;
 use sw::json::*;
 
-const SCOPE: &str = "reduced scope or a question";
 fn reviews(rest: Vec<Value>) -> Vec<Value> { [vec![back("", "first form"), back("F1", "second form"), back("F2", "third form")], rest].concat() }
-pub(super) fn world_of(settings: Value) -> World { world_with(Opts { repo: true, origin: true, settings, ..Default::default() }) }
-/// The same where main is the human's own checkout, so that main moves by a commit there.
-fn local_world(settings: Value) -> World { world_with(Opts { repo: true, settings, ..Default::default() }) }
-/// Four reviews of one family, the fourth at its third reprise: the task stops there.
-pub(super) fn stopped(w: &World) -> String {
-    w.script(json!({ "worker": (1..=5).map(work).collect::<Vec<_>>(), "reviewer": reviews(vec![back("F3", "fourth form")]) }));
-    let id = w.add("A loop");
-    delegate(&id);
-    let t = settled(&id, "approval");
-    assert_eq!(motif(&t).0, "limite-revue", "{}", t.s("msg"));
-    id
-}
-pub(super) fn last_prompt(w: &World, id: &str) -> String { pane_prompts(w, &task(id)).last().cloned().unwrap_or_default() }
-
-#[test]
-fn a_restart_without_a_reduced_scope_or_a_question_is_refused_for_the_human_and_for_a_coordinator() {
-    let w = world_of(json!({ "review.rounds": 9, "review.total": 20 }));
-    let id = stopped(&w);
-    let before = task(&id);
-    for said in [fl::retry(&id), fl::send_review(&id), fl::send_error_noted(&id, "  ")] { assert!(said.unwrap_err().msg.contains(SCOPE)); }
-    common::pilot::ok(&["set", "approve.coordinator", "yes"]);
-    { let _co = sw::who_speaks::from_afar("coordinator"); for said in [fl::retry(&id), fl::send_review(&id), fl::send_error_noted(&id, "")] { assert!(said.unwrap_err().msg.contains(SCOPE)); } }
-    assert_eq!(task(&id), before, "nothing changed");
-    // with a reduced scope: sent, the scope after the findings and the change of structure
-    w.script(json!({ "worker": [work(6)], "reviewer": [back("", "unrelated")] }));
-    { let _co = sw::who_speaks::from_afar("coordinator"); fl::send_error_noted(&id, "Reduced scope: only the first form; the rest is a new task.").unwrap(); }
-    let p = last_prompt(&w, &id);
-    assert!(p.contains(g::STRUCTURE) && p.contains("Reduced scope: only the first form"), "{p}");
-}
+fn world_of(settings: Value) -> World { world_with(Opts { repo: true, origin: true, settings, ..Default::default() }) }
+fn last_prompt(w: &World, id: &str) -> String { pane_prompts(w, &task(id)).last().cloned().unwrap_or_default() }
 
 #[test]
 fn with_review_rounds_0_a_family_back_a_third_time_stops_the_task_too() {
@@ -52,9 +24,10 @@ fn with_review_rounds_0_a_family_back_a_third_time_stops_the_task_too() {
     let t = settled(&id, "approval");
     assert_eq!(motif(&t).0, "limite-revue", "{}", t.s("msg"));
     assert!(motif(&t).1.starts_with("the fault of F4 came back 3 times"), "{:?}", motif(&t));
-    { let _co = sw::who_speaks::from_afar("coordinator"); assert!(fl::send_review(&id).unwrap_err().msg.contains("only the human")); }
-    assert!(fl::send_review(&id).unwrap_err().msg.contains(SCOPE));
-    assert_eq!(task(&id).s("stage"), "approval");
+    // the same stop as at the review limit: the same restart
+    w.script(json!({ "worker": [work(6)], "reviewer": [back("", "unrelated")] }));
+    fl::retry(&id).unwrap();
+    assert!(last_prompt(&w, &id).contains(g::STRUCTURE), "{}", last_prompt(&w, &id));
 }
 
 #[test]
@@ -100,34 +73,6 @@ fn each_form_is_given_whole_however_long_its_common_start() {
     assert!(p[3].contains(&format!("  - F1: {long}as a Markdown link (proof:")) && p[3].contains("as an HTML tag (proof:"), "{}", p[3]);
 }
 
-fn main_moves(w: &World, file: &str, body: &str) -> String { std::fs::write(w.root.join(file), body).unwrap(); git(&w.root, &["add", "-A"]); git(&w.root, &["commit", "-qm", "main moves"]); git(&w.root, &["rev-parse", "HEAD"]) }
-
-#[test]
-fn nothing_automatic_wakes_a_familys_stop_a_conflict_with_main_is_only_noted() {
-    let w = local_world(json!({ "review.rounds": 9, "review.total": 20 }));
-    let id = stopped(&w);
-    let (n, reviewed) = (pane_prompts(&w, &task(&id)).len(), task(&id).arr("reviews").len());
-    let head = git(std::path::Path::new(task(&id).s("worktree")), &["rev-parse", "HEAD"]);
-    for (file, body) in [("other.txt", "main moves\n"), ("f.txt", "main's own\n")] {
-        main_moves(&w, file, body);
-        sw::housekeeping::housekeeping(&w.socket, sw::housekeeping::Force::Yes);
-        let t = settle(&id);
-        assert_eq!((t.s("stage"), motif(&t).0.as_str(), pane_prompts(&w, &t).len(), t.arr("reviews").len()), ("approval", "limite-revue", n, reviewed), "{file}: {}", t.s("msg"));
-        assert_eq!(git(std::path::Path::new(t.s("worktree")), &["rev-parse", "HEAD"]), head, "{file}: main is not merged in");
-    }
-    assert!(task(&id).at("conflict").s("files").contains("f.txt") || task(&id).at("conflict").to_string().contains("f.txt"), "the conflict is noted: {}", task(&id).at("conflict"));
-}
-
-#[test]
-fn a_reply_at_a_familys_stop_is_its_note_sent_after_the_findings_and_the_change_of_structure() {
-    let w = world_of(json!({ "review.rounds": 9, "review.total": 20, "approve.coordinator": "yes" }));
-    let id = stopped(&w);
-    w.script(json!({ "worker": [work(6)], "reviewer": [back("", "unrelated")] }));
-    { let _co = sw::who_speaks::from_afar("coordinator"); sw::actions::talk::reply(&id, "Keep exactly the same scope.", "coordinator").unwrap(); }
-    let p = last_prompt(&w, &id);
-    assert!(p.contains(g::STRUCTURE) && p.contains("- fourth form (repete F3, reprise 3)") && p.ends_with("Keep exactly the same scope."), "{p}");
-}
-
 #[test]
 fn a_form_is_each_review_of_it_the_same_id_and_subject_with_another_proof_included() {
     let w = world_of(json!({ "review.rounds": 0 }));
@@ -149,43 +94,6 @@ fn a_form_is_each_review_of_it_the_same_id_and_subject_with_another_proof_includ
 /// Every way to start or wake the agent, with no note: none goes through while the family's stop is held, whoever
 /// asks, after any other stop has written over the task's motif too; the restart with its note alone does.
 #[test]
-fn while_a_familys_stop_is_held_nothing_starts_or_wakes_the_agent_without_a_note() {
-    let w = local_world(json!({ "review.rounds": 9, "review.total": 20, "approve.coordinator": "yes" }));
-    let id = stopped(&w);
-    let n = pane_prompts(&w, &task(&id)).len();
-    // a poll's own stop (the shared cap reached on a failed CI) writes over the motif: the stop holds all the same
-    sw::store::tasks::patch(&id, |t| { t.put("autoRounds", json!({ "n": 20, "why": ["pr"] })); sw::finish::review_limit::mark(t, true); }).unwrap();
-    let moved = std::cell::Cell::new(0);
-    let entries: Vec<(&str, Box<dyn Fn() -> bool>)> = vec![
-        ("delegate", Box::new(|| sw::actions::start::delegate_with(&id, vec![], Default::default()).is_ok())),
-        ("retry", Box::new(|| fl::retry(&id).is_ok())),
-        ("retry, empty note", Box::new(|| fl::send_error_noted(&id, " ").is_ok())),
-        ("review", Box::new(|| fl::send_review(&id).is_ok())),
-        ("fix", Box::new(|| fl::send_failure(&id).is_ok())),
-        ("tell", Box::new(|| sw::actions::talk::tell(&id, "Go on.", false).is_ok())),
-        ("the board's own turn (CI, pull request, conflict)", Box::new(|| sw::flow::send::send_own(&id, "CI failed.", "pr", false, Obj::new(), 0).is_ok())),
-        ("delivered", Box::new(|| sw::flow::send::deliver(&task(&id), "Go on.", None, false).is_ok())),
-        ("carry on", Box::new(|| sw::actions::limits::carry_on(&id, false).is_ok())),
-        ("restart job (keeper, silent agent)", Box::new(|| { sw::delegate::jobs::restart_job(&id); false })),
-        ("sync with main", Box::new(|| { moved.set(moved.get() + 1); main_moves(&w, "f.txt", &format!("main's own {}\n", moved.get())); sw::housekeeping::housekeeping(&w.socket, sw::housekeeping::Force::Yes); settle(&id); false })),
-    ];
-    for who in ["human", "coordinator"] {
-        let _co = (who == "coordinator").then(|| sw::who_speaks::from_afar("coordinator"));
-        for (name, go) in &entries {
-            let ok = go();
-            let t = task(&id);
-            assert!(!ok, "{who}: {name} went through");
-            assert_eq!((t.s("stage"), t.b("familyStop"), pane_prompts(&w, &t).len()), ("approval", true, n), "{who}: {name}: {}", t.s("msg"));
-        }
-    }
-    // the restart with its note: the stop goes, the findings and the note go to the agent
-    w.script(json!({ "worker": [work(9)], "reviewer": [back("", "unrelated")] }));
-    fl::send_error_noted(&id, "Question first: which forms must the parser accept?").unwrap();
-    let t = task(&id);
-    assert!(!t.b("familyStop") && last_prompt(&w, &id).ends_with("Question first: which forms must the parser accept?"), "{}", last_prompt(&w, &id));
-}
-
-#[test]
 fn two_forms_whose_proofs_differ_only_past_the_cut_stay_two() {
     let w = world_of(json!({ "review.rounds": 0 }));
     let start = "ran the parser on a FAX whose department is written around the store code, and saw ".repeat(10);
@@ -200,4 +108,28 @@ fn two_forms_whose_proofs_differ_only_past_the_cut_stay_two() {
     let forms = p.split("Forms already seen:").nth(1).unwrap_or_default().split("\nChange the structure").next().unwrap_or_default().to_string();
     assert_eq!(forms.matches("\n  - F1: the store code is lost").count(), 2, "{p}");
     assert!(forms.contains("MARKDOWN-LINK") && forms.contains("HTML-TAG"), "what tells them apart is shown: {forms}");
+}
+
+#[test]
+fn three_forms_alike_at_both_ends_each_show_what_tells_it_from_every_other() {
+    let w = world_of(json!({ "review.rounds": 0, "review.total": 20 }));
+    let (start, end) = ("ran the parser on a FAX whose department is written around the store code, ".repeat(10), " and the claim came out at 54 euros".repeat(12));
+    let filler = " then the parser went on through the rest of the order lines".repeat(3);
+    let same = |mid: &str, rep: &str| { let mut v = back(rep, "the store code is lost"); v["verdict"]["findings"][0]["proof"] = json!(format!("{start}{mid}{end}")); if !rep.is_empty() { v["verdict"]["findings"][0]["id"] = json!("F1"); } v };
+    let reviewer = [same("MARKDOWN", ""), same(&format!("HTML-TAG{filler}BOLD"), "F1"), same(&format!("HTML-TAG{filler}ENTITY"), "F1"), same("LIST", "F1")];
+    w.script(json!({ "worker": (1..=5).map(work).collect::<Vec<_>>(), "reviewer": reviewer }));
+    let id = w.add("Middle");
+    delegate(&id);
+    for _ in 0..3 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
+    // the fourth review is the family's third reprise: the stop's reason gives the family and its three forms
+    let t = settled(&id, "approval");
+    assert_eq!(motif(&t).0, "limite-revue");
+    assert!(motif(&t).1.contains("the fault of F1 came back 3 times") && motif(&t).1.contains("BOLD") && motif(&t).1.contains("ENTITY"), "{}", motif(&t).1);
+    w.script(json!({ "worker": [work(6)], "reviewer": [back("", "unrelated")] }));
+    fl::send_error_noted(&id, "Reduced scope: the markdown form only.").unwrap();
+    let p = last_prompt(&w, &id);
+    let forms: Vec<&str> = p.lines().filter(|l| l.starts_with("  - F1: ")).collect();
+    assert_eq!(forms.len(), 3, "{p}");
+    assert!(forms[0] != forms[1] && forms[1] != forms[2] && forms[0] != forms[2], "{forms:#?}");
+    assert!(forms[1].contains("BOLD") && forms[2].contains("ENTITY") && forms[0].contains("MARKDOWN"), "{forms:#?}");
 }

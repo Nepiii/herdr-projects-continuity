@@ -85,7 +85,6 @@ pub fn delegate_with(id: &str, asked: Vec<(String, Value)>, w: Wait) -> Res<Task
 fn record(id: &str, asked: Vec<(String, Value)>, w: Wait, again: bool) -> Res<Task> {
     let cur = find(id)?;
     crate::limits::budget::held(&cur)?;
-    crate::finish::family_stop::held(&cur)?;
     if cur.s("stage") == after::STAGE && !w.now && w.after.is_none() && asked.is_empty() { crate::fail!("{}", after::still_waits(&cur)); }
     let deps = match &w.after { Some(r) => Some(after::checked(Some(cur.s("id")), r)?), None => None };
     let asked: Vec<(String, Value)> = asked.into_iter().filter(|(_, v)| !(v.is_null() || *v == json!(""))).collect();

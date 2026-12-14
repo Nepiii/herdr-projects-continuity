@@ -58,26 +58,18 @@ The severity says what the fault does:
   write a property test that fails on the fault before it fixes it. From its second reprise, the agent is told to change
   the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
   forms, or reduce the scope), with every form of the family the task's reviews named, each subject whole with its
-  proof: a form is a finding as one review saw it, so the same id and subject seen again with another proof is one more
-  form. Two forms are told apart by the print of the whole proof, never by a cut text: a proof cut short when the verdict is
-  read keeps that print (`proofSum`) and the whole proof (`proofWhole`). Two forms whose lines would read the same
-  each show the words of their proof around the first character where they differ. The forms are read from the whole history of the task's reviews when the findings are sent, a review saved
-  before this rule included. From its third reprise, nothing goes back by itself, in every mode (`review.rounds 0` too): the task stops
-  under `limite-revue` with that reason (`the fault of F4 came back 3 times: …`). A restart is taken only with a
-  reduced scope or a question, given as its note (`herdr-projects retry <id> "<the scope, or the question>"`), from
-  you or from a coordinator under `approve.coordinator yes`; `retry`, `Ctrl+R` or a fix sent with no note are refused.
-  A reply to the task is taken as that note. The note's meaning is not read. The stop is a field of its own on the task
-  (`familyStop`), which no poll, sync or other stop writes over. The guard is in the two steps every path to the agent
-  ends in: the start of its program (a delegation, a restart, a reopening here or from another machine) and a text put
-  in its pane. Only the restart with its note takes it away. It marks the stop in one write that looks and takes under the
-  task's lock (of two restarts of the same stop the first note wins, the second is refused), and the stop goes only
-  once the note has reached the agent: meanwhile a reopening, here or from another machine, starts nothing. A note that
-  does not reach it (herdr cut off) leaves the stop on and the task as it was, never shown as at work, and the same
-  restart can be made again. Only one who may approve the task
-  lifts it (you, or a coordinator under `approve.coordinator yes`), whatever the task's stage.
-  Main is only tried, never merged in, and a conflict with it is noted and waits for the restart. The family's next reprise stops the task again: the count is read from the task's reviews, and no restart sets it
-  back. A token limit reached at the same review, exactly at it too, never ends a report whose review still holds it
-  back: it waits under that motif, or with its findings kept.
+  proof. A form is a finding as one review saw it, told apart by the print of its whole proof, never by a cut text (a
+  proof cut short when the verdict is read keeps that print, `proofSum`, and the whole proof, `proofWhole`): the same id
+  and subject seen again with another proof is one more form. Two forms whose lines would read the same each show the
+  words of their proof around where they differ. The forms are read from the whole history of the task's reviews when
+  the findings are sent, a review saved before this rule included.
+- **From its third reprise, the task stops at the review limit**, in every mode (`review.rounds 0` too): nothing goes
+  back by itself, and it waits under `limite-revue` exactly as when its rounds are used up, with the family and its
+  forms as the reason (`the fault of F4 came back 3 times: …`). It starts again the same way, by `retry` from you or
+  a coordinator under `approve.coordinator yes`, best with a reduced scope or a question as its note. The family's next
+  reprise stops it again: the count is read from the task's reviews, and no restart sets it back. A token limit
+  reached at the same review, exactly at it too, never ends a report whose review still holds it back: it waits under
+  that motif, or with its findings kept.
 - **Rule → control.** "A family back a second time changes the structure; a third time stops the task" is held by
   `tests/gate_rounds/reprises.rs`: it replays a real loop of ten rounds (a finding at its sixth reprise) and fails if
   any send-back of a family at its second reprise or more lacks the change of structure and its forms, or if one at its

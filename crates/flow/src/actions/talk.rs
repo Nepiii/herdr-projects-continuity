@@ -44,9 +44,6 @@ pub fn reply(id: &str, text: &str, by: &str) -> Res<Said> {
         refuse_session(&t)?;
         crate::limits::budget::held(&t)?;
         crate::store::said_by::note_person(t.s("id"), by, text.trim());
-        // A family's stop (finish/review_limit.rs): these words are its restart's note, sent after the findings and the
-        // change of structure.
-        if crate::finish::family_stop::is_held(&t) { let _actor = crate::who_speaks::resolution(by); if let Some(s) = crate::finish::review_limit::retry(&t, text)? { return Ok(s); } }
     }
     let _actor = crate::who_speaks::resolution(by);
     tell_as(id, text, false, true)
@@ -92,7 +89,6 @@ pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said>
     let cur = find(id)?;
     assert_unarchived(&cur)?;
     refuse_session(&cur)?;
-    crate::finish::family_stop::held(&cur)?; // refused before the task is set working: the pane's own guard comes too late for that
     let (cid, co) = (cur.t("id"), crate::finish::review_limit::by_coordinator(&cur)); // in your place: told (coordinator_yes.rs)
     let typed = text.trim();
     if typed.is_empty() { crate::fail!("Nothing to send."); }
@@ -132,8 +128,7 @@ pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said>
     let live = flow::live::live_of(&cur, &flow::live::read_session(cur.at("link").s("socket")), &crate::herdr::cli::current_socket());
     if live.b("gone") || live.at("status").is_null() { // the agent has exited: start it again, with the words waiting for it
         change_with(&cid, 2000, chat, |t| { rearm_from(&cur, t, keep_intent, false, chat)?; if back { sent_back(t); } Ok(Change::Write) }, || queue_text(&cid, &words, Obj::new()))?;
-        let lift = crate::finish::family_stop::hand_to_job(&cid); // a family's restart: the job ends the stop once the agent has the note
-        spawn_runner("restart", &cid, &lift.iter().map(String::as_str).collect::<Vec<_>>());
+        spawn_runner("restart", &cid, &[]);
         if co { if let Some(t) = get(&cid) { crate::finish::coordinator_yes::tell(&t); } }
         let said = if cur.b("asleep") { "Its agent was asleep: waking it with your message, in the same conversation." } else { "The agent had exited: starting it again with your message." };
         return Ok(say(get(&cid).unwrap_or(cur), said));

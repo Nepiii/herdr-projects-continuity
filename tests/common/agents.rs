@@ -97,7 +97,6 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
             ok(json!({ "type": "agent_info", "agent": F::agent_out(&p) }))
         }
         "prompt" => {
-            if st.b("promptFails") { return fail("server_unavailable", "the connection to herdr was lost"); } // herdr cut off
             if st["panes"][pi]["agent"].s("status") == "blocked" { return fail("agent_blocked", "agent is blocked"); }
             let typed = read_named(&argv.get(3).cloned().unwrap_or_default());
             let box_ = st["panes"][pi]["agent"].at("box").clone();

@@ -132,7 +132,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
     let capped = fresh && !passed && max > 0 && rounds::at_cap(&t);
     // A family of faults back for the third time or more: nothing goes back by itself, the task waits for a reduced scope
     // or a question (gate/reprises.rs), in every mode: `review.rounds 0` too.
-    let stuck_why = review.as_ref().filter(|_| fresh && !passed).and_then(gate::stuck);
+    let stuck_why = review.as_ref().filter(|_| fresh && !passed).and_then(|rv| gate::stuck(&as_sent(&t, rv)));
     let stuck = stuck_why.is_some();
     let again = rounds < max && !capped && !stuck;
     // The task's tokens, the reviewer's now among them. At the limit the task stops here, under "needs you".
@@ -143,7 +143,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
         stop_at(id, "tokens", limit, *used, StopHow { role: "reviewer".into(), review: true, ..Default::default() });
         return Ok(());
     } }
-    // Not a family's stop: that one waits under its own motif, below, whatever the tokens.
+    // Not a family's stop: that one waits at the review limit, below, whatever the tokens.
     if let (Some((limit, used)), true, false) = (&over, to_land, stuck) {
         let why = c.sync.map(sync::held_why).unwrap_or_default();
         let ch2 = change.clone().unwrap_or(Value::Null);
@@ -153,7 +153,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
         return Ok(());
     }
     // The same with nothing to land (a report, work outside a repo): reviewed, over its limit, it stops here too. A
-    // review that still holds it back never ends it there: at the review limit or a family's stop it waits under that
+    // review that still holds it back never ends it there: at the review limit (a family's stop included) it waits under that
     // motif, below; otherwise it stops with its findings kept, for you to send.
     if let (Some((limit, used)), Some(rv), true) = (&over, &review, fresh && !passed) {
         if !stuck && !review_limit::used_up(&t) {

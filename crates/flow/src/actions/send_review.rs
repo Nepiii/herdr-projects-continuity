@@ -14,7 +14,6 @@ pub fn send_review(id: &str) -> Res<Said> { send_review_noted(id, "") }
 pub fn send_review_noted(id: &str, note: &str) -> Res<Said> {
     let cur = find(id)?;
     crate::finish::review_limit::refuse_session(&cur)?;
-    if crate::finish::family_stop::is_held(&cur) { return crate::finish::review_limit::retry(&cur, note).map(|s| s.expect("held")); }
     let owed = owed_of(&cur);
     assert_unarchived(&cur)?;
     let rv = cur.at("review");

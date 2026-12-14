@@ -83,12 +83,13 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
 fn lines(forms: &[(String, String)]) -> Vec<String> {
     forms.iter().enumerate().map(|(i, (line, whole))| {
         let mine: Vec<char> = whole.chars().collect();
-        let at = forms.iter().enumerate().filter(|(j, (l, w))| *j != i && l == line && w != whole)
-            .map(|(_, (_, w))| { let other: Vec<char> = w.chars().collect(); (0..mine.len().max(other.len())).find(|k| mine.get(*k) != other.get(*k)).unwrap_or(0) }).min();
-        match at {
-            Some(k) => { let from = k.saturating_sub(60); format!("{line} … where it differs: «{}»", mine[from..(k + 60).min(mine.len())].iter().collect::<String>()) }
-            None => line.clone(),
-        }
+        // where it first differs from each other form whose line reads the same: the other shows its words there too
+        let mut at: Vec<usize> = forms.iter().enumerate().filter(|(j, (l, w))| *j != i && l == line && w != whole)
+            .map(|(_, (_, w))| { let other: Vec<char> = w.chars().collect(); (0..mine.len().max(other.len())).find(|k| mine.get(*k) != other.get(*k)).unwrap_or(0) }).collect();
+        at.sort_unstable(); at.dedup();
+        if at.is_empty() { return line.clone(); }
+        let words = at.iter().map(|k| format!("«{}»", mine[k.saturating_sub(60).min(mine.len())..(k + 60).min(mine.len())].iter().collect::<String>())).collect::<Vec<_>>().join(", ");
+        format!("{line} … where it differs: {words}")
     }).collect()
 }
 /// What a fault that came back asks of the agent beyond its fix: a property test the first time its family comes back;
@@ -108,5 +109,6 @@ pub(super) fn method(required: &[Value]) -> String {
 /// words for the task; none when there is no such finding.
 pub fn stuck(rv: &Value) -> Option<String> {
     let f = split(rv, None).required.into_iter().find(|f| f.i("reprises") >= STOP_AT)?;
-    Some(format!("the fault of {} came back {} times: nothing goes back by itself; restart it with a reduced scope, or ask a question", f.s("id"), f.i("reprises")))
+    let forms = f.arr("formes").iter().map(text).collect::<Vec<_>>().join("; ");
+    Some(format!("the fault of {} came back {} times: nothing goes back by itself; restart it with a reduced scope, or ask a question{}", f.s("id"), f.i("reprises"), if forms.is_empty() { forms } else { format!(". Forms already seen: {forms}") }))
 }

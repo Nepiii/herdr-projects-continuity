@@ -16,7 +16,6 @@ mod proof;
 mod qa;
 mod repete;
 mod reprises;
-mod reprises_lift;
 mod reprises_restart;
 mod restart;
 mod total;
