@@ -173,7 +173,9 @@ nothing is done: it never goes to the first machine of that name.
 What a command prints names each task as the command meant it. When herdr's list of machines changes while it runs,
 so that a machine's name it read stands for another machine by the time it prints (taken away, given to another
 machine, now in a clash), what it would print is refused instead: what it did is done, but its words could name
-another task. Look again (`herdr-projects machines`, `list`). Another machine's words name its tasks in its own language: its ids, and its keys (`APP-1` there may be `web/1` here).
+another task. Look again (`herdr-projects machines`, `list`).
+
+Another machine's words name its tasks in its own language: its ids, and its keys (`APP-1` there may be `web/1` here).
 Its answers send its names (its repos and their keys), and every task its words name (an action's answer or refusal,
 `details`, its `after` and what it waits for, a note in `list`) is written with that machine first, by those names,
 before it is shown: `VM:web/1: archived`, `queued after VM:proj/1`. Titles and descriptions are never changed. A machine
