@@ -179,6 +179,9 @@ fn a_refusal_of_tell_keeps_its_id_when_the_registry_changes_before_it_is_printed
     let refusal = "proj/1 is archived. Restore it before making changes.";
     assert_eq!(printed(&w, &far, &["tell", "vm-a:proj/1", "hello"], "apart", "apart").0, format!("vm-a: {refusal}"));
     assert_eq!(printed(&w, &far, &["tell", "vm-a:proj/1", "hello"], "apart", "none").0, format!("me@{A}: {refusal}\nThe board's machines changed while this ran: vm-a is said here as me@{A}."));
+    // Two machines named vm-a: refused, never the first one's.
+    let (text, asked, refused) = printed(&w, &far, &["tell", "vm-a:proj/1", "hello"], "alike", "alike");
+    assert!(refused && asked.is_empty() && text.starts_with("vm-a: 2 machines are named vm-a"), "{text}");
 }
 
 #[test]
