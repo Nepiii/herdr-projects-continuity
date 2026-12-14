@@ -46,12 +46,13 @@ fn family(links: &[(String, String)], id: &str) -> Vec<String> {
     all
 }
 /// The review as it is sent: each finding at its second reprise or more given `formes`, every form of its family the
-/// task's other reviews named (`F4: <its subject, whole>`), in the order they came. Read from the whole history, a
-/// review saved before this rule included; the review itself, which the history may hold too, is left out.
+/// task's earlier reviews named, in the order they came. A form is a finding as one review saw it: the same id and
+/// subject in two reviews with another proof are two forms. Read from the whole history, a review saved before this
+/// rule included; the review itself, the history's last entry when it holds it, is left out.
 pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
-    let own = |e: &Value| e.arr("findings").iter().map(|f| (f.t("id"), f.t("subject"))).collect::<Vec<_>>();
-    let mine = own(rv);
-    let others: Vec<&Value> = history.iter().filter(|e| own(e) != mine).collect();
+    let own = |e: &Value| e.arr("findings").iter().map(|f| (f.t("id"), f.t("subject"), f.t("proof"))).collect::<Vec<_>>();
+    let last_is_mine = history.last().is_some_and(|e| own(e) == own(rv));
+    let others: Vec<&Value> = history[..history.len() - usize::from(last_is_mine)].iter().collect();
     let all: Vec<Value> = others.iter().map(|e| (*e).clone()).collect();
     let links = links(&all, rv.arr("findings"));
     let mut out = rv.clone();
@@ -60,7 +61,8 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
         let fam = family(&links, f.s("id"));
         let mut seen: Vec<String> = vec![];
         for e in others.iter().flat_map(|e| e.arr("findings")).filter(|e| fam.contains(&e.t("id"))) {
-            let s = format!("{}: {}", e.s("id"), crate::text::squash(e.s("subject")));
+            let proof = crate::text::squash(e.s("proof"));
+            let s = format!("{}: {}{}", e.s("id"), crate::text::squash(e.s("subject")), if proof.is_empty() { proof } else { format!(" (proof: {proof})") });
             if !seen.contains(&s) { seen.push(s); }
         }
         f["formes"] = json!(seen);

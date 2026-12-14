@@ -24,7 +24,10 @@ pub fn sync_job(id: &str, force: bool) {
         let mut why = String::new();
         let mut r: Option<sync::Synced> = None;
         // Held before its push and review: the rest of the line is still to run, so main is really merged in then.
-        if sync::probe::only_at_approve(&t) && !t.at("syncBlocked").b("rerun") { r = Some(sync::test_main(&t, &tree)); }
+        // Stopped because a family of faults came back a third time: main is only tried, never merged, and nothing runs
+        // by itself; a conflict is noted and waits for the restart with its note (finish/review_limit.rs).
+        let family = super::review_limit::family_stop(&t);
+        if family || (sync::probe::only_at_approve(&t) && !t.at("syncBlocked").b("rerun")) { r = Some(sync::test_main(&t, &tree)); }
         else if branch_of(tp) != t.s("branch") { why = format!("its worktree is not on its own branch {}", t.s("branch")); }
         else if !flow::git::dirty(tp).is_empty() { why = "its worktree has unsaved files".into(); }
         else if t.b("reviewedHead") && flow::git::head_of(tp) != t.s("reviewedHead") { why = "its branch changed after the review".into(); }
@@ -38,7 +41,7 @@ pub fn sync_job(id: &str, force: bool) {
         let r = r.unwrap();
         if r.status == "conflict" { sync::conflict_back(id, &mut g, &tree, &r, &mut |g, failure, seen| { let _ = fail(g, failure, FailHow { keep_intent: false, patch: seen }); }); return Ok(()); }
         // Held before its push and review (unpushed below): the remote answers again, so the rest of the line runs now.
-        if t.at("syncBlocked").b("rerun") { return super::pipeline::pipeline(id, &mut g, t.s("summary"), false, "sync", Some(&r)); }
+        if t.at("syncBlocked").b("rerun") && !family { return super::pipeline::pipeline(id, &mut g, t.s("summary"), false, "sync", Some(&r)); }
         if r.status != "merged" { // already current, or (a test merge) it would merge cleanly: asked again when main moves
             let c = g.set(|t| { let was = t.b("syncBlocked"); let p = sync::seen_patch(t, Some(&r)); sync::apply(t, p); if was { t.put("syncBlocked", Value::Null); let m = approval_message(t); t.put("msg", m); } })?;
             flow::sidebar::tell_sidebar(&c);

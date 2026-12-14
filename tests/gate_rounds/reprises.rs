@@ -76,7 +76,7 @@ fn a_family_back_a_third_time_stops_the_task_and_a_coordinators_restart_stops_ag
     let p = pane_prompts(&w, &t);
     assert_eq!((t.s("stage"), review_history(&t).len(), p.len()), ("approval", 4, 4), "{}", t.s("msg"));
     assert!(p[2].contains("property test of the whole family") && !p[2].contains(g::STRUCTURE), "{}", p[2]);
-    assert!(p[3].contains(g::STRUCTURE) && p[3].contains("Forms already seen:\n  - F1: first form\n  - F2: second form"), "{}", p[3]);
+    assert!(p[3].contains(g::STRUCTURE) && p[3].contains("Forms already seen:\n  - F1: first form (proof: ran it → it is wrong)\n  - F2: second form (proof: ran it → it is wrong)"), "{}", p[3]);
     // the fourth form: nothing goes back by itself; the task waits, for a reduced scope or a question
     let (m, why) = motif(&t);
     assert_eq!(m, "limite-revue");
@@ -119,7 +119,7 @@ fn a_fallback_that_takes_over_at_a_second_reprise_is_told_to_change_the_structur
     let t = settled(&id, "approval");
     let given = prompts(&w, t.at("link").s("pane"));
     let over = given.iter().find(|p| p.contains("You are taking this task over")).unwrap_or_else(|| panic!("{given:?}"));
-    assert!(over.contains(g::STRUCTURE) && over.contains("  - F1: first form\n  - F2: second form"), "{over}");
+    assert!(over.contains(g::STRUCTURE) && over.contains("  - F1: first form (proof: ran it → it is wrong)\n  - F2: second form (proof: ran it → it is wrong)"), "{over}");
 }
 
 #[test]

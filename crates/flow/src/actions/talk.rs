@@ -44,6 +44,9 @@ pub fn reply(id: &str, text: &str, by: &str) -> Res<Said> {
         refuse_session(&t)?;
         crate::limits::budget::held(&t)?;
         crate::store::said_by::note_person(t.s("id"), by, text.trim());
+        // A family's stop (finish/review_limit.rs): these words are its restart's note, sent after the findings and the
+        // change of structure.
+        if crate::finish::review_limit::family_stop(&t) { let _actor = crate::who_speaks::resolution(by); if let Some(s) = crate::finish::review_limit::retry(&t, text)? { return Ok(s); } }
     }
     let _actor = crate::who_speaks::resolution(by);
     tell_as(id, text, false, true)

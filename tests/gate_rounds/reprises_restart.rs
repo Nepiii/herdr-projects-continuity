@@ -13,6 +13,8 @@ use sw::json::*;
 const SCOPE: &str = "reduced scope or a question";
 fn reviews(rest: Vec<Value>) -> Vec<Value> { [vec![back("", "first form"), back("F1", "second form"), back("F2", "third form")], rest].concat() }
 fn world_of(settings: Value) -> World { world_with(Opts { repo: true, origin: true, settings, ..Default::default() }) }
+/// The same where main is the human's own checkout, so that main moves by a commit there.
+fn local_world(settings: Value) -> World { world_with(Opts { repo: true, settings, ..Default::default() }) }
 /// Four reviews of one family, the fourth at its third reprise: the task stops there.
 fn stopped(w: &World) -> String {
     w.script(json!({ "worker": (1..=5).map(work).collect::<Vec<_>>(), "reviewer": reviews(vec![back("F3", "fourth form")]) }));
@@ -83,7 +85,7 @@ fn reviews_saved_before_the_forms_existed_give_every_form_of_their_history() {
     sw::store::tasks::patch(&id, |t| { let mut rv = t.at("review").clone(); strip(&mut rv); t.put("review", rv); let mut h = t.arr("reviews").to_vec(); h.iter_mut().for_each(strip); t.put("reviews", h); }).unwrap();
     fl::send_review(&id).unwrap();
     let p = last_prompt(&w, &id);
-    assert!(p.contains(g::STRUCTURE) && p.contains("Forms already seen:\n  - F1: first form\n  - F2: second form"), "{p}");
+    assert!(p.contains(g::STRUCTURE) && p.contains("Forms already seen:\n  - F1: first form (proof: ran it → it is wrong)\n  - F2: second form (proof: ran it → it is wrong)"), "{p}");
 }
 
 #[test]
@@ -95,6 +97,51 @@ fn each_form_is_given_whole_however_long_its_common_start() {
     delegate(&id);
     let t = settled(&id, "approval");
     let p = pane_prompts(&w, &t);
-    assert!(p[3].contains(&format!("  - F1: {}as a Markdown link", long.trim_end())) || p[3].contains(&format!("  - F1: {long}as a Markdown link")), "{}", p[3]);
-    assert!(p[3].contains("as an HTML tag\n"), "{}", p[3]);
+    assert!(p[3].contains(&format!("  - F1: {long}as a Markdown link (proof:")) && p[3].contains("as an HTML tag (proof:"), "{}", p[3]);
+}
+
+fn main_moves(w: &World, file: &str, body: &str) -> String { std::fs::write(w.root.join(file), body).unwrap(); git(&w.root, &["add", "-A"]); git(&w.root, &["commit", "-qm", "main moves"]); git(&w.root, &["rev-parse", "HEAD"]) }
+
+#[test]
+fn nothing_automatic_wakes_a_familys_stop_a_conflict_with_main_is_only_noted() {
+    let w = local_world(json!({ "review.rounds": 9, "review.total": 20 }));
+    let id = stopped(&w);
+    let (n, reviewed) = (pane_prompts(&w, &task(&id)).len(), task(&id).arr("reviews").len());
+    let head = git(std::path::Path::new(task(&id).s("worktree")), &["rev-parse", "HEAD"]);
+    for (file, body) in [("other.txt", "main moves\n"), ("f.txt", "main's own\n")] {
+        main_moves(&w, file, body);
+        sw::housekeeping::housekeeping(&w.socket, sw::housekeeping::Force::Yes);
+        let t = settle(&id);
+        assert_eq!((t.s("stage"), motif(&t).0.as_str(), pane_prompts(&w, &t).len(), t.arr("reviews").len()), ("approval", "limite-revue", n, reviewed), "{file}: {}", t.s("msg"));
+        assert_eq!(git(std::path::Path::new(t.s("worktree")), &["rev-parse", "HEAD"]), head, "{file}: main is not merged in");
+    }
+    assert!(task(&id).at("conflict").s("files").contains("f.txt") || task(&id).at("conflict").to_string().contains("f.txt"), "the conflict is noted: {}", task(&id).at("conflict"));
+}
+
+#[test]
+fn a_reply_at_a_familys_stop_is_its_note_sent_after_the_findings_and_the_change_of_structure() {
+    let w = world_of(json!({ "review.rounds": 9, "review.total": 20, "approve.coordinator": "yes" }));
+    let id = stopped(&w);
+    w.script(json!({ "worker": [work(6)], "reviewer": [back("", "unrelated")] }));
+    { let _co = sw::who_speaks::from_afar("coordinator"); sw::actions::talk::reply(&id, "Keep exactly the same scope.", "coordinator").unwrap(); }
+    let p = last_prompt(&w, &id);
+    assert!(p.contains(g::STRUCTURE) && p.contains("- fourth form (repete F3, reprise 3)") && p.ends_with("Keep exactly the same scope."), "{p}");
+}
+
+#[test]
+fn a_form_is_each_review_of_it_the_same_id_and_subject_with_another_proof_included() {
+    let w = world_of(json!({ "review.rounds": 0 }));
+    let same = |proof: &str, rep: bool| { let mut v = back(if rep { "F1" } else { "" }, "the store code is lost"); v["verdict"]["findings"][0]["proof"] = json!(proof); if rep { v["verdict"]["findings"][0]["id"] = json!("F1"); } v };
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [same("as a Markdown link", false), same("as an HTML tag", true), same("in bold", true)] }));
+    let id = w.add("Same id");
+    delegate(&id);
+    for _ in 0..2 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
+    let t = settled(&id, "approval");
+    assert_eq!(t.at("review").arr("findings")[0].i("reprises"), 2, "{}", t.at("review"));
+    // as an older version saved them, then sent again
+    let strip = |v: &mut Value| { for f in v["findings"].as_array_mut().into_iter().flatten() { if let Some(o) = f.as_object_mut() { o.remove("formes"); } } };
+    sw::store::tasks::patch(&id, |t| { let mut rv = t.at("review").clone(); strip(&mut rv); t.put("review", rv); let mut h = t.arr("reviews").to_vec(); h.iter_mut().for_each(strip); t.put("reviews", h); }).unwrap();
+    fl::send_review(&id).unwrap();
+    let p = last_prompt(&w, &id);
+    assert!(p.contains("Forms already seen:\n  - F1: the store code is lost (proof: as a Markdown link)\n  - F1: the store code is lost (proof: as an HTML tag)\n"), "{p}");
 }
