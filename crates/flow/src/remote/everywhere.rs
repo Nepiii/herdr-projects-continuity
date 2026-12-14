@@ -12,7 +12,8 @@ const ASK_MS: u64 = 15000;
 
 /// What one other machine answered: its tasks, or why there are none. `label`: its name on the board. `asked`: false
 /// for a machine whose name clashes, which is never asked.
-pub struct Heard { pub label: String, pub answer: Result<Vec<Obj>, String>, pub asked: bool }
+/// `names`: its repos and their keys, to read its words by (remote/words.rs); null from an older version.
+pub struct Heard { pub label: String, pub answer: Result<Vec<Obj>, String>, pub asked: bool, pub names: Value }
 impl Heard {
     /// The line that names it when it has no tasks to show, and why.
     pub fn line(&self, why: &str) -> String { if self.asked { silent(&self.label, why) } else { unasked(&self.label, why) } }
@@ -22,15 +23,15 @@ impl Heard {
 pub fn lists() -> Vec<Heard> {
     let (ask_them, clashes) = sorted(&super::machines());
     let asked: Vec<_> = ask_them.into_iter().map(|m| { let label = m.label.clone(); std::thread::spawn(move || {
-        let answer = match ask(&m, "list", None, ASK_MS) {
-            Ok(j) if j.at("tasks").is_array() => Ok(j.arr("tasks").iter().filter_map(|t| t.as_object().cloned()).collect()),
-            Ok(j) => Err(not_list(&j, &label, &m.target).t("line")),
-            Err(why) => Err(why.t("line")),
+        let (answer, names) = match ask(&m, "list", None, ASK_MS) {
+            Ok(j) if j.at("tasks").is_array() => (Ok(j.arr("tasks").iter().filter_map(|t| t.as_object().cloned()).collect()), j.at("names").clone()),
+            Ok(j) => (Err(not_list(&j, &label, &m.target).t("line")), Value::Null),
+            Err(why) => (Err(why.t("line")), Value::Null),
         };
-        Heard { label, answer, asked: true }
+        Heard { label, answer, asked: true, names }
     }) }).collect();
     let mut heard: Vec<Heard> = asked.into_iter().filter_map(|h| h.join().ok()).collect();
-    heard.extend(clashes.into_iter().map(|(m, why)| Heard { label: m.label, answer: Err(why), asked: false }));
+    heard.extend(clashes.into_iter().map(|(m, why)| Heard { label: m.label, answer: Err(why), asked: false, names: Value::Null }));
     heard
 }
 /// Its key there (`WEB-108`), only for `list --query` to find it by: never shown.

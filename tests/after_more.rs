@@ -87,7 +87,7 @@ fn another_machines_board_sees_the_wait_and_starts_one_early_only_when_asked() {
     assert_eq!((r.s("stage"), r.s("note")), ("after", "queued after PRJ-1"));
     let no = door("do", json!({ "action": "delegate", "id": id }));
     assert!(no.s("msg").contains("is still queued after PRJ-1: it starts by itself once that is done"), "{no}");
-    assert_eq!(door("do", json!({ "action": "delegate", "id": id, "now": true })), json!({ "ok": true, "msg": format!("{id}: an agent is on it") }));
+    assert_eq!(door("do", json!({ "action": "delegate", "id": id, "now": true })), json!({ "ok": true, "msg": format!("{id}: an agent is on it"), "id": id, "names": { "proj": "PRJ" } }));
     assert_ne!(settle(&id).s("stage"), "after");
 }
 

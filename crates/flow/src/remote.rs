@@ -21,12 +21,13 @@ pub mod own_names;
 pub mod pins;
 pub mod projects;
 pub mod resolve;
+pub mod seen;
 pub mod sidebar;
 pub mod why;
+pub mod words;
 
 use crate::actions::{archive, filing, finish_line, start, talk};
-use crate::err::Res;
-use crate::flow::{live::board, talk::task_talk, task::is_agent_task};
+use crate::{err::Res, flow::{live::board, talk::task_talk, task::is_agent_task}};
 use crate::json::*;
 use crate::store::{files::{data_dir, VERSION}, keys::repo_keys, marks::tilde, repos::{branch_of, can_worktree, folder_of}, settings::{change::{checked, set_value, unset_value}, lookup::{in_repo, setting, Scope}, show::{problems, rows}, values::say}, tasks::{find, get, update, Change}};
 use why::{read_answer, why_not, Ended};
@@ -38,7 +39,7 @@ pub(crate) fn clean(s: &str, extra: &str) -> String { s.chars().filter(|c| c.is_
 
 /// The board's name for a machine herdr names `raw`: no user, no domain, nothing but letters, digits, `_.-`.
 pub fn short_label(raw: &str) -> String { raw.rsplit('@').next().unwrap_or("").split('.').next().unwrap_or("").chars().map(|c| if c.is_ascii_alphanumeric() || "_.-".contains(c) { c } else { '-' }).collect() }
-pub fn machines() -> Vec<Machine> { listed_machines().unwrap_or_default() }
+pub fn machines() -> Vec<Machine> { seen::note(listed_machines().unwrap_or_default()) } // kept for what it prints (remote/seen.rs)
 pub fn listed_machines() -> Option<Vec<Machine>> {
     let want = setting("board.machines", None).as_str().unwrap_or("auto").to_string();
     let user = std::env::var("USER").unwrap_or_default();
@@ -167,7 +168,7 @@ pub fn remote_list() -> Value {
     let coordinator = crate::coordinator::far::sent(&crate::coordinator::look::look(&socket), ready);
     // Its machine's and its repos' coordinators that were ever talked to, by level ("machine", "project:<repo>").
     let coordinators: Obj = crate::coordinator::state::all(&socket).into_iter().filter(|co| !co.is_top()).map(|co| (co.to(), crate::coordinator::far::sent(&crate::coordinator::look::look(&co), ready))).collect();
-    json!({ "host": check::hostname(), "version": VERSION, "free": crate::leftovers::room::free_here(), "automations": automations::automations_sent(), "coordinator": coordinator, "coordinators": coordinators, "autopilot": crate::autopilot::far::sent(&socket, crate::clock::now()), "sidebar": sidebar::sent(), "archived": crate::store::archived_repos::archived_repos().keys().collect::<Vec<_>>(), "pins": crate::store::pins::pins().json(), "health": crate::health::incidents(crate::clock::now()), "briefs": briefs(), "projects": crate::store::repos::projects(), "tasks": tasks })
+    json!({ "host": check::hostname(), "version": VERSION, "free": crate::leftovers::room::free_here(), "automations": automations::automations_sent(), "coordinator": coordinator, "coordinators": coordinators, "autopilot": crate::autopilot::far::sent(&socket, crate::clock::now()), "sidebar": sidebar::sent(), "archived": crate::store::archived_repos::archived_repos().keys().collect::<Vec<_>>(), "pins": crate::store::pins::pins().json(), "health": crate::health::incidents(crate::clock::now()), "briefs": briefs(), "projects": crate::store::repos::projects(), "names": words::names(), "tasks": tasks })
 }
 /// This machine's repos' briefs, its archived projects left out.
 fn briefs() -> std::collections::BTreeMap<String, Value> {
@@ -220,7 +221,7 @@ pub fn door_with(what: &str, req: &Value, bytes: &[u8]) -> Res<Value> {
             let _actor = crate::who_speaks::resolution(crate::who_speaks::speaker());
             // The work settings of the machine that asked travel with the task it starts: they stand where this
             // machine's own "you" and its entry for the repo would. Board settings stay with each machine.
-            match req.s("action") {
+            act::with_id(&id.clone(), (|| match req.s("action") {
                 // A change to one of its own settings, from the asking side's task panel.
                 "set" => {
                     crate::limits::budget::settings([req.s("name")])?;
@@ -264,7 +265,7 @@ pub fn door_with(what: &str, req: &Value, bytes: &[u8]) -> Res<Value> {
                 }
                 "clear" => { let (cid, kept, ends) = archive::clear(&id)?; ok(crate::leftovers::then_say(&if kept.is_empty() { format!("{cid}: removed") } else { format!("{cid}: removed. Kept, so no work is lost: {}", kept.join(", ")) }, &ends.said())) }
                 other => Ok(json!({ "ok": false, "msg": format!("Unknown action {other}") })),
-            }
+            })())
         }
         "dispatch" => {
             let quote = req.b("about") && req.at("quote") != &json!(false);

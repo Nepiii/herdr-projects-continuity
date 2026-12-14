@@ -12,6 +12,7 @@ mod every_machine;
 mod far_names;
 mod far_words;
 mod machine_names;
+mod same_task;
 mod task_document;
 
 fn argv(args: &[&str]) -> Vec<String> { args.iter().map(|s| s.to_string()).collect() }

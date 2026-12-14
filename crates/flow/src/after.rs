@@ -42,7 +42,7 @@ pub fn names(ids: &[String]) -> String {
 }
 fn listed(ids: &[String]) -> String { ids.iter().map(|i| say(i)).collect::<Vec<_>>().join(", ") }
 /// A waiting task's line: "queued after HSW-4, HSW-5", naming the tasks not done yet, and each machine of theirs that
-/// does not answer: "queued after vm-yew:ELA-3 · waiting for vm-yew: not reachable since 10:42". A task delegated
+/// does not answer: "queued after vm-yew:ela/3 · waiting for vm-yew: not reachable since 10:42". A task delegated
 /// (tabbed) with `--after` is queued, as one that waits for a free slot is: it starts by itself once they are done.
 pub fn waits_line(left: &[String]) -> String {
     let line = format!("queued after {}", listed(left));
@@ -115,8 +115,9 @@ pub fn checked(me: Option<&str>, refs: &[String]) -> Res<Vec<String>> {
     let mut answers: HashMap<String, Value> = HashMap::new();
     let mut by: Vec<(Machine, Vec<(String, String)>)> = vec![];
     for (r, p, rest) in &far_refs {
-        let Some(m) = ms.iter().find(|m| m.label.eq_ignore_ascii_case(p)) else { crate::fail!("{r}: {p} is not a machine the board knows (herdr machine list, or the board.machines setting): it cannot be waited for. Nothing was changed.") };
-        match by.iter_mut().find(|(x, _)| x.label == m.label) { Some((_, v)) => v.push((r.clone(), rest.clone())), None => by.push((m.clone(), vec![(r.clone(), rest.clone())])) }
+        // A name two machines share is refused: never the first machine of that name (remote/resolve.rs).
+        let Some(m) = crate::remote::resolve::acted_on(p, &ms)? else { crate::fail!("{r}: {p} is not a machine the board knows (herdr machine list, or the board.machines setting): it cannot be waited for. Nothing was changed.") };
+        match by.iter_mut().find(|(x, _)| x.label == m.label) { Some((_, v)) => v.push((r.clone(), rest.clone())), None => by.push((m, vec![(r.clone(), rest.clone())])) }
     }
     for (m, named) in &by {
         let locals: Vec<String> = named.iter().map(|(_, l)| l.clone()).collect();

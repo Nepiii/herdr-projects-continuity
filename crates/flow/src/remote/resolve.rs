@@ -38,9 +38,18 @@ pub fn machine_named(name: &str) -> Res<Option<(Machine, String)>> {
         [m, ..] => crate::fail!("{name}: {}. Nothing was done.", clash(m, &all).unwrap_or_default()),
     }
 }
+/// The one other machine an action names `name` (case does not matter), of `all`. None: none does. A name two machines
+/// share, or this machine's, is refused, as a reading refuses it: never the first machine of that name.
+pub fn acted_on(name: &str, all: &[Machine]) -> Res<Option<Machine>> {
+    let named: Vec<&Machine> = all.iter().filter(|m| m.label.eq_ignore_ascii_case(name)).collect();
+    let Some(m) = named.first().map(|m| (*m).clone()) else { return Ok(None) };
+    match clash(&m, all).or_else(|| (named.len() > 1).then(|| format!("{} machines are named {name}", named.len()))) { Some(why) => crate::fail!("{name}: {why}. Nothing was done."), None => Ok(Some(m)) }
+}
 /// The line that names a machine in a clash, which was not asked.
 pub fn unasked(label: &str, why: &str) -> String { format!("{label} was not asked: {why}") }
 
+/// How a refusal of a name on several machines starts, each id with its machine after it.
+pub const SEVERAL: &str = "That name is on several machines: ";
 /// The task `r` names, for a reading. With a machine (`vm-a:WEB-3`): that machine's. Alone: this machine's when it has
 /// one, else the one other machine's that has it; several: refused, each id said with its machine.
 pub fn resolve(r: &str) -> Res<Found> {
@@ -64,24 +73,27 @@ pub fn resolve(r: &str) -> Res<Found> {
     match found.len() {
         0 => Err(with_lines(here, &silent)),
         1 => { let mut f = found.pop().unwrap_or_default(); f.silent = silent; Ok(f) }
-        _ => Err(with_lines(Error::new(format!("That name is on several machines: {}. Name the one you mean.", found.iter().map(|f| format!("{}:{}", f.machine.as_ref().map(|m| m.label.as_str()).unwrap_or(""), f.id)).collect::<Vec<_>>().join(", "))), &silent)),
+        _ => Err(with_lines(Error::new(format!("{SEVERAL}{}. Name the one you mean.", found.iter().map(|f| format!("{}:{}", f.machine.as_ref().map(|m| m.label.as_str()).unwrap_or(""), f.id)).collect::<Vec<_>>().join(", "))), &silent)),
     }
 }
-/// `details` or `show` of another machine's task, read there. Its answer is that machine's, its text as it sent it; only
-/// its `machine` is added, and its task's `id` said with its machine, from the answer's own fields.
+/// `details` or `show` of another machine's task, read there. Its answer is that machine's, each task its texts name
+/// written with that machine (remote/words.rs: its titles and descriptions as it sent them), and its `machine` added.
 pub fn read_there(cmd: &str, m: &Machine, id: &str) -> Res<(Value, String)> {
     let req = json!({ "action": cmd, "id": id, "by": crate::who_speaks::speaker() });
     let j = match super::ask(m, "do", Some(&req), 30000) { Ok(j) => j, Err(why) => crate::fail!("{}", super::why::unanswered(&m.label, &why)) };
     if !j.b("ok") {
         if j.s("msg").starts_with("Unknown action") { crate::fail!("{} runs an older version of herdr-projects that cannot {cmd} its task from another machine: update it there first.", m.label); }
-        crate::fail!("{}: {}", m.label, j.s("msg"));
+        crate::fail!("{}", super::act::qualified(&m.label, id, &j));
     }
     let mut v = if cmd == "show" { j.at("show").clone() } else { j.at("details").clone() };
+    let own = v.at("task").t("id");
+    super::words::all(&m.label, j.at("names"), &mut v);
     if let Some(o) = v.as_object_mut() {
         o.put("machine", m.label.clone());
-        if let Some(t) = o.get_mut("task").and_then(|t| t.as_object_mut()) { if t.b("id") { let q = format!("{}:{}", m.label, t.s("id")); t.put("id", q); } }
+        // Its task's id, from its own field (an older version's too): that machine's, said with its machine.
+        if let Some(t) = o.get_mut("task").and_then(|t| t.as_object_mut()) { if !own.is_empty() { t.put("id", crate::after::far::id_of(&m.label, &own)); } }
     }
-    let said = if cmd == "show" { j.t("msg") } else { serde_json::to_string_pretty(&v).unwrap_or_default() };
+    let said = if cmd == "show" { super::words::shown(&m.label, j.at("names"), j.s("msg")) } else { serde_json::to_string_pretty(&v).unwrap_or_default() };
     Ok((v, said))
 }
 /// A refusal with a line after it for each machine not asked or that did not answer.

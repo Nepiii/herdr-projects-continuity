@@ -33,6 +33,7 @@ fn brief(t: &Obj) -> Value {
 fn shown_of(id: &str) -> Value { board(true).into_iter().find(|t| t.s("id") == id).map(|t| brief(&t)).unwrap_or(Value::Null) }
 
 pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
+    crate::remote::seen::start(); // the machines it reads, for what it prints (remote/seen.rs)
     // A reading's task, here or on another machine (cli/named.rs).
     let (pos, flags, found) = super::named::named(cmd, a)?;
     let (pos, flags) = (&pos, &flags);
