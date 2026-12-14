@@ -127,13 +127,7 @@ fn run(cmd: &str, a: &Args) -> Res<i32> {
     // A command may end with everything it started (a script's service): its runners are the keeper's, where one runs.
     let _by = crate::runner::outside::by_command();
     let (value, said) = tasks::command(cmd, a)?;
-    let value = tidy(value);
-    // What a person reads names a task by its repo's short key where it has one (`HSW-134: updated`); --json keeps ids.
-    if a.flags.b("json") { println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default()); }
-    else if cmd == "report" && value.b("automaticRecommendation") { println!("{said}"); }
-    // Shown as they are: `list`'s lines (it puts keys in its own) and a reading of another machine's task (remote/resolve.rs).
-    else if crate::remote::resolve::as_is(cmd, a.flags.b("pinned"), &value) { println!("{said}"); }
-    else { println!("{}", if said.is_empty() { serde_json::to_string_pretty(&value).unwrap_or_default() } else { shown(&said) }); }
+    println!("{}", printed(cmd, a, &tidy(value), &said));
     crate::housekeeping::housekeeping(&crate::herdr::cli::current_socket(), crate::housekeeping::Force::No);
     Ok(0)
 }
@@ -148,6 +142,16 @@ fn approve_current() {
     if t.s("stage") != "approval" { return; }
     let to = crate::board::place::show(None, true);
     let _ = crate::actions::finish_line::ask_approve(t.s("id"), &socket, &to);
+}
+/// What a command's answer prints: --json its value, else its words. What a person reads names a task by its repo's
+/// short key where it has one (`HSW-134: updated`); --json keeps ids.
+pub fn printed(cmd: &str, a: &Args, value: &Value, said: &str) -> String {
+    let pretty = || serde_json::to_string_pretty(value).unwrap_or_default();
+    if a.flags.b("json") { pretty() }
+    else if cmd == "report" && value.b("automaticRecommendation") { said.to_string() }
+    // Shown as they are: `list`'s lines (it puts keys in its own) and a reading of another machine's task (remote/resolve.rs).
+    else if crate::remote::resolve::as_is(cmd, a.flags.b("pinned"), value) { said.to_string() }
+    else if said.is_empty() { pretty() } else { shown(said) }
 }
 /// What a person reads: this machine's ids by its keys (`proj/1` -> `LOC-1`), but never another machine's words. A
 /// message a machine sent, which this program shows after its name (`vm-a: proj/1 is archived`, remote/act.rs), is
