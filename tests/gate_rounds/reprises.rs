@@ -54,6 +54,7 @@ fn the_real_loop_f20_at_its_sixth_reprise_is_never_sent_back_without_the_change_
         let msg = g::review_message(&g::with_forms(rv, &h[..=r]), false);
         for f in g::split(rv, None).required.iter().filter(|f| f.i("reprises") >= 2) {
             assert!(msg.contains(STRUCTURE) && msg.contains("normalize the input once") && msg.contains("closed list") && msg.contains("reduce the scope"), "round {}: {} sent without the change of structure:\n{msg}", r + 1, f.s("id"));
+            assert!(!msg.contains("Say in your pull request"), "the change of structure asks nothing beyond the task:\n{msg}");
         }
     }
 }

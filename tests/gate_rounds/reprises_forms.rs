@@ -112,3 +112,33 @@ fn two_forms_whose_subjects_differ_only_past_the_saved_cut_stay_two_each_showing
     assert_eq!(forms.len(), 2, "{p}");
     assert!(forms[0].contains("MARKDOWN-LINK") && forms[1].contains("HTML-TAG"), "{forms:#?}");
 }
+
+#[test]
+fn forms_whose_lines_read_the_same_but_for_their_ids_each_show_what_tells_them_apart() {
+    let w = world_of(json!({ "review.rounds": 9, "review.total": 20 }));
+    let long = "a store code hidden by formatting around the department in a fax order ".repeat(6);
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [back("", &format!("{long}as a Markdown link")), back("F1", &format!("{long}as an HTML tag")), back("F2", "third form"), back("", "")] }));
+    let id = w.add("Other ids");
+    delegate(&id);
+    let t = settled(&id, "approval");
+    let p = &pane_prompts(&w, &t)[3];
+    let forms: Vec<&str> = p.lines().filter(|l| l.starts_with("  - F1: ") || l.starts_with("  - F2: ")).collect();
+    assert_eq!(forms.len(), 2, "{p}");
+    assert!(forms[0].contains("as a Markdown link") && forms[1].contains("as an HTML tag"), "{forms:#?}");
+}
+
+#[test]
+fn a_line_break_and_a_space_in_a_proof_are_two_forms_and_show_where() {
+    let w = world_of(json!({ "review.rounds": 0 }));
+    let same = |proof: &str, rep: bool| { let mut v = back(if rep { "F1" } else { "" }, "the heading is read as the store code"); v["verdict"]["findings"][0]["proof"] = json!(proof); if rep { v["verdict"]["findings"][0]["id"] = json!("F1"); } v };
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [same("parsed \"Heading\nStore code\"", false), same("parsed \"Heading Store code\"", true), same("parsed it again", true)] }));
+    let id = w.add("Spaces");
+    delegate(&id);
+    for _ in 0..2 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
+    settled(&id, "approval");
+    fl::send_review(&id).unwrap();
+    let p = last_prompt(&w, &id);
+    let forms: Vec<&str> = p.lines().filter(|l| l.starts_with("  - F1: ")).collect();
+    assert_eq!(forms.len(), 2, "{p}");
+    assert!(forms[0].contains("Heading⏎Store") && forms[1].contains("Heading Store") && !forms[1].contains('⏎'), "{forms:#?}");
+}

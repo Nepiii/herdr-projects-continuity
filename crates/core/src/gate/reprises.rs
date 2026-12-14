@@ -65,31 +65,33 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
     for f in list.iter_mut().filter(|f| f.i("reprises") >= 2) {
         let fam = family(&links, f.s("id"));
         let mut seen: Vec<(String, String, String)> = vec![];
-        let mut forms: Vec<(String, String)> = vec![]; // its line as it starts, and its whole proof
+        let mut forms: Vec<(String, String, String)> = vec![]; // its id, its line as it reads, and its whole subject and proof
         for e in others.iter().flat_map(|e| e.arr("findings")).filter(|e| fam.contains(&e.t("id"))) {
             let key = (e.t("id"), subject(e), print(e));
             if seen.contains(&key) { continue; }
             seen.push(key);
             let proof = crate::text::squash(e.s("proof"));
-            let whole = crate::text::squash(&format!("{} — {}", subject(e), if e.b("proofWhole") { e.s("proofWhole") } else { e.s("proof") }));
-            forms.push((format!("{}: {}{}", e.s("id"), crate::text::squash(e.s("subject")), if proof.is_empty() { proof } else { format!(" (proof: {proof})") }), whole));
+            let whole = format!("{} — {}", subject(e), if e.b("proofWhole") { e.s("proofWhole") } else { e.s("proof") });
+            forms.push((e.t("id"), format!("{}{}", crate::text::squash(e.s("subject")), if proof.is_empty() { proof } else { format!(" (proof: {proof})") }), whole));
         }
         f["formes"] = json!(lines(&forms));
     }
     out
 }
-/// Each form's line. Two forms whose lines would read the same (the same start, their proofs cut) each show, after it,
-/// the words of their whole proof around the first character where they differ: never two lines alike for two forms.
-fn lines(forms: &[(String, String)]) -> Vec<String> {
-    forms.iter().enumerate().map(|(i, (line, whole))| {
+/// Each form's line. Two forms whose lines would read the same but for their ids (subjects or proofs cut, spaces and
+/// lines put on one) each show, after it, the words of their whole subject and proof around the first character where
+/// they differ, a line break shown as ⏎: never two lines alike but for their ids for two forms.
+fn lines(forms: &[(String, String, String)]) -> Vec<String> {
+    forms.iter().enumerate().map(|(i, (id, line, whole))| {
         let mine: Vec<char> = whole.chars().collect();
         // where it first differs from each other form whose line reads the same: the other shows its words there too
-        let mut at: Vec<usize> = forms.iter().enumerate().filter(|(j, (l, w))| *j != i && l == line && w != whole)
-            .map(|(_, (_, w))| { let other: Vec<char> = w.chars().collect(); (0..mine.len().max(other.len())).find(|k| mine.get(*k) != other.get(*k)).unwrap_or(0) }).collect();
+        let mut at: Vec<usize> = forms.iter().enumerate().filter(|(j, (_, l, w))| *j != i && l == line && w != whole)
+            .map(|(_, (_, _, w))| { let other: Vec<char> = w.chars().collect(); (0..mine.len().max(other.len())).find(|k| mine.get(*k) != other.get(*k)).unwrap_or(0) }).collect();
         at.sort_unstable(); at.dedup();
-        if at.is_empty() { return line.clone(); }
-        let words = at.iter().map(|k| format!("«{}»", mine[k.saturating_sub(60).min(mine.len())..(k + 60).min(mine.len())].iter().collect::<String>())).collect::<Vec<_>>().join(", ");
-        format!("{line} … where it differs: {words}")
+        if at.is_empty() { return format!("{id}: {line}"); }
+        let shown = |c: &char| match c { '\n' => "⏎".to_string(), '\t' => "⇥".to_string(), c => c.to_string() };
+        let words = at.iter().map(|k| format!("«{}»", mine[k.saturating_sub(60).min(mine.len())..(k + 60).min(mine.len())].iter().map(shown).collect::<String>())).collect::<Vec<_>>().join(", ");
+        format!("{id}: {line} … where it differs: {words}")
     }).collect()
 }
 /// What a fault that came back asks of the agent beyond its fix: a property test the first time its family comes back;
@@ -102,6 +104,6 @@ pub(super) fn method(required: &[Value]) -> String {
     }).collect::<Vec<_>>().join("\n");
     let mut out: Vec<String> = vec![];
     if !first.is_empty() { out.push(format!("These take up a fault of an earlier round:\n{first}\nBefore you fix them, write a property test of the whole family that fails on the fault; then fix it, and the test passes.")); }
-    if !again.is_empty() { out.push(format!("These keep coming back, a new form each round:\n{again}\n{STRUCTURE}: normalize the input once, where it enters, so that every form above becomes one; or accept only a closed list of forms and refuse the rest; or reduce the scope to what you can close. Say in your pull request which one you chose and why it closes the whole family.")); }
+    if !again.is_empty() { out.push(format!("These keep coming back, a new form each round:\n{again}\n{STRUCTURE}: normalize the input once, where it enters, so that every form above becomes one; or accept only a closed list of forms and refuse the rest; or reduce the scope to what you can close.")); }
     out.join("\n\n")
 }
