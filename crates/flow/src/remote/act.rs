@@ -14,10 +14,7 @@ pub fn far_command(cmd: &str, pos: &[String], flags: &Obj, by_autopilot: bool) -
     let Some((label, rid)) = pos.get(1).and_then(|r| crate::after::far::split(r)) else { return Ok(None) };
     if crate::after::circle::is_me(&label) { return Ok(None); }
     // A name two machines share (or this machine's) is refused, as a reading refuses it (remote/resolve.rs): never the first.
-    let all = super::machines();
-    let named: Vec<&super::Machine> = all.iter().filter(|m| m.label.eq_ignore_ascii_case(&label)).collect();
-    let Some(m) = named.first().map(|m| (*m).clone()) else { return Ok(None) };
-    if let Some(why) = super::resolve::clash(&m, &all).or_else(|| (named.len() > 1).then(|| format!("{} machines are named {label}", named.len()))) { crate::fail!("{label}: {why}. Nothing was done."); }
+    let Some(m) = super::resolve::acted_on(&label, &super::machines())? else { return Ok(None) };
     let text = pos.iter().skip(2).cloned().collect::<Vec<_>>().join(" ");
     // An autopilot turn's yes is an action of its own there, `pilot-approve`, which only a machine that checks it knows:
     // one that does not answers that it has no such action, and nothing is approved.

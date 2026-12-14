@@ -38,10 +38,17 @@ pub fn machine_named(name: &str) -> Res<Option<(Machine, String)>> {
         [m, ..] => crate::fail!("{name}: {}. Nothing was done.", clash(m, &all).unwrap_or_default()),
     }
 }
+/// The one other machine an action names `name` (case does not matter), of `all`. None: none does. A name two machines
+/// share, or this machine's, is refused, as a reading refuses it: never the first machine of that name.
+pub fn acted_on(name: &str, all: &[Machine]) -> Res<Option<Machine>> {
+    let named: Vec<&Machine> = all.iter().filter(|m| m.label.eq_ignore_ascii_case(name)).collect();
+    let Some(m) = named.first().map(|m| (*m).clone()) else { return Ok(None) };
+    match clash(&m, all).or_else(|| (named.len() > 1).then(|| format!("{} machines are named {name}", named.len()))) { Some(why) => crate::fail!("{name}: {why}. Nothing was done."), None => Ok(Some(m)) }
+}
 /// The line that names a machine in a clash, which was not asked.
 pub fn unasked(label: &str, why: &str) -> String { format!("{label} was not asked: {why}") }
 
-/// How a refusal of a name on several machines starts: each id with its machine after it (remote/seen.rs reads them).
+/// How a refusal of a name on several machines starts, each id with its machine after it (tests/cli_rest/same_task.rs).
 pub const SEVERAL: &str = "That name is on several machines: ";
 /// The task `r` names, for a reading. With a machine (`vm-a:WEB-3`): that machine's. Alone: this machine's when it has
 /// one, else the one other machine's that has it; several: refused, each id said with its machine.
