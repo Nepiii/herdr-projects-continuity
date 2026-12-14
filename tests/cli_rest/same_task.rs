@@ -51,12 +51,13 @@ fn by_title(title: &str) -> Option<Task> {
     sw::store::tasks::list(sw::store::tasks::ListOpts { include_archived: true, ..Default::default() }).into_iter().find(|t| t.s("title") == title).map(|t| (HERE.into(), t.t("id")))
 }
 
-/// Each VM answers as its board would: its list, and for one name or id what it finds and what each action says.
-fn teach(far: &Far, name: &str) {
+/// Each VM answers as its board would: its list, for one name or id what each action says, and what it finds of
+/// `looked` (asked for by its name there: a task to wait for, or a name read on every machine).
+fn teach(far: &Far, name: &str, looked: &str) {
     for host in [A, B] {
         let rid = sw::after::far::split(name).map(|x| x.1).unwrap_or_else(|| name.to_string());
-        let found = find(host, name);
-        far.answers(host, "after", &json!({ "ok": true, "tasks": [match &found { Some(id) => json!({ "ref": name, "found": true, "own": id, "id": id }), None => json!({ "ref": name, "found": false, "msg": format!("No task {name}") }) }] }));
+        let found = THEIRS.iter().find(|t| t.0 == host && Some(t.1) == find(host, looked).as_deref());
+        far.answers(host, "after", &json!({ "ok": true, "tasks": [match found { Some(t) => json!({ "ref": looked, "found": true, "own": t.1, "id": t.1, "name": t.2, "stand": "open" }), None => json!({ "ref": looked, "found": false, "msg": format!("No task {looked}") }) }] }));
         let t = THEIRS.iter().find(|t| t.0 == host && Some(t.1) == find(host, &rid).as_deref());
         let no = json!({ "ok": false, "msg": format!("No task {rid}") });
         let says = |ok: &str| t.map(|t| if t.4 { json!({ "ok": false, "msg": format!("{} is archived. Restore it before making changes.", t.1) }) } else { json!({ "ok": true, "msg": format!("{}: {ok}", t.1) }) }).unwrap_or(no.clone());
@@ -112,7 +113,7 @@ fn reached(w: &World, far: &Far, now: &str, on: &Option<String>, name: &str) -> 
         got.extend(boards.into_iter().filter_map(|b| find(&b, name).map(|id| (format!("its board {b}"), (b, id)))));
     }
     use_registry(w, now);
-    teach(far, &typed);
+    teach(far, &typed, &typed);
     if let Ok(f) = sw::remote::resolve::resolve(&typed) {
         let host = f.machine.as_ref().map(|m| m.target.trim_start_matches("me@").to_string()).unwrap_or(HERE.into());
         if let Some(id) = find(&host, &f.id) { got.push((format!("details {typed}"), (host, id))); }
@@ -129,12 +130,14 @@ fn reached(w: &World, far: &Far, now: &str, on: &Option<String>, name: &str) -> 
 
 /// The commands tried, and the tasks each is about: those it asked a VM for (else this machine's it names), this
 /// machine's named, those of its titles, or every task a name is on (a refusal that names each).
-enum About { Asked, Here(&'static str), Titles, Named(&'static str) }
-const COMMANDS: [(&[&str], About); 10] = [
+/// `After`: this machine's task, delegated to wait for a task named with its machine.
+enum About { Asked, Here(&'static str), Titles, Named(&'static str), After(&'static str, &'static str, &'static str) }
+const COMMANDS: [(&[&str], About); 11] = [
     (&["list"], About::Titles), (&["list", "--json"], About::Titles), (&["details", "LOC-1"], About::Here("proj/1")),
     (&["details", "APP-1"], About::Asked), (&["details", "vm-a:LOC-1"], About::Asked), (&["details", "web/1"], About::Named("web/1")),
     (&["tell", "vm-a:proj/1", "hello"], About::Asked), (&["tell", "LOC-2", "hello"], About::Here("proj/2")),
     (&["archive", "vm-a:web/1"], About::Asked), (&["delegate", "vm-a:web/1"], About::Asked),
+    (&["delegate", "LOC-3", "--after", "vm-a:web/1"], About::After("proj/3", "vm-a", "web/1")),
 ];
 
 /// The words of one command run with registry `then`, printed as the program prints them with registry `now`.
@@ -142,7 +145,9 @@ const COMMANDS: [(&[&str], About); 10] = [
 fn printed(w: &World, far: &Far, args: &[&str], then: &str, now: &str) -> (String, Vec<Task>, bool) {
     use_registry(w, then);
     lists(far);
-    teach(far, args[1..].first().copied().unwrap_or(""));
+    let named = args[1..].first().copied().unwrap_or("");
+    let after = args.iter().skip_while(|a| **a != "--after").nth(1).map(|r| sw::after::far::split(r).map(|x| x.1).unwrap_or(r.to_string()));
+    teach(far, named, after.as_deref().unwrap_or(named));
     let n = far.asked().len();
     let a = parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>());
     let out = sw::cli::tasks::command(args[0], &a).map(|(v, said)| (sw::json::tidy(v), said));
@@ -158,7 +163,7 @@ fn titled(text: &str) -> Vec<(String, Vec<Task>)> {
     if let Ok(Value::Array(v)) = serde_json::from_str::<Value>(text) {
         return v.iter().map(|o| (serde_json::to_string_pretty(o).unwrap(), by_title(o.s("title")).into_iter().collect())).collect();
     }
-    text.lines().map(|l| (l.to_string(), THEIRS.iter().map(|t| t.3).chain(["Mac proj one", "Mac proj two"]).filter(|t| l.contains(t)).filter_map(by_title).collect())).collect()
+    text.lines().map(|l| (l.to_string(), THEIRS.iter().map(|t| t.3).chain(["Mac proj one", "Mac proj two", "Mac proj three"]).filter(|t| l.contains(t)).filter_map(by_title).collect())).collect()
 }
 
 /// This machine (proj keyed LOC: proj/1, and proj/2 archived) and the two VMs, the machines of herdr's registry.
@@ -168,6 +173,7 @@ fn three_boards() -> (World, Far) {
     assert_eq!((w.add("Mac proj one"), w.add("Mac proj two")), ("proj/1".to_string(), "proj/2".to_string()));
     sw::actions::settings::settings_command("set", &["set".into(), "repo.key".into()], &sw::actions::settings::Where { task: None, repo: Some("proj".into()), automation: None, coord: None }, Some(json!("LOC"))).unwrap();
     sw::store::tasks::set("proj/2", json!({ "archivedAt": 1 })).unwrap();
+    assert_eq!(w.add("Mac proj three"), "proj/3");
     (w, far)
 }
 
@@ -184,19 +190,43 @@ fn a_refusal_of_tell_keeps_its_id_when_the_registry_changes_before_it_is_printed
     assert!(refused && asked.is_empty() && text.starts_with("vm-a: 2 machines are named vm-a"), "{text}");
 }
 
+/// Review of herdr-projects/116: vm-a went from A to B between `delegate --after` and its printing, which named A's
+/// web/1 by its key there, vm-a:LOC-1, B's proj/1 once taken back. It is named by A's address; two machines named vm-a
+/// are refused, as for an action.
+#[test]
+fn a_task_waited_for_on_another_machine_is_named_as_meant_when_the_registry_changes() {
+    let (w, far) = three_boards();
+    let delegate = ["delegate", "LOC-3", "--after", "vm-a:web/1"];
+    let (text, _, refused) = printed(&w, &far, &delegate, "a-alone", "b-as-vm-a");
+    assert!(!refused && text.contains(&format!("after me@{A}:LOC-1 ")) && !text.contains("vm-a:LOC-1"), "{text}");
+    let (text, _, refused) = printed(&w, &far, &delegate, "alike", "alike");
+    assert!(refused && text.contains("2 machines are named vm-a"), "{text}");
+}
+
 #[test]
 fn every_task_printed_and_taken_back_is_the_same_task_or_a_refusal() {
     let (w, far) = three_boards();
     let (mut wrong, mut taken) = (vec![], std::collections::HashMap::new());
+    let fresh = sw::store::tasks::get("proj/3").unwrap();
     for then in REGISTRIES { for now in REGISTRIES { for (args, about) in &COMMANDS {
+        sw::store::tasks::patch("proj/3", |t| *t = fresh.clone()).unwrap();
         let (text, asked, refused) = printed(&w, &far, args, then, now);
         let parts = match about { About::Titles => titled(&text), _ => vec![(text.clone(), match about {
             About::Asked if asked.is_empty() => find(HERE, args[1]).map(|id| (HERE.to_string(), id)).into_iter().collect(),
             About::Asked => asked.clone(),
             About::Here(id) => vec![(HERE.to_string(), id.to_string())],
             About::Named(name) => [A, B].iter().filter_map(|h| find(h, name).map(|id| (h.to_string(), id))).collect(),
+            About::After(id, on, name) => std::iter::once((HERE.to_string(), id.to_string())).chain(meant(then, &Some(on.to_string()), name)).collect(),
             About::Titles => vec![],
         })] };
+        // A refusal that names several machines names each that has the name, each once.
+        if let (About::Named(name), Some(line)) = (about, text.lines().next().filter(|l| l.starts_with(sw::remote::resolve::SEVERAL))) {
+            let mut said: Vec<Option<Task>> = references(line).into_iter().map(|(on, n)| meant(then, &on, &n)).collect();
+            let mut each: Vec<Option<Task>> = registry(then).as_array().unwrap().iter().map(|m| sw::remote::short_label(m.s("label"))).filter(|l| boards_named(then, l).len() == 1)
+                .filter_map(|l| boards_named(then, &l).pop().and_then(|b| find(&b, name).map(|id| Some((b, id))))).collect();
+            said.sort(); each.sort();
+            if said != each { wrong.push(format!("details {name} (registry {then}, printed with {now}): {line:?} names {said:?}, not each of {each:?}")); }
+        }
         for (part, tasks) in parts { for (on, name) in references(&part) {
             let typed = on.as_ref().map(|m| format!("{m}:{name}")).unwrap_or_else(|| name.clone());
             // A refusal that repeats what was typed, having asked no VM for anything, names no task of its own.
