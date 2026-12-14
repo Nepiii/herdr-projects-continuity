@@ -31,12 +31,10 @@ fn proof_cut(proof: &Value, max: usize) -> String {
     if o.iter().any(|(k, v)| !matches!(k.as_str(), "ran" | "saw") || v.is_array() || v.is_object()) { return line(proof, max); }
     [line(proof.at("ran"), max), line(proof.at("saw"), max)].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" → ")
 }
-/// The same as it was written, whole, its spaces and lines kept.
+/// The same as it was written, whole, its spaces and lines kept: a text as it is, anything else as its JSON, so that
+/// what was run and what was observed never run into each other.
 fn proof_raw(proof: &Value) -> String {
-    let Some(o) = proof.as_object() else { return if empty(proof) { String::new() } else { text(proof) } };
-    if empty(proof) { return String::new(); }
-    if o.iter().any(|(k, v)| !matches!(k.as_str(), "ran" | "saw") || v.is_array() || v.is_object()) { return text(proof); }
-    [text(proof.at("ran")), text(proof.at("saw"))].into_iter().filter(|x| !x.trim().is_empty()).collect::<Vec<_>>().join(" → ")
+    if empty(proof) { String::new() } else if let Some(s) = proof.as_str() { s.to_string() } else { proof.to_string() }
 }
 /// The findings of a review of work: those that count, and those set aside because their proof is empty. A proof in
 /// another shape than the one asked for is a proof. A note on a fault from before holds nothing back: it stays a note. An
@@ -55,12 +53,13 @@ pub fn read_findings(list: &Value) -> Vec<Obj> {
         let proof = if empty(f.at("proof")) { json!({ "ran": f.at("ran"), "saw": f.at("saw") }) } else { f.at("proof").clone() };
         let mut out = obj(json!({ "id": line(f.at("id"), 16), "severity": if SEVERITIES.contains(&sev.as_str()) { sev } else { "major".into() },
             "subject": line(f.at("subject"), 400), "where": line(f.at("where"), 200), "proof": proof_line(&proof), "preexisting": f.at("preexisting") == &json!(true) }));
-        // A proof cut short or written on more than one line keeps the whole one as written and its print: what tells two
-        // forms apart, and shows where.
+        // A subject or a proof not kept as it was written (cut short, put on one line, a proof in fields) keeps the whole
+        // one as written; the form's key is the print of both, as written (gate/reprises.rs).
         let raw = proof_raw(&proof);
-        if raw != out.s("proof") { out.put("proofSum", reprises::proof_print(&raw)); out.put("proofWhole", raw); }
-        let subject = line(f.at("subject"), usize::MAX); // the same for a subject cut short
-        if subject != out.s("subject") { out.put("subjectWhole", subject); }
+        if raw != out.s("proof") { out.put("proofWhole", raw); }
+        let subject = text(f.at("subject"));
+        if subject != out.s("subject") { out.put("subjectWhole", subject.clone()); }
+        out.put("formKey", reprises::form_key(&subject, &proof));
         let repete = line(f.at("repete"), 16);
         if !repete.is_empty() { out.put("repete", repete); }
         out

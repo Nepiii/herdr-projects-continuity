@@ -43,19 +43,28 @@ fn family(links: &[(String, String)], id: &str) -> Vec<String> {
     while i < all.len() { for (a, b) in links { for (x, y) in [(a, b), (b, a)] { if *x == all[i] && !all.contains(y) { all.push(y.clone()); } } } i += 1; }
     all
 }
-/// The print of a whole proof.
-pub fn proof_print(whole: &str) -> String { sha1_smol::Sha1::from(whole).digest().to_string() }
-/// What tells one form from another: the print of its whole proof (kept when the proof was cut short; else the proof
-/// is whole), never a cut text.
-fn print(f: &Value) -> String { if f.b("proofSum") { f.t("proofSum") } else { proof_print(f.s("proof")) } }
-/// Its whole subject, kept apart when it was cut short.
+/// A value as canonical JSON: the keys of every object sorted.
+fn canonical(v: &Value) -> String {
+    match v {
+        Value::Object(o) => { let mut k: Vec<&String> = o.keys().collect(); k.sort(); format!("{{{}}}", k.iter().map(|k| format!("{}:{}", Value::String((*k).clone()), canonical(&o[*k]))).collect::<Vec<_>>().join(",")) }
+        Value::Array(a) => format!("[{}]", a.iter().map(canonical).collect::<Vec<_>>().join(",")),
+        v => v.to_string(),
+    }
+}
+/// What tells one form from another: the print of its subject and its proof as they were written, kept apart in one
+/// canonical JSON object, never joined by a separator.
+pub fn form_key(subject: &str, proof: &Value) -> String { sha1_smol::Sha1::from(canonical(&json!({ "subject": subject, "proof": proof }))).digest().to_string() }
+/// The key of a finding: kept when its verdict was read; for one read before, made from what was kept of it.
+fn print(f: &Value) -> String { if f.b("formKey") { f.t("formKey") } else { form_key(&subject(f), &json!(whole_proof(f))) } }
+/// Its whole subject and its whole proof, kept apart when they were not kept as written.
 fn subject(f: &Value) -> String { if f.b("subjectWhole") { f.t("subjectWhole") } else { f.t("subject") } }
+fn whole_proof(f: &Value) -> String { if f.b("proofWhole") { f.t("proofWhole") } else { f.t("proof") } }
 /// The review as it is sent: each finding at its second reprise or more given `formes`, every form of its family the
 /// task's earlier reviews named, in the order they came. A form is a finding as one review saw it: the same id and
 /// subject in two reviews with another proof are two forms. Read from the whole history, a review saved before this
 /// rule included; the review itself, the history's last entry when it holds it, is left out.
 pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
-    let own = |e: &Value| e.arr("findings").iter().map(|f| (f.t("id"), subject(f), print(f))).collect::<Vec<_>>();
+    let own = |e: &Value| e.arr("findings").iter().map(|f| (f.t("id"), print(f))).collect::<Vec<_>>();
     let last_is_mine = history.last().is_some_and(|e| own(e) == own(rv));
     let others: Vec<&Value> = history[..history.len() - usize::from(last_is_mine)].iter().collect();
     let all: Vec<Value> = others.iter().map(|e| (*e).clone()).collect();
@@ -64,34 +73,37 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
     let Some(list) = out.get_mut("findings").and_then(|v| v.as_array_mut()) else { return out };
     for f in list.iter_mut().filter(|f| f.i("reprises") >= 2) {
         let fam = family(&links, f.s("id"));
-        let mut seen: Vec<(String, String, String)> = vec![];
-        let mut forms: Vec<(String, String, String)> = vec![]; // its id, its line as it reads, and its whole subject and proof
+        let mut seen: Vec<(String, String)> = vec![];
+        let mut forms: Vec<Form> = vec![];
         for e in others.iter().flat_map(|e| e.arr("findings")).filter(|e| fam.contains(&e.t("id"))) {
-            let key = (e.t("id"), subject(e), print(e));
+            let key = (e.t("id"), print(e));
             if seen.contains(&key) { continue; }
             seen.push(key);
-            let proof = crate::text::squash(e.s("proof"));
-            let whole = format!("{} — {}", subject(e), if e.b("proofWhole") { e.s("proofWhole") } else { e.s("proof") });
-            forms.push((e.t("id"), format!("{}{}", crate::text::squash(e.s("subject")), if proof.is_empty() { proof } else { format!(" (proof: {proof})") }), whole));
+            forms.push(Form { id: e.t("id"), subject: (crate::text::squash(&subject(e)), subject(e)), proof: (crate::text::squash(e.s("proof")), whole_proof(e)) });
         }
         f["formes"] = json!(lines(&forms));
     }
     out
 }
-/// Each form's line. Two forms whose lines would read the same but for their ids (subjects or proofs cut, spaces and
-/// lines put on one) each show, after it, the words of their whole subject and proof around the first character where
-/// they differ, a line break shown as ⏎: never two lines alike but for their ids for two forms.
-fn lines(forms: &[(String, String, String)]) -> Vec<String> {
-    forms.iter().enumerate().map(|(i, (id, line, whole))| {
-        let mine: Vec<char> = whole.chars().collect();
-        // where it first differs from each other form whose line reads the same: the other shows its words there too
-        let mut at: Vec<usize> = forms.iter().enumerate().filter(|(j, (_, l, w))| *j != i && l == line && w != whole)
-            .map(|(_, (_, _, w))| { let other: Vec<char> = w.chars().collect(); (0..mine.len().max(other.len())).find(|k| mine.get(*k) != other.get(*k)).unwrap_or(0) }).collect();
-        at.sort_unstable(); at.dedup();
-        if at.is_empty() { return format!("{id}: {line}"); }
-        let shown = |c: &char| match c { '\n' => "⏎".to_string(), '\t' => "⇥".to_string(), c => c.to_string() };
-        let words = at.iter().map(|k| format!("«{}»", mine[k.saturating_sub(60).min(mine.len())..(k + 60).min(mine.len())].iter().map(shown).collect::<String>())).collect::<Vec<_>>().join(", ");
-        format!("{id}: {line} … where it differs: {words}")
+/// A form as the list shows it: its id, then its subject and its proof, each as shown and whole.
+struct Form { id: String, subject: (String, String), proof: (String, String) }
+/// Each form's line. Its subject and its proof are each shown, and when another form of the list shows the same one
+/// though its whole one differs (cut, spaces or lines put on one, fields joined), the words of its whole one around the
+/// first character where they differ follow, a line break shown as ⏎: two forms never read the same.
+fn lines(forms: &[Form]) -> Vec<String> {
+    forms.iter().enumerate().map(|(i, f)| {
+        let part = |get: fn(&Form) -> &(String, String)| {
+            let (shown, whole) = get(f);
+            let mine: Vec<char> = whole.chars().collect();
+            let mut at: Vec<usize> = forms.iter().enumerate().filter(|(j, o)| *j != i && get(o).0 == *shown && get(o).1 != *whole)
+                .map(|(_, o)| { let other: Vec<char> = get(o).1.chars().collect(); (0..mine.len().max(other.len())).find(|k| mine.get(*k) != other.get(*k)).unwrap_or(0) }).collect();
+            at.sort_unstable(); at.dedup();
+            let sign = |c: &char| match c { '\n' => "⏎".to_string(), '\t' => "⇥".to_string(), c => c.to_string() };
+            let words = at.iter().map(|k| format!("«{}»", mine[k.saturating_sub(60).min(mine.len())..(k + 60).min(mine.len())].iter().map(sign).collect::<String>())).collect::<Vec<_>>().join(", ");
+            if words.is_empty() { shown.clone() } else { format!("{shown} [where it differs: {words}]") }
+        };
+        let (subject, proof) = (part(|f| &f.subject), part(|f| &f.proof));
+        format!("{}: {subject}{}", f.id, if f.proof.0.is_empty() { String::new() } else { format!(" (proof: {proof})") })
     }).collect()
 }
 /// What a fault that came back asks of the agent beyond its fix: a property test the first time its family comes back;

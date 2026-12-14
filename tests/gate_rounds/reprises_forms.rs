@@ -142,3 +142,33 @@ fn a_line_break_and_a_space_in_a_proof_are_two_forms_and_show_where() {
     assert_eq!(forms.len(), 2, "{p}");
     assert!(forms[0].contains("Heading⏎Store") && forms[1].contains("Heading Store") && !forms[1].contains('⏎'), "{forms:#?}");
 }
+
+#[test]
+fn long_subjects_with_other_proofs_keep_their_ends() {
+    // other ids, other short proofs: each subject's end is still shown
+    let w = world_of(json!({ "review.rounds": 9, "review.total": 20 }));
+    let long = "a store code hidden by formatting around the department in a fax order ".repeat(6);
+    let with = |rep: &str, subject: &str, proof: &str| { let mut v = back(rep, subject); v["verdict"]["findings"][0]["proof"] = json!(proof); v };
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [with("", &format!("{long}as a Markdown link"), "fixture-1"), with("F1", &format!("{long}as an HTML tag"), "fixture-2"), back("F2", "third form"), back("", "")] }));
+    let id = w.add("Long subjects, other proofs");
+    delegate(&id);
+    let t = settled(&id, "approval");
+    let p = &pane_prompts(&w, &t)[3];
+    assert!(p.contains("as a Markdown link (proof: fixture-1)") && p.contains("as an HTML tag (proof: fixture-2)"), "{p}");
+}
+
+#[test]
+fn proofs_in_fields_whose_words_joined_read_the_same_stay_two_forms() {
+    let w = world_of(json!({ "review.rounds": 0 }));
+    let fields = |ran: &str, saw: &str, rep: bool| { let mut v = back(if rep { "F1" } else { "" }, "the diff is wrong"); v["verdict"]["findings"][0]["proof"] = json!({ "ran": ran, "saw": saw }); if rep { v["verdict"]["findings"][0]["id"] = json!("F1"); } v };
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [fields("compare before\nafter", "old → new", false), fields("compare before\nafter → old", "new", true), fields("compare again", "same", true)] }));
+    let id = w.add("Fields");
+    delegate(&id);
+    for _ in 0..2 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
+    settled(&id, "approval");
+    fl::send_review(&id).unwrap();
+    let p = last_prompt(&w, &id);
+    let forms: Vec<&str> = p.lines().filter(|l| l.starts_with("  - F1: ")).collect();
+    assert_eq!(forms.len(), 2, "{p}");
+    assert_ne!(forms[0], forms[1], "{forms:#?}");
+}

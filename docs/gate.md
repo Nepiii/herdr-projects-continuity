@@ -58,12 +58,11 @@ The severity says what the fault does:
   write a property test that fails on the fault before it fixes it. From its second reprise, the agent is told to change
   the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
   forms, or reduce the scope), with every form of the family the task's reviews named, each subject whole with its
-  proof. A form is a finding as one review saw it, told apart by its whole subject and the print of its whole proof, never by a
-  cut text (a subject cut short when the verdict is read keeps the whole one, `subjectWhole`; a proof cut short or
-  written on more than one line, its print, `proofSum`, and the whole proof as written, `proofWhole`, so that a space
-  and a line break make two forms): the same id and subject seen again with another proof is one more form. Two forms whose
-  lines would read the same but for their ids each show the words of their subject and proof around where they differ,
-  a line break shown as ⏎. The forms are read from the whole history of the task's reviews when
+  proof. A form is a finding as one review saw it, told apart by the print of its subject and its proof as they were
+  written, kept apart in one canonical JSON object (`formKey`), never by a cut or joined text: the same id and subject
+  seen again with another proof is one more form, and a space and a line break make two. Each line shows the subject
+  whole and the proof; when another form shows the same subject or the same proof though its whole one differs, the
+  words around the first character where they differ follow, a line break shown as ⏎. The forms are read from the whole history of the task's reviews when
   the findings are sent, a review saved before this rule included.
 - **Rule → control.** "A family back a second time changes the structure, with every form seen" is held by
   `tests/gate_rounds/reprises.rs`: it replays a real loop of ten rounds (a finding at its sixth reprise) and fails if
