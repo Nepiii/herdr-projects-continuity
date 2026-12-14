@@ -68,7 +68,8 @@ fn teach(far: &Far, name: &str, looked: &str) {
         far.answers(host, "after", &json!({ "ok": true, "tasks": [match found { Some(t) => json!({ "ref": looked, "found": true, "own": t.1, "id": t.1, "name": t.2, "stand": "open" }), None => json!({ "ref": looked, "found": false, "msg": format!("No task {looked}") }) }] }));
         let t = THEIRS.iter().find(|t| t.0 == host && Some(t.1) == find(host, &rid).as_deref());
         let no = json!({ "ok": false, "msg": format!("No task {rid}") });
-        let says = |ok: &str| t.map(|t| if t.4 { json!({ "ok": false, "msg": format!("{} is archived. Restore it before making changes.", t.1) }) } else { json!({ "ok": true, "msg": format!("{}: {ok}", t.1) }) }).unwrap_or(no.clone());
+        // As its door answers (remote.rs: door, remote/act.rs: with_id): with the id of the task acted on.
+        let says = |ok: &str| t.map(|t| if t.4 { json!({ "ok": false, "msg": format!("{} is archived. Restore it before making changes.", t.1), "id": t.1 }) } else { json!({ "ok": true, "msg": format!("{}: {ok}", t.1), "id": t.1 }) }).unwrap_or(no.clone());
         far.answers(host, "do.tell", &says("told"));
         far.answers(host, "do.archive", &says("archived. ? has undo, and the archive."));
         far.answers(host, "do.delegate", &says("delegated"));
@@ -204,7 +205,7 @@ fn three_boards() -> (World, Far) {
 fn a_refusal_of_tell_is_refused_when_the_registry_changes_before_it_is_printed() {
     let (w, far) = three_boards();
     let refusal = "proj/1 is archived. Restore it before making changes.";
-    assert_eq!(printed(&w, &far, &["tell", "vm-a:proj/1", "hello"], "apart", "apart").0, format!("vm-a: {refusal}"));
+    assert_eq!(printed(&w, &far, &["tell", "vm-a:proj/1", "hello"], "apart", "apart").0, format!("vm-a:{refusal}"));
     let (text, _, _) = printed(&w, &far, &["tell", "vm-a:proj/1", "hello"], "apart", "none");
     assert!(text.starts_with("The board's machines changed while this ran") && references(&text).is_empty(), "{text}");
     // Two machines named vm-a: refused, never the first one's.

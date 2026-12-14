@@ -163,7 +163,8 @@ pub fn shown(text: &str) -> String { crate::remote::seen::changed().unwrap_or_el
 /// which this program shows after its name (`vm-a: proj/1 is archived`, remote/act.rs), is shown as it sent it: a
 /// machine of that name is one the command read, not one the registry has as it prints (remote/seen.rs).
 fn keyed(text: &str) -> String {
-    if let Some((label, _)) = text.split_once(": ").filter(|(l, _)| !l.is_empty() && !l.contains(|c: char| c.is_whitespace() || c == '/')) {
+    // Its name first, then its words (`vm-a: …`) or its task (`vm-a:web/1 is archived`, remote/act.rs: qualified).
+    if let Some((label, _)) = text.split_once(':').filter(|(l, _)| !l.is_empty() && !l.contains(|c: char| c.is_whitespace() || c == '/')) {
         if crate::remote::seen::was_named(label) { return text.to_string(); }
     }
     put_keys(text, &repo_keys())

@@ -221,7 +221,7 @@ pub fn door_with(what: &str, req: &Value, bytes: &[u8]) -> Res<Value> {
             let _actor = crate::who_speaks::resolution(crate::who_speaks::speaker());
             // The work settings of the machine that asked travel with the task it starts: they stand where this
             // machine's own "you" and its entry for the repo would. Board settings stay with each machine.
-            match req.s("action") {
+            act::with_id(&id.clone(), (|| match req.s("action") {
                 // A change to one of its own settings, from the asking side's task panel.
                 "set" => {
                     crate::limits::budget::settings([req.s("name")])?;
@@ -265,7 +265,7 @@ pub fn door_with(what: &str, req: &Value, bytes: &[u8]) -> Res<Value> {
                 }
                 "clear" => { let (cid, kept, ends) = archive::clear(&id)?; ok(crate::leftovers::then_say(&if kept.is_empty() { format!("{cid}: removed") } else { format!("{cid}: removed. Kept, so no work is lost: {}", kept.join(", ")) }, &ends.said())) }
                 other => Ok(json!({ "ok": false, "msg": format!("Unknown action {other}") })),
-            }
+            })())
         }
         "dispatch" => {
             let quote = req.b("about") && req.at("quote") != &json!(false);
