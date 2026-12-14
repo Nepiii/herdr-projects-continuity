@@ -123,7 +123,9 @@ herdr-projects update 0.3.1     # a given version
 
 - It puts the release in place of the downloaded program, in one step.
 - An open board and the keeper see the file change and load it by themselves ([the board's size](board-size.md)).
-- Pulling a newer plugin (`git pull`) does the same at the next command Herdr runs: `bin/run.sh` downloads that version.
+- Pulling the plugin (`git pull`) does not change the program: the versions are tags, and main's `Cargo.toml` stays at
+  the one a pull request last gave it ([releases](releases.md)). A first install, or one whose program is gone,
+  downloads the newest release (`bin/run.sh`); after that, `herdr-projects update` or the update timer brings the next.
 - A program you built yourself is updated with `git pull` and `cargo build --release`, never by a download.
 
 **The keeper updates itself.** Once the new file has stopped changing (a build still being linked is waited for), with
@@ -165,8 +167,9 @@ Every command Herdr runs for the plugin goes through `bin/run.sh`, which runs th
 
 1. a program built in this checkout (`target/release/herdr-projects`) that no source file is newer than;
 2. the downloaded one in `bin/`, when it is this checkout's version (`Cargo.toml`) or newer;
-3. that file, downloaded now from the project's GitHub release of this checkout's version: its checksum checked, put in
-   place in one step, one download at a time;
+3. that file, downloaded now from the project's newest GitHub release (or, when that one has no file for this platform
+   or cannot be learnt, the release of this checkout's version): its checksum checked, put in place in one step, one
+   download at a time;
 4. failing all that, an older build or an older download, with a line saying so. A download that failed is tried again
    ten minutes later, not on every command (each of Herdr's hooks would wait for it).
 

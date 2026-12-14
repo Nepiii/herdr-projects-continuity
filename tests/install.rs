@@ -237,3 +237,32 @@ fn real_programs_run_sh_downloads_once_and_runs_it() {
     // --fetch only gets the program.
     assert_eq!(run_sh(&b, &["--fetch"]), (0, String::new(), String::new()));
 }
+
+#[test]
+fn real_programs_run_sh_downloads_the_newest_release_not_the_checkouts_older_version() {
+    // main's Cargo.toml stays at the version a pull request last gave it: the releases go on without it (tag-release.sh)
+    let (b, _one) = scratch();
+    if std::process::Command::new("curl").arg("--version").output().is_err() { eprintln!("no curl here: skipped"); return; }
+    let p = plugin(&b, "0.3.0");
+    publish(&b, "0.3.0", "release 0.3.0");
+    publish(&b, "0.4.0", "release 0.4.0");
+    write(&b.join("rel/latest"), "v0.4.0\n"); // a folder of releases names its newest, as GitHub's releases/latest does
+    let (code, _, err) = run_sh(&b, &["--fetch"]);
+    assert!(code == 0 && err.contains("downloading herdr-projects 0.4.0"), "{err}");
+    assert_eq!(run_sh(&b, &["board"]).1, "release 0.4.0 board\n");
+    assert_eq!(read(&version_file(&p.join("bin").join(asset_name(here())))), "0.4.0\n");
+    // the newest has no file for this platform yet: the checkout's own version is downloaded
+    let (b, _one) = { drop(_one); scratch() };
+    plugin(&b, "0.3.0");
+    publish(&b, "0.3.0", "release 0.3.0");
+    write(&b.join("rel/latest"), "v0.4.0\n");
+    let (code, _, err) = run_sh(&b, &["--fetch"]);
+    assert!(code == 0 && err.contains("downloading herdr-projects 0.3.0"), "{err}");
+    assert_eq!(run_sh(&b, &["board"]).1, "release 0.3.0 board\n");
+    // a newest older than the checkout is not taken
+    let (b, _one) = { drop(_one); scratch() };
+    plugin(&b, "0.3.0");
+    publish(&b, "0.3.0", "release 0.3.0");
+    write(&b.join("rel/latest"), "v0.2.0\n");
+    assert_eq!(run_sh(&b, &["board"]).1, "release 0.3.0 board\n");
+}

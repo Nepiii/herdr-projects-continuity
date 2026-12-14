@@ -12,8 +12,8 @@
 # platform); by hand with `dry_run` it builds and checks every file but attaches nothing, to test the workflow itself.
 # Each file is `herdr-projects-<os>-<arch>` (os linux|macos, arch x86_64|aarch64) with its `.sha256` beside it:
 # bin/run.sh and `herdr-projects update` download exactly these names. The Linux files are static (musl), so they run
-# on any Linux. The tag must be the version in Cargo.toml and herdr-plugin.toml, or the run fails: run.sh asks for the
-# release named by Cargo.toml's version. Every job runs on one of GitHub's own runners, never on a machine of ours:
+# on any Linux. The tag must be the version in Cargo.toml and herdr-plugin.toml at the tag, or the run fails: the program
+# says that version, and `herdr-projects update` reads it. Every job runs on one of GitHub's own runners, never on a machine of ours:
 # Linux is ubuntu-latest (x86_64: the aarch64 file is built with zig, and not run), macOS is macos-latest (ARM64: both
 # files; the x86_64 one is not run). Each job's
 # name starts with its platform, `linux` or `macos`: install-release.sh finds its own platform's failures by that word.
