@@ -59,7 +59,8 @@ The severity says what the fault does:
   the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
   forms, or reduce the scope), with every form of the family the task's reviews named, each subject whole with its
   proof. A form is a finding as one review saw it, told apart by the print of its subject and its proof as they were
-  written, kept apart in one canonical JSON object (`formKey`), never by a cut or joined text: the same id and subject
+  written, kept apart in one canonical JSON object (each kept whole as `subjectWhole` and `proofWhole` when what the review
+  keeps of it is cut or put on one line, a proof in fields as its JSON), never by a cut or joined text: the same id and subject
   seen again with another proof is one more form, and a space and a line break make two. Each line shows the subject
   whole and the proof; when another form shows the same subject or the same proof though its whole one differs, the
   words around the first character where they differ follow, a line break shown as ⏎. The forms are read from the whole history of the task's reviews when

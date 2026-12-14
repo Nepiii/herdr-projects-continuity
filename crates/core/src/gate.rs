@@ -54,12 +54,12 @@ pub fn read_findings(list: &Value) -> Vec<Obj> {
         let mut out = obj(json!({ "id": line(f.at("id"), 16), "severity": if SEVERITIES.contains(&sev.as_str()) { sev } else { "major".into() },
             "subject": line(f.at("subject"), 400), "where": line(f.at("where"), 200), "proof": proof_line(&proof), "preexisting": f.at("preexisting") == &json!(true) }));
         // A subject or a proof not kept as it was written (cut short, put on one line, a proof in fields) keeps the whole
-        // one as written; the form's key is the print of both, as written (gate/reprises.rs).
+        // one as written: a form's key is the print of both (gate/reprises.rs). A note of a fault that was there before
+        // keeps nothing else: it is in no family.
         let raw = proof_raw(&proof);
-        if raw != out.s("proof") { out.put("proofWhole", raw); }
         let subject = text(f.at("subject"));
-        if subject != out.s("subject") { out.put("subjectWhole", subject.clone()); }
-        out.put("formKey", reprises::form_key(&subject, &proof));
+        if !out.b("preexisting") && raw != out.s("proof") { out.put("proofWhole", raw); }
+        if !out.b("preexisting") && subject != out.s("subject") { out.put("subjectWhole", subject); }
         let repete = line(f.at("repete"), 16);
         if !repete.is_empty() { out.put("repete", repete); }
         out

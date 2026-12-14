@@ -51,11 +51,9 @@ fn canonical(v: &Value) -> String {
         v => v.to_string(),
     }
 }
-/// What tells one form from another: the print of its subject and its proof as they were written, kept apart in one
-/// canonical JSON object, never joined by a separator.
-pub fn form_key(subject: &str, proof: &Value) -> String { sha1_smol::Sha1::from(canonical(&json!({ "subject": subject, "proof": proof }))).digest().to_string() }
-/// The key of a finding: kept when its verdict was read; for one read before, made from what was kept of it.
-fn print(f: &Value) -> String { if f.b("formKey") { f.t("formKey") } else { form_key(&subject(f), &json!(whole_proof(f))) } }
+/// What tells one form from another: the print of its subject and its proof as they were written (a proof in fields as
+/// its JSON), kept apart in one canonical JSON object, never joined by a separator.
+fn print(f: &Value) -> String { sha1_smol::Sha1::from(canonical(&json!({ "subject": subject(f), "proof": whole_proof(f) }))).digest().to_string() }
 /// Its whole subject and its whole proof, kept apart when they were not kept as written.
 fn subject(f: &Value) -> String { if f.b("subjectWhole") { f.t("subjectWhole") } else { f.t("subject") } }
 fn whole_proof(f: &Value) -> String { if f.b("proofWhole") { f.t("proofWhole") } else { f.t("proof") } }
