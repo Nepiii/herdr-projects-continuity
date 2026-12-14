@@ -50,7 +50,8 @@ pub fn waits_for(t: &Obj, activity: &str) -> &'static str {
         "asks" if t.at("dropped").is_object() => COORDINATOR,
         "asks" if t.s("kind") == "other" => "",
         "asks" if own_report(t) => JEAN,
-        "asks" if crate::chat_only::is_chat(t) || t.at("chat").is_object() => if asks_in_words(t.s("msg")) { JEAN } else { "" },
+        // A conversation waits for you at each of its stops: its next message is yours (docs/chat.md).
+        "asks" if crate::chat_only::is_chat(t) || t.at("chat").is_object() => JEAN,
         // A failure the board stopped on (a conflict with main its agent could not resolve): to send back.
         "asks" if t.at("failure").is_object() => COORDINATOR,
         "asks" => JEAN,

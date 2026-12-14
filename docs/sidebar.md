@@ -138,7 +138,7 @@ review               display_agent "agent · under review · R#2 PR#77 · 3m"   
 QA                   display_agent "agent · QA · R#1 · 3m"                                activity "qa"
 GitHub's checks      display_agent "board · waiting for GitHub CI · check, macos · PR#77 · 3m" activity "ci"
 merge, its turn      display_agent "board · waiting to merge · herdr-projects/84 goes first · 3m" activity "merge"
-asks you             display_agent "asks you · Sand or pebbles? · 3m ago"                 waiting "jean"
+asks you             display_agent "asks you · Sand or pebbles? · 3m ago"                 waiting "jean"  state_labels idle/done/unknown/blocked "needs you"
 went wrong           display_agent "went wrong · The check failed: 2 tests · 3m ago"       waiting "coordinator"
 ```
 
@@ -149,8 +149,8 @@ A task of another machine has them in that machine's Herdr: `herdr --machine VM 
 ## Who it waits for: the `waiting` token
 
 **A task's pane says who the task waits for, in the token `waiting`**, so that a sidebar plugin shows a question for
-you only where there is one. A turn that ended normally is not a question: a failed review the coordinator may settle,
-or a conversation whose last message is information, waits for no answer of yours. Written with `activity`, by the same
+you only where there is one. A failed review the coordinator may settle waits for no answer of yours; a conversation's
+stop always does (its next message is yours). Written with `activity`, by the same
 rules (only on the task's agent pane, absent rather than empty, written when it changes, again after a Herdr restart).
 
 | `waiting` | When |
@@ -158,12 +158,14 @@ rules (only on the task's agent pane, absent rather than empty, written when it 
 | `jean` | a real question or decision of yours: its agent's own `report --state blocked` (a question, a permission such as a database migration, a login), a plan or attempts to pick, a login the board needs, the reviewer asking you, the token limit (`limite-budget`), the agent's own dialog (a permission prompt); and, without `approve.coordinator yes`, a merge's yes (a risky one too) and a stop at the review limit |
 | `coordinator` | what a coordinator may settle: under `approve.coordinator yes`, a merge's yes (a risky one too, a failed review, a merge that failed or is behind main) and a stop at the review limit (`limite-revue`); whatever that setting says, a failure to send back (the check, setup, no summary, a conflict with main its agent could not resolve, another limit) and a dropped task to end |
 | `board` | something runs on it without its agent: the value of `activity` says what |
-| absent | nobody: its agent is at work, it waits on others or for its provider's limit to reset, it is to do, done or archived, it is a conversation whose last message asks nothing, or it is a stop no one asked for (an agent at rest with no report, a silent session, no progress) |
+| absent | nobody: its agent is at work, it waits on others or for its provider's limit to reset, it is to do, done or archived, or it is a stop no one asked for (an agent at rest with no report, a silent session, no progress) |
 
 - **An agent's report counts while it is the wait the task is in**: once you answered and a later turn ended with other
   words, it no longer does.
-- **A conversation** (chat only) waits for you when its agent's last line asks something (it ends with `?`), or when its
-  agent reported itself blocked. Its other stops have no `waiting`: your next message is welcome, not awaited.
+- **A conversation** (chat only) waits for you at each of its stops, whatever its last line says: a chat that
+  ended on information (`… Tu peux fermer cette session.`) still waits for you to answer or end it.
+- **A turn that ended on a question** with no report (its agent's last line ends with `?`) waits for you too: its row
+  says `asks you` with that line, and no longer `At rest, no report`.
 - **A value not in this list** may come in a later version: show it as waiting, with no question mark.
 
 ## When a sidebar plugin draws its own rows
@@ -195,6 +197,12 @@ entry: its space, its tab, its name.
   no state to Herdr. Telling Herdr a task is blocked would make Herdr stop watching the pane
   ([checked on Herdr](checked-on-herdr.md)). So a task that asks you has Herdr's done or idle dot, and the words beside
   it say exactly where it stands.
+- **Its status word says `needs you`** while the task waits for you (`waiting` is `jean`): the board relabels Herdr's
+  `idle`, `done`, `unknown` and `blocked` on the task's pane (`--state-label idle=needs you`, display only: Herdr goes on
+  reading the pane, and the dot stays Herdr's). Never a shell or an agent at rest for a task that waits for you, also
+  when its agent's program has ended and the pane is back at its shell. Cleared the moment it no longer waits for you;
+  `working` is never relabelled. A sidebar plugin such as herdr-radar draws it red, with its question mark, from
+  `waiting`.
 - **The cutting is Herdr's.** Herdr shares a row's width between its values and ends a cut one with `…`. At its default
   width of 26 cells a long row is cut; `sidebar_width = 36` under `[ui]` in Herdr's config shows more. Herdr keeps at
   most 80 characters of any value: the board cuts a longer line itself, with `…`.
