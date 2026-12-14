@@ -4,7 +4,7 @@
 use super::flags::Args;
 use crate::json::*;
 use crate::remote::everywhere::{key_there, lists};
-use crate::store::keys::{repo_keys, say_id, say_ids, tag_of};
+use crate::store::keys::{repo_keys, say_id, tag_of};
 
 /// Does a task go in this list: the archive or not, and the words looked for (its number and tag too: 134, #134,
 /// hsw-134), `named` the name it goes by.
@@ -22,8 +22,9 @@ pub fn list(tasks: Vec<Obj>, a: &Args, line: &dyn Fn(&Obj, &str, bool) -> String
     let local = |t: &Obj| format!("{me}:{}", say_id(t.s("id"), &keys));
     let mine: Vec<Obj> = tasks.into_iter().filter(|t| wanted(t, &format!("{} {}", tag_of(t.s("id"), &keys), local(t)), a, &q)).collect();
     let mut v: Vec<Value> = mine.iter().map(|t| { let mut b = brief(t); if let Some(o) = b.as_object_mut() { o.put("machine", me.clone()); } b }).collect();
-    // This machine's lines with its keys put in, as every command's words are; another machine's, as it sent them.
-    let mut lines: Vec<String> = mine.iter().map(|t| say_ids(&line(t, &local(t), false), &keys)).collect();
+    // This machine's lines named by its key, from the task's own id (`local`): never put in the words of a line, which
+    // can name another machine's task by its id there (`queued after vm-a:web/1`, after/far.rs: say).
+    let mut lines: Vec<String> = mine.iter().map(|t| line(t, &local(t), false)).collect();
     let mut silent_ones = vec![];
     for h in heard {
         match &h.answer {

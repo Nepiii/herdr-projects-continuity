@@ -175,6 +175,8 @@ so that a machine's name it read stands for another machine by the time it print
 machine, now in a clash), what it would print is refused instead: what it did is done, but its words could name
 another task. Look again (`herdr-projects machines`, `list`). A message another machine sent (`VM: web/1 is
 archived`) never gets this machine's keys put in its ids, and with `--json` an action's answer says its `machine`.
+A task of another machine named in this machine's words (`queued after VM:web/1`) keeps its id there, even where this
+machine has a repo of that name with a key: a line of `list` is named by its task's key, its words are left as they are.
 
 ## What waits for you on another machine
 
