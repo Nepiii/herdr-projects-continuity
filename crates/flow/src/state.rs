@@ -58,19 +58,25 @@ fn worked(t: &Obj, live: &Value) -> bool {
 }
 /// When herdr counted the agent's last turn as finished: when that count was first seen, else its reading.
 fn turn_end(t: &Obj) -> i64 { if t.at("last").has("compAt") { t.at("last").i("compAt") } else { t.at("last").i("at") } }
+/// Since when its agent is at rest: from when herdr first saw it in the state it is in now, never from an older count of
+/// finished turns.
+pub fn rest_since(t: &Obj) -> i64 { let l = t.at("last"); (if l.has("seqAt") { l.i("seqAt") } else { l.i("at") }).max(t.i("workedAt")).max(t.i("restAt")) }
 /// How long a task's agent has been at rest after its work, when that is longer than `board.stuckAfter` (`none`: never).
 pub fn stuck_for(t: &Obj, now: i64) -> Option<i64> {
     let after = crate::store::settings::values::ms(crate::store::settings::lookup::setting("board.stuckAfter", None).as_str().unwrap_or(""));
-    // From when herdr first saw it in the state it is in now (at rest), never from an older count of finished turns.
-    let l = t.at("last");
-    let since = (if l.has("seqAt") { l.i("seqAt") } else { l.i("at") }).max(t.i("workedAt")).max(t.i("restAt"));
+    let since = rest_since(t);
     (after > 0 && since > 0 && now - since > after).then(|| now - since)
 }
-/// At rest after its work. Its `ready` report taken soon: "Finishing". No report: nothing starts (flow/ready.rs). Past
-/// `board.stuckAfter`: stuck, and it needs you.
+/// At rest after its work. Its `ready` report taken soon: "Finishing". No report: nothing starts (flow/ready.rs); a turn
+/// that ended on a question needs you at once. Past `board.stuckAfter`: stuck, and it needs you.
 fn at_rest(t: &Obj, now: i64, out: &dyn Fn(&'static str, &dyn Fn(&mut Show)) -> Show) -> Show {
     if t.b("etaWake") { return out("working", &|_| {}); }
     let w = if crate::flow::ready::pending(t) { FINISHING } else { NO_REPORT };
+    // Its turn ended on a question, with no report: it waits for your answer (its last line is the question).
+    if w == NO_REPORT && crate::flow::sidebar_waits::asks_in_words(t.s("said")) {
+        let q = crate::store::tasks::one_line(t.s("said").trim().lines().last().unwrap_or(""), 2048);
+        return out("blocked", &|s| { s.kind = Some("question".into()); s.msg = q.clone(); });
+    }
     match stuck_for(t, now) {
         Some(age) => out("blocked", &|s| { s.msg = format!("{w} · stuck for {}", crate::shown::words::age(age)); s.stuck = true; }),
         None => out("working", &|s| s.msg = w.into()),

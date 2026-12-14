@@ -84,6 +84,11 @@ moves to **needs you**. Before that, it is told twice ([silent sessions](silent.
 last; or reply to the agent. Its saved conversation is still read, but only for what it said last and for an error that
 cut it off (a provider error, a lost login): those are told at once, as before.
 
+**A stop on a question is a wait, report or not.** When what its agent said last ends with `?`, the task moves to
+**needs you** at once, its row says `asks you` with that line, and herdr shows it as `needs you`: the agent should have
+reported `blocked`, but you are not left to find its question hours later. Your reply starts its next turn as for any
+wait.
+
 ## Waiting for someone else
 
 An agent that waits for a client or a colleague reports `--motif message-tiers --kind other`, with who and what
@@ -158,6 +163,31 @@ In the terminal, Tab moves among the buttons and Enter activates the focused but
 description, worktree, branch and settings. The agent's reply appears below the question while it is open.
 
 Older waits keep their original view. Where a suggestion is available, `Ctrl+Y` sends it.
+
+## After 5 minutes, the coordinator hears of it
+
+**A task that has waited for your answer for `needsYou.escalateAfter` (5 minutes unless you set another; `none`: never)
+is told to this machine's coordinator, once per wait**: the top-level Coordinator of the herdr session the task runs in,
+on the Mac and on the VM alike, a [chat-only task](chat.md) included, board open or closed (the keeper's tick). One
+message, under the board's name:
+
+```
+Board: PRJ-3 (Fix the login) has waited for the human for 5m: « Sand or pebbles? ». Its agent recommends: Sand: it
+drains better. approve.coordinator is not yes: do not answer it; it stands first in the human's needs you, and name it
+first the next time you speak to them.
+```
+
+- **Waits for you** is one test, the one that makes it red in herdr ([herdr's sidebar](sidebar.md#who-it-waits-for-the-waiting-token),
+  `waiting` is `jean`): its agent's own `blocked` report, a turn that ended on a question, a conversation's stop, a plan
+  or attempts to pick, a login. What a coordinator settles (a failed check, a dropped task) or what waits on someone
+  else is never told this way.
+- **What the coordinator may do** follows `approve.coordinator`. Under `yes` it answers itself, with `board tell <id>
+  "<answer>"`, what its rules let it answer, and says in one line what it answered; a real decision of yours (something
+  that cannot be undone, a message to someone outside, money) it leaves to you. Otherwise it answers nothing.
+- **Until you answer, the task stands first in needs you**, before the waits that were not told yet.
+- **Once per wait**: a new question (a new report, a new stop) is a new wait, told again after its own 5 minutes; the
+  same wait is never told twice. With no coordinator that can run here (`coordinator.agent none`), nothing is told.
+- A task of another machine is told by that machine's own board.
 
 ## A report saved early
 

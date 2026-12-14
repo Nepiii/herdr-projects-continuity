@@ -45,7 +45,8 @@ pub fn look(t: &Obj, rows: &[Obj], now: i64, after: i64) {
         if t.at("live").s("status") == "working" { let _ = update_wait(t.s("id"), 300, |t| { t.del("silent"); Ok(Change::Write) }); }
         return;
     }
-    if !owes(t) || super::at_limit(rows, t.s("agent"), now) { return; }
+    // Its turn ended on a question (state.rs: at_rest): it waits for the human, who is told instead (escalate.rs).
+    if !owes(t) || super::at_limit(rows, t.s("agent"), now) || crate::escalate::waits_for_you(t, now) { return; }
     let Some(since) = still_since(t) else { return };
     if since <= 0 || now - since < after { return; }
     let id = t.s("id");

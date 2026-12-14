@@ -1,13 +1,14 @@
 //! Who a task waits for, for herdr's sidebar: the `waiting` token on the task's pane, beside `activity`. `jean`: a real
-//! question or decision of the human's; `coordinator`: what a coordinator may settle; `board`: something runs without
-//! the agent (what `activity` names); none otherwise. Each answer follows the board's own rule on who may act
+//! question or decision of the human's (a conversation's stop too); `coordinator`: what a coordinator may settle;
+//! `board`: something runs without the agent (what `activity` names); none otherwise. `jean` is also the one test of
+//! "this task waits for the human" for herdr's state labels (flow/sidebar.rs) and the escalation (escalate.rs). Each answer follows the board's own rule on who may act
 //! (finish/coordinator_yes.rs, finish/review_limit.rs, limits/budget.rs, actions/closing.rs). The token's contract, for
 //! a sidebar plugin that draws it: docs/sidebar.md.
 use crate::finish::coordinator_yes::SETTING;
 use crate::json::*;
 use crate::store::settings::lookup::setting_text;
 
-/// The values of `waiting`. Empty: it waits for nobody (at work, waiting on others, a conversation that only informs).
+/// The values of `waiting`. Empty: it waits for nobody (at work, waiting on others, at rest with no report).
 pub mod waiting {
     /// A real question or decision of the human's.
     pub const JEAN: &str = "jean";
@@ -24,8 +25,9 @@ fn yours_or_its() -> &'static str { if setting_text(SETTING, None) == "yes" { CO
 /// Its agent's own `blocked` report is the wait it is in now: an agent's report has `at` (the board's motifs have none),
 /// and the task still shows its words (a later turn's last message replaced them).
 fn own_report(t: &Obj) -> bool { t.at("blocked").b("at") && t.at("blocked").s("msg") == t.s("msg") }
-/// A conversation's last message asks something (a chat's turn end keeps its last line as the task's words).
-fn asks_in_words(msg: &str) -> bool { msg.trim_end_matches(|c: char| c.is_whitespace() || "*_)»\"'".contains(c)).ends_with('?') }
+/// A message that asks something: its last line ends with a question mark (a chat's turn end keeps its last line as the
+/// task's words; an agent's last message is its `said`).
+pub fn asks_in_words(msg: &str) -> bool { msg.trim_end_matches(|c: char| c.is_whitespace() || "*_)»\"'".contains(c)).ends_with('?') }
 
 /// `t`: the task as the board shows it (its own fields, with `state` and `kind`). `activity`: what runs on it without
 /// its agent (flow/sidebar_stage.rs).
@@ -54,6 +56,8 @@ pub fn waits_for(t: &Obj, activity: &str) -> &'static str {
         "asks" => JEAN,
         // Its agent waits in a dialog of its own (a permission prompt): only you answer it.
         "working" if t.s("kind") == "permission" || t.b("plain") => JEAN,
+        // Its agent's turn ended on a question, with no report (state.rs: at_rest): it waits for your answer.
+        "working" if t.s("state") == "blocked" && t.s("kind") == "question" => JEAN,
         _ => "",
     }
 }
