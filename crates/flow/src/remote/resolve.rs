@@ -48,7 +48,7 @@ pub fn acted_on(name: &str, all: &[Machine]) -> Res<Option<Machine>> {
 /// The line that names a machine in a clash, which was not asked.
 pub fn unasked(label: &str, why: &str) -> String { format!("{label} was not asked: {why}") }
 
-/// How a refusal of a name on several machines starts, each id with its machine after it (tests/cli_rest/same_task.rs).
+/// How a refusal of a name on several machines starts, each id with its machine after it.
 pub const SEVERAL: &str = "That name is on several machines: ";
 /// The task `r` names, for a reading. With a machine (`vm-a:WEB-3`): that machine's. Alone: this machine's when it has
 /// one, else the one other machine's that has it; several: refused, each id said with its machine.
