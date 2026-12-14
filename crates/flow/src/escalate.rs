@@ -20,9 +20,12 @@ pub fn since(t: &Obj) -> i64 {
     t.i("at").max(t.at("blocked").i("at")).max(rest)
 }
 /// `t`: a task as the board shows it. Does it wait for the human's answer now?
+/// The same test as herdr's `needs you` label (flow/sidebar_entry.rs): it waits for the human, under needs you (a
+/// merge's yes, ready to approve, is the task news' to tell).
 pub fn waits_for_you(t: &Obj, now: i64) -> bool {
-    let activity = crate::flow::sidebar_stage::stage_of(&crate::shown::states::as_row(t), now).activity;
-    waits_for(t, activity) == JEAN
+    let row = crate::shown::states::as_row(t);
+    let activity = crate::flow::sidebar_stage::stage_of(&row, now).activity;
+    waits_for(t, activity) == JEAN && crate::shown::states::group_of(&row) == "needs you"
 }
 /// Told to its coordinator for this wait, and still not answered: it stands first in needs you.
 pub fn first_in_line(r: &Obj) -> bool { r.i("escalated") > 0 && r.i("escalated") == since(r) && crate::shown::states::group_of(r) == "needs you" }
@@ -34,38 +37,53 @@ fn question_of(t: &Obj) -> String {
 }
 /// Its agent's recommendation for this wait (actions/filing.rs keeps it with the words it came with).
 fn suggestion_of(t: &Obj) -> String { let s = t.at("suggest"); if s.b("text") && s.s("msg") == t.s("msg") { one_line(s.s("text"), 200) } else { String::new() } }
-/// The message: `Board: PRJ-3 (Login) has waited for the human for 5m: « … ». Its agent recommends: … .` and what the
-/// coordinator may do with it, by `approve.coordinator`.
-pub fn words_of(t: &Obj, waited: i64) -> String {
+/// One wait in the message: `PRJ-3 (Login) has waited for the human for 5m: « … ». Its agent recommends: … .`
+pub fn item_of(t: &Obj, waited: i64) -> String {
     let rec = suggestion_of(t);
     let rec = if rec.is_empty() { "Its agent gave no recommendation.".to_string() } else { format!("Its agent recommends: {rec}") };
-    let id = crate::store::keys::say_id(t.s("id"), &crate::store::keys::repo_keys());
-    let may = if crate::store::settings::lookup::setting_text(crate::finish::coordinator_yes::SETTING, None) == "yes" {
-        format!("approve.coordinator is yes: if the answer is yours to give under your rules, give it yourself now (board tell {id} \"<answer>\") and say in one line what you answered; if it is a real decision of the human's, leave it: it stands first in their needs you.")
+    format!("{} has waited for the human for {}: « {} ». {rec}", name_of(t), crate::shown::words::age(waited), question_of(t))
+}
+/// What the coordinator may do with them, by `approve.coordinator`.
+fn may() -> &'static str {
+    if crate::store::settings::lookup::setting_text(crate::finish::coordinator_yes::SETTING, None) == "yes" {
+        "approve.coordinator is yes: answer yourself each one whose answer is yours to give under your rules (board tell <id> \"<answer>\") and say in one line what you answered; leave a real decision of the human's: it stands first in their needs you."
     } else {
-        "approve.coordinator is not yes: do not answer it; it stands first in the human's needs you, and name it first the next time you speak to them.".to_string()
-    };
-    format!("{WORDS} {} has waited for the human for {}: « {} ». {rec} {may}", name_of(t), crate::shown::words::age(waited), question_of(t))
+        "approve.coordinator is not yes: answer none of them; they stand first in the human's needs you, and name them first the next time you speak to them."
+    }
+}
+/// The message, every wait of one pass in it: one sentence for one, a line each for several.
+pub fn words_of(items: &[String]) -> String {
+    match items { [one] => format!("{WORDS} {one} {}", may()), _ => format!("{WORDS} {} tasks have waited for the human:\n{}\n{}", items.len(), items.iter().map(|i| format!("- {i}")).collect::<Vec<_>>().join("\n"), may()) }
 }
 /// Is this task this herdr session's to tell (its pane is in it; one with no pane is the session the keeper runs in)?
 fn ours(t: &Obj, socket: &str) -> bool {
     let s = t.at("link").s("socket");
     if s.is_empty() { same_socket(socket, &current_socket()) } else { same_socket(s, socket) }
 }
-/// The keeper's pass, over the tasks as the board shows them (attempts included).
+/// The keeper's pass, over the tasks as the board shows them (attempts included): every wait due, in one message, so
+/// that waits from before this version (or a keeper that was off) come as one turn of the coordinator, not one each.
 pub fn pass(socket: &str, tasks: &[Obj], now: i64) {
     let wait = after();
     if wait <= 0 { return; }
+    let due: Vec<(&Obj, i64)> = tasks.iter().filter(|t| !t.b("host") && !t.b("archivedAt") && ours(t, socket) && waits_for_you(t, now))
+        .map(|t| (t, since(t))).filter(|(t, at)| *at > 0 && now - at >= wait && t.i("escalated") != *at).collect();
+    if due.is_empty() { return; }
     let co = Co::top(socket);
-    for t in tasks {
-        if t.b("host") || t.b("archivedAt") || !ours(t, socket) || !waits_for_you(t, now) { continue; }
-        let at = since(t);
-        if at <= 0 || now - at < wait || t.i("escalated") == at { continue; }
-        // No coordinator can run here (coordinator.agent none): nobody to tell; the task still stands in needs you.
-        // Where herdr cannot be found from here the words would wait unsent in its queue: the keeper that finds it tells.
-        if !crate::herdr::cli::found() || !startable(&co, &crate::coordinator::state::get(&co).unwrap_or_default()) { continue; }
-        let text = words_of(t, now - at);
-        if crate::coordinator::requests::send(&crate::coordinator::state::home(&co), &text, false, "", &co).is_err() { continue; }
-        let _ = update(t.s("id"), |x| { x.put("escalated", at); Ok(Change::Write) });
-    }
+    // No coordinator can run here (coordinator.agent none): nobody to tell; the tasks still stand in needs you. Where
+    // herdr cannot be found from here the words would wait unsent in its queue: the keeper that finds it tells.
+    if !crate::herdr::cli::found() || !startable(&co, &crate::coordinator::state::get(&co).unwrap_or_default()) { return; }
+    let text = words_of(&due.iter().map(|(t, at)| item_of(t, now - at)).collect::<Vec<_>>());
+    if queue(&co, &text).is_err() { return; }
+    for (t, at) in due { let _ = update(t.s("id"), |x| { x.put("escalated", at); Ok(Change::Write) }); }
+}
+/// Into its queue as the board's words (not the human's: its `last` stays theirs), its program started if need be.
+fn queue(co: &Co, text: &str) -> crate::err::Res<()> {
+    crate::coordinator::state::change(co, |c| {
+        let mut q = c.arr("queue").to_vec();
+        q.push(json!({ "id": crate::util::uuid(), "text": text, "said": text, "escalation": true, "at": crate::clock::now() }));
+        c.put("queue", q); c.put("error", ""); c.put("stopped", false);
+        true
+    })?;
+    crate::coordinator::requests::kick(co);
+    Ok(())
 }

@@ -155,7 +155,7 @@ rules (only on the task's agent pane, absent rather than empty, written when it 
 
 | `waiting` | When |
 |---|---|
-| `jean` | a real question or decision of yours: its agent's own `report --state blocked` (a question, a permission such as a database migration, a login), a plan or attempts to pick, a login the board needs, the reviewer asking you, the token limit (`limite-budget`), the agent's own dialog (a permission prompt); and, without `approve.coordinator yes`, a merge's yes (a risky one too) and a stop at the review limit |
+| `jean` | a real question or decision of yours: its agent's own `report --state blocked` (a question, a permission such as a database migration, a login), a plan or attempts to pick, a login the board needs, the reviewer asking you, the token limit (`limite-budget`), the agent's own dialog (a permission prompt), a turn that ended on a question with no report, a conversation's stop; and, without `approve.coordinator yes`, a merge's yes (a risky one too) and a stop at the review limit |
 | `coordinator` | what a coordinator may settle: under `approve.coordinator yes`, a merge's yes (a risky one too, a failed review, a merge that failed or is behind main) and a stop at the review limit (`limite-revue`); whatever that setting says, a failure to send back (the check, setup, no summary, a conflict with main its agent could not resolve, another limit) and a dropped task to end |
 | `board` | something runs on it without its agent: the value of `activity` says what |
 | absent | nobody: its agent is at work, it waits on others or for its provider's limit to reset, it is to do, done or archived, or it is a stop no one asked for (an agent at rest with no report, a silent session, no progress) |
@@ -197,12 +197,13 @@ entry: its space, its tab, its name.
   no state to Herdr. Telling Herdr a task is blocked would make Herdr stop watching the pane
   ([checked on Herdr](checked-on-herdr.md)). So a task that asks you has Herdr's done or idle dot, and the words beside
   it say exactly where it stands.
-- **Its status word says `needs you`** while the task waits for you (`waiting` is `jean`): the board relabels Herdr's
-  `idle`, `done`, `unknown` and `blocked` on the task's pane (`--state-label idle=needs you`, display only: Herdr goes on
-  reading the pane, and the dot stays Herdr's). Never a shell or an agent at rest for a task that waits for you, also
-  when its agent's program has ended and the pane is back at its shell. Cleared the moment it no longer waits for you;
-  `working` is never relabelled. A sidebar plugin such as herdr-radar draws it red, with its question mark, from
-  `waiting`.
+- **Its status word says `needs you`** while the task waits for you under **needs you** (`waiting` is `jean`): the
+  board relabels Herdr's `idle`, `done`, `unknown` and `blocked` on the task's pane (`--state-label idle=needs you`,
+  display only: Herdr goes on reading the pane, and the dot stays Herdr's), never at rest for a task that waits for
+  you. Cleared the moment it no longer waits for you; `working` is never relabelled, and neither is a merge's yes
+  (`ready to approve`, which has its own words). A sidebar plugin such as herdr-radar draws it red, with its question
+  mark, from `waiting`. A pane whose agent's program has ended has no agent row in herdr-radar: there the task's row
+  on the board, and the coordinator after 5 minutes ([waiting for you](waiting-for-you.md#after-5-minutes-the-coordinator-hears-of-it)), say it.
 - **The cutting is Herdr's.** Herdr shares a row's width between its values and ends a cut one with `…`. At its default
   width of 26 cells a long row is cut; `sidebar_width = 36` under `[ui]` in Herdr's config shows more. Herdr keeps at
   most 80 characters of any value: the board cuts a longer line itself, with `…`.

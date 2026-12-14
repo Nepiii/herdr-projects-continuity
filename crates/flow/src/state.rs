@@ -72,10 +72,11 @@ pub fn stuck_for(t: &Obj, now: i64) -> Option<i64> {
 fn at_rest(t: &Obj, now: i64, out: &dyn Fn(&'static str, &dyn Fn(&mut Show)) -> Show) -> Show {
     if t.b("etaWake") { return out("working", &|_| {}); }
     let w = if crate::flow::ready::pending(t) { FINISHING } else { NO_REPORT };
-    // Its turn ended on a question, with no report: it waits for your answer (its last line is the question).
+    // Its turn ended on a question, with no report: it waits for your answer (its last line is the question). As a stop
+    // past `board.stuckAfter`, the yes key still finishes it as it is.
     if w == NO_REPORT && crate::flow::sidebar_waits::asks_in_words(t.s("said")) {
         let q = crate::store::tasks::one_line(t.s("said").trim().lines().last().unwrap_or(""), 2048);
-        return out("blocked", &|s| { s.kind = Some("question".into()); s.msg = q.clone(); });
+        return out("blocked", &|s| { s.kind = Some("question".into()); s.msg = q.clone(); s.stuck = true; });
     }
     match stuck_for(t, now) {
         Some(age) => out("blocked", &|s| { s.msg = format!("{w} · stuck for {}", crate::shown::words::age(age)); s.stuck = true; }),

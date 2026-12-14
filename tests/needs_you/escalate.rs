@@ -33,7 +33,7 @@ fn a_question_unanswered_for_5_minutes_is_told_to_the_coordinator_once_with_its_
     let tag = sw::store::keys::say_id(&id, &sw::store::keys::repo_keys());
     assert!(said[0].starts_with("Board:") && said[0].contains(&format!("{tag} (Fix the login) has waited for the human for 6m")), "{}", said[0]);
     assert!(said[0].contains("« Sand or pebbles? »") && said[0].contains("Its agent recommends: Sand: it drains better."), "{}", said[0]);
-    assert!(said[0].contains("approve.coordinator is not yes: do not answer it"), "{}", said[0]);
+    assert!(said[0].contains("approve.coordinator is not yes: answer none of them"), "{}", said[0]);
     // Once per wait: told again only for a new question.
     end_turn(&w, &top(&w)); minutes(10); pass(&w); pass(&w);
     assert_eq!(told(&w).len(), 1);
@@ -56,8 +56,7 @@ fn under_approve_coordinator_yes_the_coordinator_is_told_to_answer_it_itself_and
     minutes(6); pass(&w);
     let said = told(&w);
     assert_eq!(said.len(), 1, "{said:?}");
-    let tag = sw::store::keys::say_id(&id, &sw::store::keys::repo_keys());
-    assert!(said[0].contains(&format!("give it yourself now (board tell {tag} \"<answer>\")")), "{}", said[0]);
+    assert!(said[0].contains("approve.coordinator is yes: answer yourself each one whose answer is yours to give under your rules (board tell <id> \"<answer>\")"), "{}", said[0]);
     let rules = sw::coordinator::rules::rules_of(&top(&w), "board");
     assert!(rules.contains("has waited for the human for"), "the rules name the message");
 }
@@ -94,6 +93,59 @@ fn a_wait_the_coordinator_settles_another_machines_task_or_the_setting_at_none_t
     minutes(60); pass(&w);
     assert!(told(&w).is_empty(), "{:?}", told(&w));
     cli(&["set", "needsYou.escalateAfter", "2m"]).unwrap();
-    pass(&w); end_turn(&w, &top(&w)); tick(&w);
-    assert_eq!(told(&w).len(), 2, "both waits of this machine past 2m: {:?}", told(&w));
+    pass(&w);
+    let said = told(&w);
+    assert_eq!(said.len(), 1, "both waits of this machine past 2m, in one message: {said:?}");
+    assert!(said[0].contains("2 tasks have waited for the human:\n- ") && said[0].contains("(On the VM)") && said[0].contains("(Mine)"), "{}", said[0]);
+}
+
+#[test]
+fn many_old_waits_come_as_one_message_and_the_humans_last_words_stay_theirs() {
+    let w = pilot_world();
+    // The human spoke to it once.
+    sw::coordinator::requests::send(&w.root, "hello", false, "", top(&w)).unwrap();
+    tick(&w); end_turn(&w, &top(&w)); tick(&w);
+    // Old conversations that ended long before this version, and one question.
+    let ids: Vec<String> = (1..=4).map(|n| { let id = w.add(&format!("Mac request {n}")); sw::store::tasks::set(&id, json!({ "stage": "asks", "kind": "question", "chatOnly": true, "msg": format!("Request {n} is done.") })).unwrap(); id }).collect();
+    minutes(60 * 24 * 10);
+    pass(&w);
+    let said = told(&w);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("Board: 4 tasks have waited for the human:") && ids.iter().all(|id| said[0].contains(&format!("{} (", sw::store::keys::say_id(id, &sw::store::keys::repo_keys())))), "{}", said[0]);
+    assert_eq!(sw::coordinator::state::get(&top(&w)).unwrap().s("last"), "hello");
+    end_turn(&w, &top(&w)); pass(&w); pass(&w);
+    assert_eq!(told(&w).len(), 1, "told once");
+}
+
+#[test]
+fn a_chat_answered_that_stops_again_is_a_new_wait_and_a_told_wait_stands_first_in_needs_you_on_the_board() {
+    let w = pilot_world();
+    let older = w.add("Older question");
+    let chat = w.add("Mac request · veille");
+    let stop = |msg: &str| sw::store::tasks::set(&chat, json!({ "stage": "asks", "kind": "question", "chatOnly": true, "msg": msg })).unwrap();
+    let order = |w: &World| { let mut b = common::board::open(&w.root, 40); b.load(); let text = b.screen(140).join("\n"); (text.find("Mac request").unwrap_or(usize::MAX), text.find("Older question").unwrap_or(usize::MAX), text) };
+    stop("La demande est terminée.");
+    minutes(3);
+    asks(&older, "Which colour?", "");
+    let (c, o, text) = order(&w);
+    assert!(o < c, "before: the board's own order {text}");
+    // The chat has waited 6m, the question 3m: only the chat is told, and it stands first in needs you.
+    minutes(3); pass(&w);
+    assert_eq!(told(&w).len(), 1);
+    let (c, o, text) = order(&w);
+    assert!(c < o, "after: {text}");
+    // Answered: it works again; it stops again: a new wait, told again after its own 5 minutes.
+    sw::store::tasks::set(&chat, json!({ "stage": "working" })).unwrap();
+    minutes(1);
+    stop("Fait. Autre chose ?");
+    assert!(!sw::escalate::first_in_line(&row(&chat)));
+    // 4m later the older question is past its 5m (told), the chat's new stop is not yet.
+    end_turn(&w, &top(&w)); minutes(4); pass(&w);
+    let said = told(&w);
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said[1].contains("« Which colour? »") && !said[1].contains("Autre chose"), "{}", said[1]);
+    end_turn(&w, &top(&w)); minutes(2); pass(&w);
+    let said = told(&w);
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert!(said[2].contains("« Fait. Autre chose ? »"), "{}", said[2]);
 }

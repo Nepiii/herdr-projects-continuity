@@ -35,8 +35,10 @@ fn herdrs_status_is_relabelled_only_for_a_wait_of_jeans_and_cleared_otherwise() 
     let b = base(&w);
     let own = json!({ "stage": "asks", "state": "blocked", "kind": "question", "msg": "Sand or pebbles?", "note": "Sand or pebbles?", "blocked": { "at": 5, "n": 1, "kind": "question", "msg": "Sand or pebbles?" } });
     assert!(labelled(&args(&with(&b, own))));
-    // A coordinator's to settle, at work, waiting on others: herdr's own words, no label of the board's.
+    // A coordinator's to settle, at work, waiting on others, and a merge's yes (yours, but `ready to approve`, not needs
+    // you): herdr's own words, no label of the board's.
     for patch in [
+        json!({ "stage": "approval", "state": "blocked", "kind": "permission" }),
         json!({ "stage": "failed", "state": "error", "failure": { "title": "The check failed: 2 tests" } }),
         json!({ "stage": "working", "state": "working", "note": "Reading" }),
         json!({ "stage": "asks", "state": "blocked", "kind": "other", "msg": "Waits for the client", "blocked": { "at": 5, "kind": "other", "msg": "Waits for the client" } }),
@@ -69,7 +71,7 @@ fn a_turn_that_ended_on_a_question_with_no_report_needs_you_and_one_that_informs
 }
 
 #[test]
-fn an_agent_whose_turn_ended_on_a_question_is_not_told_again_by_the_silent_session_reminder() {
+fn an_agent_whose_turn_ended_on_a_question_is_not_told_again_by_the_silent_reminder_and_the_yes_key_still_finishes_it() {
     let w = world_with(Opts { repo: true, settings: json!({ "worker.agent": "claude", "review.when": "never" }), ..Default::default() });
     sw::clock::set(Some(sw::clock::now()));
     let turn = json!({ "note": "Did it.", "hook": true, "ready": false });
@@ -89,4 +91,11 @@ fn an_agent_whose_turn_ended_on_a_question_is_not_told_again_by_the_silent_sessi
     let keep = || { sw::keeper::tick_once(&w.socket, false); sw::runner::drain_jobs(&|j, id, x| { sw::jobs::run_job(j, id, x); flush(); }); flush(); };
     keep(); sw::clock::advance(16 * 60_000); keep(); keep();
     assert!(!prompts(&w, &pane).iter().any(|p| p.starts_with("Board: no turn")), "{:?}", prompts(&w, &pane));
+    // The yes key still finishes it as it is, with what its agent said last (as a stop past board.stuckAfter).
+    let mut b = common::board::open(&w.root, 34);
+    b.s.sel = id.clone(); b.load();
+    let text = b.screen(140).join("\n");
+    assert!(text.contains("On archive les anciens ?") && text.contains(&format!("{} finish with what its agent said last", sw::board::keys::key_name("yes"))), "{text}");
+    b.press(&["ctrl+l"]);
+    assert_ne!(settle(&id).s("stage"), "working");
 }

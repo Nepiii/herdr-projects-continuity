@@ -108,7 +108,7 @@ fn herdrs_sidebar_every_stage_the_entrys_three_rows_are_the_board_rows_number_an
     // (The Rust entry takes the state's words as the Coordinator's sidebar has them: coordinator_stands.)
     let stands = |state: &str| sw::status_words::coordinator_stands(state, "");
     let c = coordinator_entry(&stands("idle"), 0, "Done.\nBoth tasks are added.");
-    assert_eq!(c, Entry { name: "Coordinator".into(), place: "Coordinator · idle".into(), stands: "Coordinator · idle".into(), age: String::new(), line: "Done. Both tasks are added.".into(), progress: String::new(), activity: String::new(), since: 0, waiting: String::new() });
+    assert_eq!(c, Entry { name: "Coordinator".into(), place: "Coordinator · idle".into(), stands: "Coordinator · idle".into(), age: String::new(), line: "Done. Both tasks are added.".into(), progress: String::new(), activity: String::new(), since: 0, waiting: String::new(), label: String::new() });
     assert_eq!(coordinator_entry(&stands("working"), 2, "").stands, "Coordinator · working · 2 messages wait to be sent");
     assert_eq!(coordinator_entry(&stands("blocked"), 0, "").stands, "Coordinator · asks you");
 }

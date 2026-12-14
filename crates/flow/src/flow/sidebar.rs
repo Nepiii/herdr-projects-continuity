@@ -21,13 +21,13 @@ const SOURCE: &str = "plugin:herdr-projects";
 fn token(name: &str, value: &str) -> Vec<String> { if value.is_empty() { args(&["--clear-token", name]) } else { vec!["--token".into(), format!("{name}={value}")] } }
 /// Row 2 as herdr keeps it: where the task stands, then the row's time, last, so that it is the first thing cut.
 pub fn shown_name(e: &Entry) -> String { [e.stands.clone(), e.age.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ").chars().take(80).collect() }
-/// herdr's statuses a task that waits for you is shown as `needs you` in, never as at rest: all but working (its agent
-/// at work again is herdr's to say).
+/// herdr's statuses a task that waits for you under needs you is shown as `needs you` in, never as at rest: all but
+/// working (its agent at work again is herdr's to say).
 pub const NEEDS_YOU_LABELS: [&str; 4] = ["idle", "done", "unknown", "blocked"];
 pub fn pane_args(e: &Entry, title: &str) -> Vec<String> {
     // It waits for you: herdr's own status word says so too (display only: herdr goes on reading the agent's screen).
     // Set or cleared, never both in one call: herdr refuses that ("cannot set and clear the same metadata field").
-    let mut a = if e.waiting == super::sidebar_waits::waiting::JEAN { NEEDS_YOU_LABELS.iter().flat_map(|st| ["--state-label".to_string(), format!("{st}={}", crate::status_words::words::NEEDS)]).collect() } else { args(&["--clear-state-labels"]) };
+    let mut a = if !e.label.is_empty() { NEEDS_YOU_LABELS.iter().flat_map(|st| ["--state-label".to_string(), format!("{st}={}", e.label)]).collect() } else { args(&["--clear-state-labels"]) };
     a.extend(["--display-agent".to_string(), shown_name(e)]);
     if !title.is_empty() { a.extend(["--title".to_string(), title.to_string()]); }
     a.extend(token("summary", &e.line)); a.extend(token("progress", &e.progress)); a.extend(args(&["--clear-token", "eta"]));
