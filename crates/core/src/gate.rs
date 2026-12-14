@@ -23,11 +23,13 @@ fn empty(v: &Value) -> bool {
     match v { Value::Null => true, Value::String(s) => s.trim().is_empty(), Value::Array(a) => a.iter().all(empty), Value::Object(o) => o.values().all(empty), _ => false }
 }
 /// A proof as one line: what was run (`ran`) and what was observed (`saw`); one in another shape as it was written.
-fn proof_line(proof: &Value) -> String {
-    let Some(o) = proof.as_object() else { return line(if empty(proof) { &Value::Null } else { proof }, 600) };
+fn proof_line(proof: &Value) -> String { proof_cut(proof, 600) }
+/// The same, each part cut at `max` characters.
+fn proof_cut(proof: &Value, max: usize) -> String {
+    let Some(o) = proof.as_object() else { return line(if empty(proof) { &Value::Null } else { proof }, max) };
     if empty(proof) { return String::new(); }
-    if o.iter().any(|(k, v)| !matches!(k.as_str(), "ran" | "saw") || v.is_array() || v.is_object()) { return line(proof, 600); }
-    [line(proof.at("ran"), 600), line(proof.at("saw"), 600)].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" → ")
+    if o.iter().any(|(k, v)| !matches!(k.as_str(), "ran" | "saw") || v.is_array() || v.is_object()) { return line(proof, max); }
+    [line(proof.at("ran"), max), line(proof.at("saw"), max)].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" → ")
 }
 /// The findings of a review of work: those that count, and those set aside because their proof is empty. A proof in
 /// another shape than the one asked for is a proof. A note on a fault from before holds nothing back: it stays a note. An
@@ -43,8 +45,12 @@ fn unmet() -> Obj { obj(json!({ "id": "meets", "severity": "critical", "subject"
 pub fn read_findings(list: &Value) -> Vec<Obj> {
     list.as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().filter(|f| f.is_object() && !line(f.at("subject"), 1).is_empty()).map(|f| {
         let sev = text(f.at("severity")).trim().to_lowercase();
+        let proof = if empty(f.at("proof")) { json!({ "ran": f.at("ran"), "saw": f.at("saw") }) } else { f.at("proof").clone() };
         let mut out = obj(json!({ "id": line(f.at("id"), 16), "severity": if SEVERITIES.contains(&sev.as_str()) { sev } else { "major".into() },
-            "subject": line(f.at("subject"), 400), "where": line(f.at("where"), 200), "proof": proof_line(&if empty(f.at("proof")) { json!({ "ran": f.at("ran"), "saw": f.at("saw") }) } else { f.at("proof").clone() }), "preexisting": f.at("preexisting") == &json!(true) }));
+            "subject": line(f.at("subject"), 400), "where": line(f.at("where"), 200), "proof": proof_line(&proof), "preexisting": f.at("preexisting") == &json!(true) }));
+        // A proof cut short keeps the print of the whole one, so that two that differ only past the cut stay two forms.
+        let whole = proof_cut(&proof, usize::MAX);
+        if whole != out.s("proof") { out.put("proofSum", sha1_smol::Sha1::from(&whole).digest().to_string()); }
         let repete = line(f.at("repete"), 16);
         if !repete.is_empty() { out.put("repete", repete); }
         out

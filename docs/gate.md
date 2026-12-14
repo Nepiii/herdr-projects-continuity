@@ -59,13 +59,17 @@ The severity says what the fault does:
   the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
   forms, or reduce the scope), with every form of the family the task's reviews named, each subject whole with its
   proof: a form is a finding as one review saw it, so the same id and subject seen again with another proof is one more
-  form. The forms are read from the whole history of the task's reviews when the findings are sent, a review saved
+  form. A proof cut short when the verdict is read keeps the print of the whole one (`proofSum`), and two forms are told
+  apart by it, never by the cut text. The forms are read from the whole history of the task's reviews when the findings are sent, a review saved
   before this rule included. From its third reprise, nothing goes back by itself, in every mode (`review.rounds 0` too): the task stops
   under `limite-revue` with that reason (`the fault of F4 came back 3 times: …`). A restart is taken only with a
   reduced scope or a question, given as its note (`herdr-projects retry <id> "<the scope, or the question>"`), from
   you or from a coordinator under `approve.coordinator yes`; `retry`, `Ctrl+R` or a fix sent with no note are refused.
-  A reply to the task is taken as that note. The note's meaning is not read. Nothing automatic wakes the task: main is
-  only tried, never merged in, and a conflict with it is noted and waits for the restart. The family's next reprise stops the task again: the count is read from the task's reviews, and no restart sets it
+  A reply to the task is taken as that note. The note's meaning is not read. The stop is a field of its own on the task
+  (`familyStop`), which no poll, sync or other stop writes over; one guard, called by everything that starts or wakes
+  the agent (delegate, retry, tell, review, fix, a sync with main, a poll of CI or the pull request, the keeper's
+  restarts, every text delivered to it), refuses while it is set, and only the restart with its note takes it away.
+  Main is only tried, never merged in, and a conflict with it is noted and waits for the restart. The family's next reprise stops the task again: the count is read from the task's reviews, and no restart sets it
   back. A token limit reached at the same review, exactly at it too, never ends a report whose review still holds it
   back: it waits under that motif, or with its findings kept.
 - **Rule → control.** "A family back a second time changes the structure; a third time stops the task" is held by

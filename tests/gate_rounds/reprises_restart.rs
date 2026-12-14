@@ -145,3 +145,58 @@ fn a_form_is_each_review_of_it_the_same_id_and_subject_with_another_proof_includ
     let p = last_prompt(&w, &id);
     assert!(p.contains("Forms already seen:\n  - F1: the store code is lost (proof: as a Markdown link)\n  - F1: the store code is lost (proof: as an HTML tag)\n"), "{p}");
 }
+
+/// Every way to start or wake the agent, with no note: none goes through while the family's stop is held, whoever
+/// asks, after any other stop has written over the task's motif too; the restart with its note alone does.
+#[test]
+fn while_a_familys_stop_is_held_nothing_starts_or_wakes_the_agent_without_a_note() {
+    let w = local_world(json!({ "review.rounds": 9, "review.total": 20, "approve.coordinator": "yes" }));
+    let id = stopped(&w);
+    let n = pane_prompts(&w, &task(&id)).len();
+    // a poll's own stop (the shared cap reached on a failed CI) writes over the motif: the stop holds all the same
+    sw::store::tasks::patch(&id, |t| { t.put("autoRounds", json!({ "n": 20, "why": ["pr"] })); sw::finish::review_limit::mark(t, true); }).unwrap();
+    let moved = std::cell::Cell::new(0);
+    let entries: Vec<(&str, Box<dyn Fn() -> bool>)> = vec![
+        ("delegate", Box::new(|| sw::actions::start::delegate_with(&id, vec![], Default::default()).is_ok())),
+        ("retry", Box::new(|| fl::retry(&id).is_ok())),
+        ("retry, empty note", Box::new(|| fl::send_error_noted(&id, " ").is_ok())),
+        ("review", Box::new(|| fl::send_review(&id).is_ok())),
+        ("fix", Box::new(|| fl::send_failure(&id).is_ok())),
+        ("tell", Box::new(|| sw::actions::talk::tell(&id, "Go on.", false).is_ok())),
+        ("the board's own turn (CI, pull request, conflict)", Box::new(|| sw::flow::send::send_own(&id, "CI failed.", "pr", false, Obj::new(), 0).is_ok())),
+        ("delivered", Box::new(|| sw::flow::send::deliver(&task(&id), "Go on.", None, false).is_ok())),
+        ("carry on", Box::new(|| sw::actions::limits::carry_on(&id, false).is_ok())),
+        ("restart job (keeper, silent agent)", Box::new(|| { sw::delegate::jobs::restart_job(&id); false })),
+        ("sync with main", Box::new(|| { moved.set(moved.get() + 1); main_moves(&w, "f.txt", &format!("main's own {}\n", moved.get())); sw::housekeeping::housekeeping(&w.socket, sw::housekeeping::Force::Yes); settle(&id); false })),
+    ];
+    for who in ["human", "coordinator"] {
+        let _co = (who == "coordinator").then(|| sw::who_speaks::from_afar("coordinator"));
+        for (name, go) in &entries {
+            let ok = go();
+            let t = task(&id);
+            assert!(!ok, "{who}: {name} went through");
+            assert_eq!((t.s("stage"), t.b("familyStop"), pane_prompts(&w, &t).len()), ("approval", true, n), "{who}: {name}: {}", t.s("msg"));
+        }
+    }
+    // the restart with its note: the stop goes, the findings and the note go to the agent
+    w.script(json!({ "worker": [work(9)], "reviewer": [back("", "unrelated")] }));
+    fl::send_error_noted(&id, "Question first: which forms must the parser accept?").unwrap();
+    let t = task(&id);
+    assert!(!t.b("familyStop") && last_prompt(&w, &id).ends_with("Question first: which forms must the parser accept?"), "{}", last_prompt(&w, &id));
+}
+
+#[test]
+fn two_forms_whose_proofs_differ_only_past_the_cut_stay_two() {
+    let w = world_of(json!({ "review.rounds": 0 }));
+    let start = "ran the parser on a FAX whose department is written around the store code, and saw ".repeat(10);
+    let same = |end: &str, rep: bool| { let mut v = back(if rep { "F1" } else { "" }, "the store code is lost"); v["verdict"]["findings"][0]["proof"] = json!(format!("{start}{end}")); if rep { v["verdict"]["findings"][0]["id"] = json!("F1"); } v };
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [same("MARKDOWN-LINK", false), same("HTML-TAG", true), same("BOLD", true)] }));
+    let id = w.add("Long proofs");
+    delegate(&id);
+    for _ in 0..2 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
+    settled(&id, "approval");
+    fl::send_review(&id).unwrap();
+    let p = last_prompt(&w, &id);
+    let forms = p.split("Forms already seen:").nth(1).unwrap_or_default().split("\nChange the structure").next().unwrap_or_default().to_string();
+    assert_eq!(forms.matches("\n  - F1: the store code is lost").count(), 2, "{p}");
+}

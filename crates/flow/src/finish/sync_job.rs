@@ -26,7 +26,7 @@ pub fn sync_job(id: &str, force: bool) {
         // Held before its push and review: the rest of the line is still to run, so main is really merged in then.
         // Stopped because a family of faults came back a third time: main is only tried, never merged, and nothing runs
         // by itself; a conflict is noted and waits for the restart with its note (finish/review_limit.rs).
-        let family = super::review_limit::family_stop(&t);
+        let family = super::family_stop::is_held(&t);
         if family || (sync::probe::only_at_approve(&t) && !t.at("syncBlocked").b("rerun")) { r = Some(sync::test_main(&t, &tree)); }
         else if branch_of(tp) != t.s("branch") { why = format!("its worktree is not on its own branch {}", t.s("branch")); }
         else if !flow::git::dirty(tp).is_empty() { why = "its worktree has unsaved files".into(); }

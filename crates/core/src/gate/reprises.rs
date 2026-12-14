@@ -45,12 +45,14 @@ fn family(links: &[(String, String)], id: &str) -> Vec<String> {
     while i < all.len() { for (a, b) in links { for (x, y) in [(a, b), (b, a)] { if *x == all[i] && !all.contains(y) { all.push(y.clone()); } } } i += 1; }
     all
 }
+/// What tells one form's proof from another: the print of the whole proof when it was cut short, else the proof.
+fn print(f: &Value) -> String { if f.b("proofSum") { f.t("proofSum") } else { f.t("proof") } }
 /// The review as it is sent: each finding at its second reprise or more given `formes`, every form of its family the
 /// task's earlier reviews named, in the order they came. A form is a finding as one review saw it: the same id and
 /// subject in two reviews with another proof are two forms. Read from the whole history, a review saved before this
 /// rule included; the review itself, the history's last entry when it holds it, is left out.
 pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
-    let own = |e: &Value| e.arr("findings").iter().map(|f| (f.t("id"), f.t("subject"), f.t("proof"))).collect::<Vec<_>>();
+    let own = |e: &Value| e.arr("findings").iter().map(|f| (f.t("id"), f.t("subject"), print(f))).collect::<Vec<_>>();
     let last_is_mine = history.last().is_some_and(|e| own(e) == own(rv));
     let others: Vec<&Value> = history[..history.len() - usize::from(last_is_mine)].iter().collect();
     let all: Vec<Value> = others.iter().map(|e| (*e).clone()).collect();
@@ -59,13 +61,17 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
     let Some(list) = out.get_mut("findings").and_then(|v| v.as_array_mut()) else { return out };
     for f in list.iter_mut().filter(|f| f.i("reprises") >= 2) {
         let fam = family(&links, f.s("id"));
-        let mut seen: Vec<String> = vec![];
+        let mut seen: Vec<(String, String, String)> = vec![];
+        let mut words: Vec<String> = vec![];
         for e in others.iter().flat_map(|e| e.arr("findings")).filter(|e| fam.contains(&e.t("id"))) {
+            let key = (e.t("id"), e.t("subject"), print(e));
+            if seen.contains(&key) { continue; }
+            seen.push(key);
             let proof = crate::text::squash(e.s("proof"));
-            let s = format!("{}: {}{}", e.s("id"), crate::text::squash(e.s("subject")), if proof.is_empty() { proof } else { format!(" (proof: {proof})") });
-            if !seen.contains(&s) { seen.push(s); }
+            let sum = if e.b("proofSum") { format!(", print {}", &e.t("proofSum")[..e.s("proofSum").len().min(12)]) } else { String::new() };
+            words.push(format!("{}: {}{}", e.s("id"), crate::text::squash(e.s("subject")), if proof.is_empty() { proof } else { format!(" (proof: {proof}{sum})") }));
         }
-        f["formes"] = json!(seen);
+        f["formes"] = json!(words);
     }
     out
 }

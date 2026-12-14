@@ -210,7 +210,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
             let went = t.i("prRounds");
             if !blocking { for (k, v) in failure_patch(&obj(json!({ "stage": "pr", "title": "Pull request feedback", "detail": why, "next": "Address this on your own branch, run the checks and finish again for review and approval.", "agentCanFix": true, "auth": false }))) { t.insert(k, v); } }
             let capped = crate::finish::rounds::at_cap(t); // all reasons together: `review.total` (finish/rounds.rs)
-            if !t.b("autoMerge") && !capped && (went as f64) < number(&setting("review.rounds", Some(t))) && ["approval", "failed", "asks", "nosummary"].contains(&t.s("stage")) { t.put("prRounds", went + 1); let n = crate::finish::rounds::bumped(t, "pr"); t.put(crate::finish::rounds::KEY, n); then = Then::Wake; }
+            if !t.b("autoMerge") && !capped && !crate::finish::family_stop::is_held(t) && (went as f64) < number(&setting("review.rounds", Some(t))) && ["approval", "failed", "asks", "nosummary"].contains(&t.s("stage")) { t.put("prRounds", went + 1); let n = crate::finish::rounds::bumped(t, "pr"); t.put(crate::finish::rounds::KEY, n); then = Then::Wake; }
             else if t.s("stage") == "approval" || t.b("autoMerge") {
                 let m = format!("{why} {}", if t.b("autoMerge") { "Auto-merge is blocked; send details to cancel pending auto-merge and repair safely".to_string() } else if capped { format!("{}; send details to the agent to try again", crate::finish::rounds::reached(t)) } else { "Automatic retries are exhausted; send details to the agent to try again".to_string() });
                 t.put("msg", m);

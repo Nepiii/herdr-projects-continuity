@@ -35,7 +35,7 @@ pub fn conflict_back(id: &str, g: &mut Guard, tree: &str, r: &Synced, held: &mut
     let Ok(t) = g.set(|t| conflict_found(t, &r.files)) else { return "held" }; // kept for the record of conflicts
     // A task stopped because a family of faults came back a third time is woken by nothing automatic: the conflict is
     // noted, and waits for the restart with its note.
-    if crate::finish::review_limit::family_stop(&t) {
+    if crate::finish::family_stop::is_held(&t) {
         let seen = seen_patch(&t, Some(r));
         if let Ok(a) = g.set(|t| { for (k, v) in seen { t.insert(k, v); } }) { flow::sidebar::tell_sidebar(&a); }
         return "held";
