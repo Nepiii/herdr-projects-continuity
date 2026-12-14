@@ -47,7 +47,7 @@ fn the_real_loop_f20_at_its_sixth_reprise_is_never_sent_back_without_the_change_
     let msg = g::review_message(&g::with_forms(&h[7], &h[..8]), false);
     assert!(msg.contains(&format!("- {} (repete F13, reprise 6)\n  Forms already seen:", form(7, "F20"))) && msg.contains(STRUCTURE), "F20 sent without the change of structure:\n{msg}");
     let seen = [(1, "F4"), (2, "F4"), (2, "F6"), (3, "F4"), (3, "F6"), (4, "F9"), (5, "F12"), (6, "F13"), (6, "F14")];
-    let line = |r: usize, id: &str| format!("  - {}", json!({ "id": id, "kind": "text", "proof": "ran it → wrong", "subject": form(r, id) }));
+    let line = |r: usize, id: &str| format!("  - {}", json!({ "id": id, "kind": "text", "proof": "ran it → wrong", "ran": null, "saw": null, "subject": form(r, id) }));
     let at: Vec<usize> = seen.iter().map(|(r, id)| msg.find(&line(*r, id)).unwrap_or_else(|| panic!("{} missing:\n{msg}", form(*r, id)))).collect();
     assert!(at.windows(2).all(|w| w[0] < w[1]), "{at:?}");
     // every round, every finding that comes back for the second time or more: the words that change the method

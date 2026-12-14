@@ -59,10 +59,10 @@ The severity says what the fault does:
   the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
   forms, or reduce the scope), with every form of the family the task's reviews named, each subject whole with its
   proof. A form is a finding as one review saw it, and each is given as one line, one canonical JSON object of its id, the kind
-  of its proof (`text`, `object`, …), its subject and its proof, whole and as they were written (kept as `subjectWhole`
-  and `proofWhole` when what the review keeps of them is cut or put on one line; a field there, even `false`, `0` or
-  `""`, is the proof; no proof at all is `null`, an empty one `""`). JSON says each the one way, so two forms never read the same: the same id and subject with
-  another proof is one more form, and so are a space and a line break, or a text that copies a value and that value. The forms are read from the whole history of the task's reviews when
+  of its proof (`text`, `object`, …), its subject and all its proof as written, `proof`, `ran` and `saw` apart (kept as
+  `subjectWhole` and `written` when the verdict is read; a field left out is `null`, an empty one `""`, and `false` or
+  `0` are proofs). JSON says each the one way, so two forms never read the same: the same id and subject with another
+  proof is one more form, and so are a space and a line break, or a text that copies a value and that value. The forms are read from the whole history of the task's reviews when
   the findings are sent, a review saved before this rule included.
 - **Rule → control.** "A family back a second time changes the structure, with every form seen" is held by
   `tests/gate_rounds/reprises.rs`: it replays a real loop of ten rounds (a finding at its sixth reprise) and fails if

@@ -43,11 +43,11 @@ fn reviews_saved_before_the_forms_existed_give_every_form_of_their_history() {
     for _ in 0..2 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
     settled(&id, "approval");
     // as an older version saved them: no forms anywhere, no whole proof kept
-    let strip = |v: &mut Value| { for f in v["findings"].as_array_mut().into_iter().flatten() { if let Some(o) = f.as_object_mut() { o.remove("formes"); o.remove("proofWhole"); } } };
+    let strip = |v: &mut Value| { for f in v["findings"].as_array_mut().into_iter().flatten() { if let Some(o) = f.as_object_mut() { o.remove("formes"); o.remove("written"); } } };
     sw::store::tasks::patch(&id, |t| { let mut rv = t.at("review").clone(); strip(&mut rv); t.put("review", rv); let mut h = t.arr("reviews").to_vec(); h.iter_mut().for_each(strip); t.put("reviews", h); }).unwrap();
     fl::send_review(&id).unwrap();
     let forms = forms_in(&last_prompt(&w, &id));
-    assert_eq!(forms, vec![json!({ "id": "F1", "kind": "text", "proof": "ran it → it is wrong", "subject": "first form" }), json!({ "id": "F2", "kind": "text", "proof": "ran it → it is wrong", "subject": "second form" })]);
+    assert_eq!(forms, vec![json!({ "id": "F1", "kind": "text", "proof": "ran it → it is wrong", "ran": null, "saw": null, "subject": "first form" }), json!({ "id": "F2", "kind": "text", "proof": "ran it → it is wrong", "ran": null, "saw": null, "subject": "second form" })]);
 }
 
 #[test]
@@ -101,4 +101,21 @@ fn no_proof_and_an_empty_proof_are_two_forms() {
     assert_eq!(h[2].arr("findings")[0].i("reprises"), 2, "{}", h[2]);
     let forms = forms_in(&g::review_message(&g::with_forms(&h[2], &h), false));
     assert_eq!(proofs(&forms), vec![Value::Null, json!("")], "{forms:?}");
+}
+
+#[test]
+fn proofs_in_ran_and_saw_beside_an_empty_proof_stay_two_forms() {
+    let fields = |saw: &str| json!({ "proof": "", "ran": "parse fax", "saw": saw });
+    let mut forms = vec![];
+    let w = world_of(json!({ "review.rounds": 0 }));
+    let with = |saw: &str, rep: bool| { let mut v = back(if rep { "F1" } else { "" }, "the store code is lost"); let f = &mut v["verdict"]["findings"][0]; f["proof"] = json!(""); f["ran"] = json!("parse fax"); f["saw"] = json!(saw); if rep { f["id"] = json!("F1"); } v };
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [with("Markdown link", false), with("HTML tag", true), with("again", true)] }));
+    let id = w.add("Legacy fields");
+    delegate(&id);
+    for _ in 0..2 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
+    settled(&id, "approval");
+    fl::send_review(&id).unwrap();
+    forms.extend(forms_in(&last_prompt(&w, &id)));
+    let got: Vec<(Value, Value, Value)> = forms.iter().map(|f| (f.at("proof").clone(), f.at("ran").clone(), f.at("saw").clone())).collect();
+    assert_eq!(got, vec![(json!(""), json!("parse fax"), json!("Markdown link")), (json!(""), json!("parse fax"), json!("HTML tag"))], "{forms:?}");
 }

@@ -51,19 +51,22 @@ fn canonical(v: &Value) -> String {
         v => v.to_string(),
     }
 }
-/// A form as it is told apart and shown: one canonical JSON object of its id, the kind of its proof, its subject and its
-/// proof, whole and as they were written. JSON says each the one way: two forms never read the same, and a text, a
-/// value it copies, or the same words on one line or on two are other forms.
+/// A form as it is told apart and shown: one canonical JSON object of its id, the kind of its proof, its subject, and
+/// all its proof as written, `proof`, `ran` and `saw` apart (one left out is null, an empty one ""). JSON says each the
+/// one way: two forms never read the same, and a text, a value it copies, or the same words on one line or on two are
+/// other forms.
 fn form(f: &Value) -> String {
-    let proof = whole_proof(f);
-    let kind = match &proof { Value::String(_) => "text", Value::Object(_) => "object", Value::Array(_) => "array", Value::Number(_) => "number", Value::Bool(_) => "boolean", Value::Null => "none" };
-    canonical(&json!({ "id": f.t("id"), "kind": kind, "subject": subject(f), "proof": proof }))
+    let w = written(f);
+    let kind = match w.at("proof") { Value::String(_) => "text", Value::Object(_) => "object", Value::Array(_) => "array", Value::Number(_) => "number", Value::Bool(_) => "boolean", Value::Null => "none" };
+    canonical(&json!({ "id": f.t("id"), "kind": kind, "subject": subject(f), "proof": w.at("proof"), "ran": w.at("ran"), "saw": w.at("saw") }))
 }
-/// Its whole subject and its whole proof, kept apart when they were not kept as written: there when the field is (false,
-/// 0 and "" are proofs; null, kept, is no proof), never by their value. No proof at all is null, an empty one is "".
+/// Its whole subject, kept apart when it was not kept as written.
 fn subject(f: &Value) -> String { if f.has("subjectWhole") { f.t("subjectWhole") } else { f.t("subject") } }
-fn whole_proof(f: &Value) -> Value {
-    if f.as_object().is_some_and(|o| o.contains_key("proofWhole")) { f.at("proofWhole").clone() } else if f.s("proof").is_empty() { Value::Null } else { json!(f.s("proof")) }
+/// All its proof as written (`written`, gate.rs). A finding read before kept only the proof as one line: that, none when
+/// it is empty.
+fn written(f: &Value) -> Value {
+    if f.at("written").is_object() { return f.at("written").clone(); }
+    json!({ "proof": if f.s("proof").is_empty() { Value::Null } else { json!(f.s("proof")) }, "ran": null, "saw": null })
 }
 /// The review as it is sent: each finding at its second reprise or more given `formes`, every form of its family the
 /// task's earlier reviews named, in the order they came, each once. Read from the whole history, a review saved before
