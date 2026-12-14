@@ -60,7 +60,8 @@ The severity says what the fault does:
   forms, or reduce the scope), with every form of the family the task's reviews named, each subject whole with its
   proof: a form is a finding as one review saw it, so the same id and subject seen again with another proof is one more
   form. Two forms are told apart by the print of the whole proof, never by a cut text: a proof cut short when the verdict is
-  read keeps that print (`proofSum`) and its end (`proofEnd`), which the list shows after the cut. The forms are read from the whole history of the task's reviews when the findings are sent, a review saved
+  read keeps that print (`proofSum`) and the whole proof (`proofWhole`). Two forms whose lines would read the same
+  each show the words of their proof around the first character where they differ. The forms are read from the whole history of the task's reviews when the findings are sent, a review saved
   before this rule included. From its third reprise, nothing goes back by itself, in every mode (`review.rounds 0` too): the task stops
   under `limite-revue` with that reason (`the fault of F4 came back 3 times: …`). A restart is taken only with a
   reduced scope or a question, given as its note (`herdr-projects retry <id> "<the scope, or the question>"`), from
@@ -68,8 +69,11 @@ The severity says what the fault does:
   A reply to the task is taken as that note. The note's meaning is not read. The stop is a field of its own on the task
   (`familyStop`), which no poll, sync or other stop writes over. The guard is in the two steps every path to the agent
   ends in: the start of its program (a delegation, a restart, a reopening here or from another machine) and a text put
-  in its pane. Only the restart with its note takes it away, in one write that looks and takes under the task's lock:
-  of two restarts of the same stop the first note wins and the second is refused. Only one who may approve the task
+  in its pane. Only the restart with its note takes it away. It marks the stop in one write that looks and takes under the
+  task's lock (of two restarts of the same stop the first note wins, the second is refused), and the stop goes only
+  once the note has reached the agent: meanwhile a reopening, here or from another machine, starts nothing. A note that
+  does not reach it (herdr cut off) leaves the stop on and the task as it was, never shown as at work, and the same
+  restart can be made again. Only one who may approve the task
   lifts it (you, or a coordinator under `approve.coordinator yes`), whatever the task's stage.
   Main is only tried, never merged in, and a conflict with it is noted and waits for the restart. The family's next reprise stops the task again: the count is read from the task's reviews, and no restart sets it
   back. A token limit reached at the same review, exactly at it too, never ends a report whose review still holds it

@@ -48,12 +48,9 @@ pub fn read_findings(list: &Value) -> Vec<Obj> {
         let proof = if empty(f.at("proof")) { json!({ "ran": f.at("ran"), "saw": f.at("saw") }) } else { f.at("proof").clone() };
         let mut out = obj(json!({ "id": line(f.at("id"), 16), "severity": if SEVERITIES.contains(&sev.as_str()) { sev } else { "major".into() },
             "subject": line(f.at("subject"), 400), "where": line(f.at("where"), 200), "proof": proof_line(&proof), "preexisting": f.at("preexisting") == &json!(true) }));
-        // A proof cut short keeps the print of the whole one, which tells two forms apart, and its end, which shows how.
+        // A proof cut short keeps the whole one and its print: what tells two forms apart, and shows where.
         let whole = proof_cut(&proof, usize::MAX);
-        if whole != out.s("proof") {
-            out.put("proofSum", reprises::proof_print(&whole));
-            out.put("proofEnd", whole.chars().rev().take(300).collect::<Vec<_>>().into_iter().rev().collect::<String>());
-        }
+        if whole != out.s("proof") { out.put("proofSum", reprises::proof_print(&whole)); out.put("proofWhole", whole); }
         let repete = line(f.at("repete"), 16);
         if !repete.is_empty() { out.put("repete", repete); }
         out

@@ -180,14 +180,17 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
 }
 /// Restarting an exited agent: the same pane while it is the task's (flow/pane_owner.rs), else a new one in its own
 /// workspace, in its folder (reopened from the worktree if the workspace was closed). It resumes the same conversation where it can; otherwise it starts fresh with the task.
-pub fn restart_job(id: &str) {
-    let Ok(Some(t)) = claim(id, "restart", |_| {}) else { return };
+/// True when the agent was started and given what waited for it.
+pub fn restart_job(id: &str) -> bool {
+    let Ok(Some(t)) = claim(id, "restart", |_| {}) else { return false };
     let mut g = Guard::new(id);
     g.expect(&t, &[]);
-    if let Err(e) = restart_steps(id, &mut g, t) {
-        if !is_aborted(&e) { fail_start(id, "Could not restart the agent", &e.msg, &format!("reply, or delegate again ({})", key_name("delegate"))); }
+    let r = restart_steps(id, &mut g, t);
+    if let Err(e) = &r {
+        if !is_aborted(e) { fail_start(id, "Could not restart the agent", &e.msg, &format!("reply, or delegate again ({})", key_name("delegate"))); }
     }
     release(id, false);
+    r.is_ok()
 }
 fn restart_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     let api = flow::task::h(&t);

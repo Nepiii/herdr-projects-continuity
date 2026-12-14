@@ -65,18 +65,31 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
     for f in list.iter_mut().filter(|f| f.i("reprises") >= 2) {
         let fam = family(&links, f.s("id"));
         let mut seen: Vec<(String, String, String)> = vec![];
-        let mut words: Vec<String> = vec![];
+        let mut forms: Vec<(String, String)> = vec![]; // its line as it starts, and its whole proof
         for e in others.iter().flat_map(|e| e.arr("findings")).filter(|e| fam.contains(&e.t("id"))) {
             let key = (e.t("id"), e.t("subject"), print(e));
             if seen.contains(&key) { continue; }
             seen.push(key);
             let proof = crate::text::squash(e.s("proof"));
-            let sum = if e.b("proofEnd") { format!(" … {}", crate::text::squash(e.s("proofEnd"))) } else { String::new() };
-            words.push(format!("{}: {}{}", e.s("id"), crate::text::squash(e.s("subject")), if proof.is_empty() { proof } else { format!(" (proof: {proof}{sum})") }));
+            let whole = crate::text::squash(if e.b("proofWhole") { e.s("proofWhole") } else { e.s("proof") });
+            forms.push((format!("{}: {}{}", e.s("id"), crate::text::squash(e.s("subject")), if proof.is_empty() { proof } else { format!(" (proof: {proof})") }), whole));
         }
-        f["formes"] = json!(words);
+        f["formes"] = json!(lines(&forms));
     }
     out
+}
+/// Each form's line. Two forms whose lines would read the same (the same start, their proofs cut) each show, after it,
+/// the words of their whole proof around the first character where they differ: never two lines alike for two forms.
+fn lines(forms: &[(String, String)]) -> Vec<String> {
+    forms.iter().enumerate().map(|(i, (line, whole))| {
+        let mine: Vec<char> = whole.chars().collect();
+        let at = forms.iter().enumerate().filter(|(j, (l, w))| *j != i && l == line && w != whole)
+            .map(|(_, (_, w))| { let other: Vec<char> = w.chars().collect(); (0..mine.len().max(other.len())).find(|k| mine.get(*k) != other.get(*k)).unwrap_or(0) }).min();
+        match at {
+            Some(k) => { let from = k.saturating_sub(60); format!("{line} … where it differs: «{}»", mine[from..(k + 60).min(mine.len())].iter().collect::<String>()) }
+            None => line.clone(),
+        }
+    }).collect()
 }
 /// What a fault that came back asks of the agent beyond its fix: a property test the first time its family comes back;
 /// from the second, a change of structure, with every form already seen.

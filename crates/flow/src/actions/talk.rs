@@ -132,7 +132,8 @@ pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said>
     let live = flow::live::live_of(&cur, &flow::live::read_session(cur.at("link").s("socket")), &crate::herdr::cli::current_socket());
     if live.b("gone") || live.at("status").is_null() { // the agent has exited: start it again, with the words waiting for it
         change_with(&cid, 2000, chat, |t| { rearm_from(&cur, t, keep_intent, false, chat)?; if back { sent_back(t); } Ok(Change::Write) }, || queue_text(&cid, &words, Obj::new()))?;
-        spawn_runner("restart", &cid, &[]);
+        let lift = crate::finish::family_stop::hand_to_job(&cid); // a family's restart: the job ends the stop once the agent has the note
+        spawn_runner("restart", &cid, &lift.iter().map(String::as_str).collect::<Vec<_>>());
         if co { if let Some(t) = get(&cid) { crate::finish::coordinator_yes::tell(&t); } }
         let said = if cur.b("asleep") { "Its agent was asleep: waking it with your message, in the same conversation." } else { "The agent had exited: starting it again with your message." };
         return Ok(say(get(&cid).unwrap_or(cur), said));
