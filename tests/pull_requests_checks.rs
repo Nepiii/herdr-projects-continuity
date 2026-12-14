@@ -11,6 +11,9 @@ use sw::json::*;
 use sw::store::settings::{change::set_value, lookup::Scope};
 use sw::store::tasks::{update, Change};
 
+/// The checks a repo ignores (`merge.ignoreChecks`).
+mod ignored;
+
 pub fn pr_world(more: Value) -> World {
     let mut s = json!({ "review.when": "never" });
     for (k, v) in more.as_object().cloned().unwrap_or_default() { s[k] = v; }

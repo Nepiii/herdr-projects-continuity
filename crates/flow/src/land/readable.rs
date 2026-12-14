@@ -144,10 +144,12 @@ pub fn details(id: &str, pr: &str) -> Value {
     let root = crate::store::repos::folder_of(t.s("id"));
     match pr_view_for(&root, pr, "state,headRefOid,files", true) {
         Ok(read) => {
+            let skip = crate::land::ignored::names(&t);
             let jobs: Vec<_> = read.listed().iter().map(|job| json!({
                 "name": crate::land::checks::name(job),
                 "state": crate::land::checks::word(job),
-                "link": if job.b("detailsUrl") { job.t("detailsUrl") } else { job.t("targetUrl") }
+                "link": if job.b("detailsUrl") { job.t("detailsUrl") } else { job.t("targetUrl") },
+                "ignored": crate::land::ignored::is(&skip, &crate::land::checks::name(job)) // merge.ignoreChecks: shown, not counted
             })).collect();
             json!({ "state": read.view.s("state"), "head": read.view.s("headRefOid"), "files": read.view.arr("files"),
                 "jobs": jobs, "unread": read.unread, "error": read.fault })

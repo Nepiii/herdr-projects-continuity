@@ -5,13 +5,16 @@
 #   2. the downloaded one for this platform, bin/herdr-projects-<os>-<arch>, when it is this checkout's version
 #      (Cargo.toml) or newer (`herdr-projects update` puts a newer one there); its version is in the .version file
 #      beside it, read without running it;
-#   3. that file, downloaded now from the GitHub release of this checkout's version: its checksum checked, renamed into
-#      place in one step, one download at a time (a second start waits for the first);
+#   3. that file, downloaded now from the newest GitHub release (the checkout's Cargo.toml keeps the version a pull
+#      request last gave it: the releases go on above it, docs/releases.md), or from this checkout's version when the
+#      newest has no file for this platform or cannot be learnt: its checksum checked, renamed into place in one step,
+#      one download at a time (a second start waits for the first);
 #   4. failing that: an older build from this checkout, or an older download, with a line saying so. A failed
 #      download is tried again ten minutes later, not on every command.
 # When there is none it says on stderr what to do and exits 1: it never waits long, so it never holds herdr up.
 # `run.sh --fetch` only gets the program (the plugin's build step), building it from source when it cannot download.
-# HERDR_PROJECTS_RELEASES names another place for the releases (a fork, a mirror, a folder as file:///…).
+# HERDR_PROJECTS_RELEASES names another place for the releases (a fork, a mirror, a folder as file:///…, whose file
+# `latest` names its newest tag, as GitHub's releases/latest does).
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(dirname -- "$here")
 PATH="${PATH:+$PATH:}/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin:$HOME/.cargo/bin"; export PATH
@@ -94,10 +97,30 @@ download() {
   rm -rf "$lock" "$tmp" "$tmp.sha256"; trap - EXIT INT TERM HUP
   [ -n "$ok" ]
 }
+# The newest release's version, from where releases/latest leads (or a folder's file `latest`; a private repo: gh);
+# nothing when it cannot be learnt.
+newest_release() {
+  case "$base" in
+    file://*) t=$(head -n 1 "${base#file://}/latest" 2>/dev/null) ;;
+    *) t=$(curl -fsSL -o /dev/null --connect-timeout 10 --max-time 30 -w '%{url_effective}' "$base/latest" 2>/dev/null)
+       case "$t" in */tag/v*) t=${t##*/tag/} ;; *) t="" ;; esac
+       [ -z "$t" ] && [ -z "$HERDR_PROJECTS_RELEASES" ] && command -v gh >/dev/null 2>&1 &&
+         t=$(gh release view -R "$repo" --json tagName -q .tagName </dev/null 2>/dev/null) ;;
+  esac
+  t=${t#v}
+  case "$t" in "" | *[!0-9.]* | .* | *. ) ;; *) echo "$t" ;; esac
+}
+# The newest first (looked for only when a download is due), then this checkout's own version when it could not be had.
+own=$want
+get() {
+  latest=$(newest_release)
+  [ -n "$latest" ] && [ -n "$want" ] && ! at_least "$want" "$latest" && want=$latest
+  download || { [ "$want" != "$own" ] && want=$own && download; }
+}
 # A download that failed is not tried again for ten minutes (but by the build step): every hook would wait for it.
 failed="$prog.failed"
 if [ -z "$fetch_only" ] && [ -n "$(find "$failed" -mmin -10 2>/dev/null)" ]; then false
-elif download; then rm -f "$failed"; run "$prog" "$@"
+elif get; then rm -f "$failed"; run "$prog" "$@"
 else : > "$failed" 2>/dev/null; fi
 
 if [ -n "$fetch_only" ] && command -v cargo >/dev/null 2>&1; then

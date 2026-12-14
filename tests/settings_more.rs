@@ -132,3 +132,11 @@ fn merge_closes_is_one_tasks_own_list_of_issue_numbers_shown_by_show() {
     assert!(!has(&shown, r"\n[ *] merge\.closes"), "{shown}");
     assert!(shown.ends_with("\n\nSet on one task only: merge.closes (add … --merge.closes, show <id>)"), "{shown}");
 }
+
+#[test]
+fn no_setting_name_is_the_start_of_another_as_the_settings_file_nests_them_by_their_dots() {
+    // `merge.checks` holds a word in the file: a `merge.checks.ignore` beside it could never be written (#20).
+    let names: Vec<&str> = sw::store::settings_list::SETTINGS.iter().map(|e| e.name.as_str()).collect();
+    let clash: Vec<(&str, &str)> = names.iter().flat_map(|a| names.iter().filter(move |b| b.starts_with(&format!("{a}."))).map(move |b| (*a, *b))).collect();
+    assert!(clash.is_empty(), "{clash:?}");
+}
