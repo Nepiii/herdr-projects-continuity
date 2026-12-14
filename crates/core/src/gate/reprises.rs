@@ -82,8 +82,9 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
     for f in list.iter_mut().filter(|f| f.i("reprises") >= 2) {
         let fam = family(&links, f.s("id"));
         let mut forms: Vec<String> = vec![];
-        for e in others.iter().flat_map(|e| e.arr("findings")).filter(|e| fam.contains(&e.t("id"))) {
-            let line = form(e);
+        // only what went back to the agent: never a note kept for the human (a fault that was there before)
+        for e in others.iter().flat_map(|e| split(e, None).required).filter(|e| fam.contains(&e.t("id"))) {
+            let line = form(&e);
             if !forms.contains(&line) { forms.push(line); }
         }
         f["formes"] = json!(forms);

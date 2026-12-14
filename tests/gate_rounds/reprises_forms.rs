@@ -119,3 +119,16 @@ fn proofs_in_ran_and_saw_beside_an_empty_proof_stay_two_forms() {
     let got: Vec<(Value, Value, Value)> = forms.iter().map(|f| (f.at("proof").clone(), f.at("ran").clone(), f.at("saw").clone())).collect();
     assert_eq!(got, vec![(json!(""), json!("parse fax"), json!("Markdown link")), (json!(""), json!("parse fax"), json!("HTML tag"))], "{forms:?}");
 }
+
+#[test]
+fn a_note_for_the_human_never_enters_the_forms() {
+    let review = |raw: Vec<Value>, h: &[Value]| { let f = g::read_findings(&json!(raw)); let mut rv = obj(json!({ "meets": false, "text": "Looked.", "findings": f })); g::stamp(&mut rv, "major"); g::count_reprises(&mut rv, h); Value::Object(rv) };
+    let f1 = |proof: &str, rep: bool| { let mut f = json!({ "id": "F1", "severity": "critical", "subject": "the store code is lost", "proof": proof }); if rep { f["repete"] = json!("F1"); } f };
+    let note = json!({ "id": "F1", "severity": "critical", "subject": "SECRET-NOTE subject", "proof": "SECRET-NOTE proof", "preexisting": true });
+    let mut h = vec![];
+    for raw in [vec![f1("first", false)], vec![f1("second", true), note], vec![f1("third", true)]] { let rv = review(raw, &h); h.push(rv); }
+    let msg = g::review_message(&g::with_forms(&h[2], &h), false);
+    assert!(msg.contains(g::STRUCTURE), "{msg}");
+    assert_eq!(proofs(&forms_in(&msg)), vec![json!("first"), json!("second")], "{msg}");
+    assert!(!msg.contains("SECRET-NOTE"), "{msg}");
+}
