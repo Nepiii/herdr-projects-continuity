@@ -2,8 +2,8 @@
 //! three boards (this machine and two VMs whose short names clash, sharing keys and repo/n ids), for every herdr
 //! registry of machines read when the command runs and every one read when it prints. Each command runs as typed and
 //! with --json, and all it prints (text and every field of its JSON, `msg` included) goes through one function that
-//! finds each reference: a `repo/n` or a key, with the machine said before it (`vm-a:web/1`), or by the line it is in
-//! (`vm-a: proj/1 is archived`) or the JSON answer it is in (`machine`), or none (this machine's). Each is taken back
+//! finds each reference, exactly as printed: a `repo/n` or a key, with the machine said before it (`vm-a:web/1`), or
+//! none, a name of this machine's (never a machine taken from the line or another field). Each is taken back
 //! on its machine's own board, and here by a reading (`details`) and by an action (`tell`). A refusal of a name on
 //! several machines names each one once, however it is worded. A refusal that only repeats the words typed names no
 //! task of its own.
@@ -87,21 +87,15 @@ fn lists(far: &Far) {
     }
 }
 
-/// The references a printed part (a line of `list`, one of its JSON objects, an answer, a refusal) holds, each with the
-/// machine it is said with (None: this machine's): the one before it, else the one the part starts with (`vm-a: …`,
-/// `vm-a:web/1 …`), else the `machine` of its JSON answer. Another machine's words, as it sent them, are its own: left out.
+/// The references a printed part (a line of `list`, one of its JSON objects, an answer, a refusal) holds, each as it
+/// is printed: with the machine said right before it (`vm-a:web/1`), else none, taken back as this machine's. Another
+/// machine's words (its titles, descriptions), as it sent them, are its own: left out.
 fn references(part: &str) -> Vec<(Option<String>, String)> {
     let token = regex::Regex::new(r"(?:^|[^A-Za-z0-9_.@?/+\-])(?:([A-Za-z0-9_.@?\-]+):)?([a-z][a-z0-9_.+\-]*/[0-9]+[a-e]?|[A-Z][A-Z0-9]*-[0-9]+)\b").unwrap();
-    let lead = regex::Regex::new(r"^([^\s:/]+):").unwrap();
-    let answer = serde_json::Deserializer::from_str(part).into_iter::<Value>().next().and_then(|v| v.ok());
-    let owner = match &answer {
-        Some(v) => v.get("machine").and_then(|m| m.as_str()).map(String::from),
-        None => lead.captures(part).map(|c| c[1].to_string()).filter(|l| !token.is_match(&format!(" {l}"))),
-    };
     // A JSON answer's `machine` names a machine, not a task, even one named as a key reads (LOC-1).
     let mut text = regex::Regex::new(r#""machine": "[^"]*""#).unwrap().replace_all(part, "").to_string();
     for t in THEIRS { for words in [t.3, t.5].into_iter().filter(|w| !w.is_empty()) { text = text.replace(words, ""); } }
-    token.captures_iter(&text).map(|c| (c.get(1).map(|m| m.as_str().to_string()).or_else(|| owner.clone()), c[2].to_string())).collect()
+    token.captures_iter(&text).map(|c| (c.get(1).map(|m| m.as_str().to_string()), c[2].to_string())).collect()
 }
 
 /// What `on:name` named when the command ran (registry `then`): the task, or None.
