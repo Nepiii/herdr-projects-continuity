@@ -58,12 +58,13 @@ The severity says what the fault does:
   write a property test that fails on the fault before it fixes it. From its second reprise, the agent is told to change
   the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
   forms, or reduce the scope), with every form of the family the task's reviews named, each subject whole with its
-  proof. A form is a finding as one review saw it, told apart by the print of its subject and its proof as they were
-  written, kept apart in one canonical JSON object (each kept whole as `subjectWhole` and `proofWhole` when what the review
-  keeps of it is cut or put on one line, a proof in fields as its JSON), never by a cut or joined text: the same id and subject
-  seen again with another proof is one more form, and a space and a line break make two. Each line shows the subject
-  whole and the proof; when another form shows the same subject or the same proof though its whole one differs, the
-  words around the first character where they differ follow, a line break shown as ⏎. The forms are read from the whole history of the task's reviews when
+  proof. A form is a finding as one review saw it, told apart by the print of its subject, its proof as they were written
+  and the kind of that proof (a text, or fields), kept apart in one canonical JSON object (each kept whole as
+  `subjectWhole` and `proofWhole` when what the review keeps of it is cut or put on one line), never by a cut or joined
+  text: the same id and subject seen again with another proof is one more form, a space and a line break make two, and
+  so do a text that copies a JSON object and that object. Each line shows the subject whole and the proof; when another
+  form shows the same subject or the same proof though its whole one differs, the words around the first character
+  where they differ follow, as JSON with its control characters and ⏎ escaped (`\n`, `\u23ce`). The forms are read from the whole history of the task's reviews when
   the findings are sent, a review saved before this rule included.
 - **Rule → control.** "A family back a second time changes the structure, with every form seen" is held by
   `tests/gate_rounds/reprises.rs`: it replays a real loop of ten rounds (a finding at its sixth reprise) and fails if

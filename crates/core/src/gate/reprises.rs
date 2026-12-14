@@ -51,12 +51,20 @@ fn canonical(v: &Value) -> String {
         v => v.to_string(),
     }
 }
-/// What tells one form from another: the print of its subject and its proof as they were written (a proof in fields as
-/// its JSON), kept apart in one canonical JSON object, never joined by a separator.
-fn print(f: &Value) -> String { sha1_smol::Sha1::from(canonical(&json!({ "subject": subject(f), "proof": whole_proof(f) }))).digest().to_string() }
+/// What tells one form from another: the print of its subject, its proof as they were written and the kind of that
+/// proof (a text, or fields), kept apart in one canonical JSON object, never joined by a separator: a text that copies
+/// a JSON object and that object are two forms.
+fn print(f: &Value) -> String {
+    let proof = whole_proof(f);
+    let kind = if proof.is_string() { "text" } else { "object" };
+    sha1_smol::Sha1::from(canonical(&json!({ "kind": kind, "subject": subject(f), "proof": proof }))).digest().to_string()
+}
+/// A whole subject or proof as its excerpt shows it: its JSON (a text quoted, fields as an object), control characters
+/// escaped, and ⏎ too (`\u23ce`), so that two that differ never show the same.
+fn shown(v: &Value) -> String { canonical(v).replace('⏎', "\\u23ce") }
 /// Its whole subject and its whole proof, kept apart when they were not kept as written.
 fn subject(f: &Value) -> String { if f.b("subjectWhole") { f.t("subjectWhole") } else { f.t("subject") } }
-fn whole_proof(f: &Value) -> String { if f.b("proofWhole") { f.t("proofWhole") } else { f.t("proof") } }
+fn whole_proof(f: &Value) -> Value { if f.b("proofWhole") { f.at("proofWhole").clone() } else { json!(f.s("proof")) } }
 /// The review as it is sent: each finding at its second reprise or more given `formes`, every form of its family the
 /// task's earlier reviews named, in the order they came. A form is a finding as one review saw it: the same id and
 /// subject in two reviews with another proof are two forms. Read from the whole history, a review saved before this
@@ -77,7 +85,7 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
             let key = (e.t("id"), print(e));
             if seen.contains(&key) { continue; }
             seen.push(key);
-            forms.push(Form { id: e.t("id"), subject: (crate::text::squash(&subject(e)), subject(e)), proof: (crate::text::squash(e.s("proof")), whole_proof(e)) });
+            forms.push(Form { id: e.t("id"), subject: (crate::text::squash(&subject(e)), shown(&json!(subject(e)))), proof: (crate::text::squash(e.s("proof")), shown(&whole_proof(e))) });
         }
         f["formes"] = json!(lines(&forms));
     }
@@ -87,7 +95,8 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
 struct Form { id: String, subject: (String, String), proof: (String, String) }
 /// Each form's line. Its subject and its proof are each shown, and when another form of the list shows the same one
 /// though its whole one differs (cut, spaces or lines put on one, fields joined), the words of its whole one around the
-/// first character where they differ follow, a line break shown as ⏎: two forms never read the same.
+/// first character where they differ follow, as JSON with its control characters and ⏎ escaped: two forms never read
+/// the same.
 fn lines(forms: &[Form]) -> Vec<String> {
     forms.iter().enumerate().map(|(i, f)| {
         let part = |get: fn(&Form) -> &(String, String)| {
@@ -96,8 +105,7 @@ fn lines(forms: &[Form]) -> Vec<String> {
             let mut at: Vec<usize> = forms.iter().enumerate().filter(|(j, o)| *j != i && get(o).0 == *shown && get(o).1 != *whole)
                 .map(|(_, o)| { let other: Vec<char> = get(o).1.chars().collect(); (0..mine.len().max(other.len())).find(|k| mine.get(*k) != other.get(*k)).unwrap_or(0) }).collect();
             at.sort_unstable(); at.dedup();
-            let sign = |c: &char| match c { '\n' => "⏎".to_string(), '\t' => "⇥".to_string(), c => c.to_string() };
-            let words = at.iter().map(|k| format!("«{}»", mine[k.saturating_sub(60).min(mine.len())..(k + 60).min(mine.len())].iter().map(sign).collect::<String>())).collect::<Vec<_>>().join(", ");
+            let words = at.iter().map(|k| format!("«{}»", mine[k.saturating_sub(60).min(mine.len())..(k + 60).min(mine.len())].iter().collect::<String>())).collect::<Vec<_>>().join(", ");
             if words.is_empty() { shown.clone() } else { format!("{shown} [where it differs: {words}]") }
         };
         let (subject, proof) = (part(|f| &f.subject), part(|f| &f.proof));

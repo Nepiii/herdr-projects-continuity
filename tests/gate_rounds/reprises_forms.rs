@@ -128,7 +128,7 @@ fn forms_whose_lines_read_the_same_but_for_their_ids_each_show_what_tells_them_a
 }
 
 #[test]
-fn a_line_break_and_a_space_in_a_proof_are_two_forms_and_show_where() {
+fn a_line_break_and_a_space_in_a_proof_are_two_forms_and_show_where_escaped() {
     let w = world_of(json!({ "review.rounds": 0 }));
     let same = |proof: &str, rep: bool| { let mut v = back(if rep { "F1" } else { "" }, "the heading is read as the store code"); v["verdict"]["findings"][0]["proof"] = json!(proof); if rep { v["verdict"]["findings"][0]["id"] = json!("F1"); } v };
     w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [same("parsed \"Heading\nStore code\"", false), same("parsed \"Heading Store code\"", true), same("parsed it again", true)] }));
@@ -140,7 +140,7 @@ fn a_line_break_and_a_space_in_a_proof_are_two_forms_and_show_where() {
     let p = last_prompt(&w, &id);
     let forms: Vec<&str> = p.lines().filter(|l| l.starts_with("  - F1: ")).collect();
     assert_eq!(forms.len(), 2, "{p}");
-    assert!(forms[0].contains("Heading⏎Store") && forms[1].contains("Heading Store") && !forms[1].contains('⏎'), "{forms:#?}");
+    assert!(forms[0].contains("Heading\\nStore") && forms[1].contains("Heading Store") && !forms[1].contains("\\n"), "{forms:#?}");
 }
 
 #[test]
@@ -171,4 +171,34 @@ fn proofs_in_fields_whose_words_joined_read_the_same_stay_two_forms() {
     let forms: Vec<&str> = p.lines().filter(|l| l.starts_with("  - F1: ")).collect();
     assert_eq!(forms.len(), 2, "{p}");
     assert_ne!(forms[0], forms[1], "{forms:#?}");
+}
+
+/// Two forms of F1 with these proofs, then a third review at the family's second reprise sent by hand: its forms.
+fn forms_of(first: Value, second: Value) -> Vec<String> {
+    let w = world_of(json!({ "review.rounds": 0 }));
+    let with = |proof: &Value, rep: bool| { let mut v = back(if rep { "F1" } else { "" }, "the store code is lost"); v["verdict"]["findings"][0]["proof"] = proof.clone(); if rep { v["verdict"]["findings"][0]["id"] = json!("F1"); } v };
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [with(&first, false), with(&second, true), with(&json!("parsed it again"), true)] }));
+    let id = w.add("Two proofs");
+    delegate(&id);
+    for _ in 0..2 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
+    settled(&id, "approval");
+    fl::send_review(&id).unwrap();
+    last_prompt(&w, &id).lines().filter(|l| l.starts_with("  - F1: ")).map(str::to_string).collect()
+}
+
+#[test]
+fn a_text_that_copies_a_proofs_json_and_that_proof_in_fields_are_two_forms() {
+    let fields = json!({ "ran": "parse fixture.html", "saw": "MARKDOWN-LINK" });
+    let forms = forms_of(json!(fields.to_string()), fields);
+    assert_eq!(forms.len(), 2, "{forms:#?}");
+    assert_ne!(forms[0], forms[1], "{forms:#?}");
+}
+
+#[test]
+fn a_line_break_and_a_written_return_sign_in_long_proofs_never_show_the_same() {
+    let start = "ran the parser on a fax whose department is written around the store code, ".repeat(9);
+    let forms = forms_of(json!(format!("{start}<h2>Code\nmagasin</h2>")), json!(format!("{start}<h2>Code⏎magasin</h2>")));
+    assert_eq!(forms.len(), 2, "{forms:#?}");
+    assert_ne!(forms[0], forms[1], "{forms:#?}");
+    assert!(forms[0].contains("Code\\nmagasin") && forms[1].contains("Code\\u23cemagasin"), "{forms:#?}");
 }
