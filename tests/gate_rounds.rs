@@ -1,7 +1,7 @@
 //! The gate on real rounds: minor findings merge at the default gate, `meets: false` goes back, a pre-existing fault
 //! is only a note, round two cannot grow the list, and review.rounds 0 is the manual mode; the cap on all reasons
 //! together (total.rs); a finding without proof set aside (proof.rs); a fault
-//! that comes back (repete.rs); and who may start the counts again
+//! that comes back (repete.rs), and keeps coming back (reprises.rs); and who may start the counts again
 //! (who_speaks.rs), a coordinator too under `approve.coordinator yes` (coordinator.rs).
 use crate::common;
 use common::*;
@@ -15,6 +15,7 @@ mod limit;
 mod proof;
 mod qa;
 mod repete;
+mod reprises;
 mod restart;
 mod total;
 mod who_speaks;

@@ -116,12 +116,18 @@ pub fn count_reprises(rv: &mut Obj, history: &[Value]) {
     }).collect();
     rv.put("findings", findings);
 }
-/// What a fault that came back asks of the agent beyond its fix.
+/// What a fault that came back asks of the agent beyond its fix: a property test the first time its family comes back;
+/// from the second, a change of structure.
 fn method(required: &[Value]) -> String {
-    let first = required.iter().filter(|f| f.i("reprises") == 1).map(|f| format!("- {} (repete {})", f.s("subject"), f.s("repete"))).collect::<Vec<_>>().join("\n");
-    if first.is_empty() { return first; }
-    format!("These take up a fault of an earlier round:\n{first}\nBefore you fix them, write a property test of the whole family that fails on the fault; then fix it, and the test passes.")
+    let list = |n: fn(i64) -> bool| required.iter().filter(|f| n(f.i("reprises"))).map(|f| format!("- {} (repete {})", f.s("subject"), f.s("repete"))).collect::<Vec<_>>().join("\n");
+    let (first, again) = (list(|n| n == 1), list(|n| n >= 2));
+    let mut out: Vec<String> = vec![];
+    if !first.is_empty() { out.push(format!("These take up a fault of an earlier round:\n{first}\nBefore you fix them, write a property test of the whole family that fails on the fault; then fix it, and the test passes.")); }
+    if !again.is_empty() { out.push(format!("These keep coming back, a new form each round:\n{again}\n{STRUCTURE}: normalize the input once, where it enters, so that every form becomes one; or accept only a closed list of forms and refuse the rest; or reduce the scope to what you can close.")); }
+    out.join("\n\n")
 }
+/// The words that change the method from a family's second reprise on.
+pub const STRUCTURE: &str = "Change the structure instead of adding one more case";
 
 // ---- the result ------------------------------------------------------------------------------------------------------
 pub fn is_tagged(rv: &Value) -> bool { rv.at("findings").is_array() && rv.at("meets").is_boolean() }

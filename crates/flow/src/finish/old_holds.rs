@@ -22,7 +22,14 @@ fn rule_since() -> i64 {
     match std::fs::OpenOptions::new().write(true).create_new(true).open(&file) { Ok(mut f) => { let _ = std::io::Write::write_all(&mut f, now.to_string().as_bytes()); now } Err(_) => std::fs::read_to_string(&file).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0) }
 }
 fn review_texts(t: &Task) -> HashSet<String> {
-    review_history(t).iter().filter(|e| !e.b("error")).flat_map(|e| [gate::review_message(e, false), gate::review_message(e, true)]).collect()
+    review_history(t).iter().filter(|e| !e.b("error")).flat_map(|e| { let old = before_structure(e); [gate::review_message(e, false), gate::review_message(e, true), gate::review_message(&old, false), gate::review_message(&old, true)] }).collect()
+}
+/// A review as an older version worded it, before a family's second reprise asked for a change of structure: that part
+/// of the message was not there.
+fn before_structure(e: &Value) -> Value {
+    let mut e = e.clone();
+    for f in e.get_mut("findings").and_then(|v| v.as_array_mut()).into_iter().flatten() { if f.i("reprises") >= 2 { if let Some(o) = f.as_object_mut() { o.remove("reprises"); } } }
+    e
 }
 /// Messages that waited behind a dialog go out together, one after the other, each whole.
 fn boards_own(text: &str, reviews: &HashSet<String>) -> bool {
