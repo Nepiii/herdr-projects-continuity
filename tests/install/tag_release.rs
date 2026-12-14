@@ -201,6 +201,14 @@ fn real_programs_another_run_made_the_tag_meanwhile_one_version_holds_both_merge
     assert_eq!(at(&b, "v1.2.41^"), at(&b, "main"), "the other run's tag holds both merges");
     assert!(!has(&b, "v1.2.42"));
     assert_eq!(asked.matches("workflow run").count(), 1, "one release: {asked}");
+    // origin refuses the tag for another reason (rights, a rule): the run stops and says so, no release
+    let (b, _, _, _) = after_merge(&[("src/a.rs", "a")]);
+    let b2 = bench(CARGO, PLUGIN, PACKAGE, &["v1.2.40"]);
+    land(&b2, &[("src/a.rs", "a")], "Merge one");
+    write(&b2.join("then"), "true\n");
+    let (code, said, asked) = run(&b2);
+    assert!(code == 1 && said.contains("could not push the tag v1.2.41") && !has(&b2, "v1.2.41") && !asked.contains("workflow run"), "{said}");
+    assert!(has(&b, "v1.2.41"));
 }
 
 #[test]

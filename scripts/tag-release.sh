@@ -114,9 +114,13 @@ sys.exit(0 if n(sys.argv[1]) > n(sys.argv[2]) else 1)' "$1" "$2"
 }
 
 # Makes tag $1 on commit $2 with a push of that one ref (refused when the tag is there: of two runs one wins), then
-# starts its release. A refused push returns 1, and nothing is started: the caller starts again from what is there.
+# starts its release. A push refused because the tag is there returns 1, and nothing is started: the caller starts
+# again from what is there. Any other refusal stops the run.
 tag_and_release() {
-  git push -q origin "$2:refs/tags/$1" || return 1
+  if ! git push -q origin "$2:refs/tags/$1"; then
+    git ls-remote --exit-code -q origin "refs/tags/$1" >/dev/null && return 1
+    echo "::error::could not push the tag $1, and it is not there: no release"; exit 1
+  fi
   echo "made $1 on $2"
   if ! gh workflow run release.yml --ref "$1" -f tag="$1"; then
     echo "::error::$1 is made but release.yml did not start: start it by hand with $1 (a run again of this one stops at the tag)"
