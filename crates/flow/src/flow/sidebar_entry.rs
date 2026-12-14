@@ -26,8 +26,9 @@ pub fn task_name(t: &Obj) -> String {
 /// One entry: rows 1, 2 and 3 of a task in herdr's sidebar. `line` is only ever the Coordinator's: a task's is empty.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 /// `activity` and `since`: what runs on it without its agent, and since when (flow/sidebar_stage.rs), its pane's tokens;
-/// `waiting`: who it waits for (flow/sidebar_waits.rs), its pane's token too.
-pub struct Entry { pub name: String, #[serde(rename = "where")] pub place: String, pub stands: String, pub age: String, pub line: String, pub progress: String, pub activity: String, pub since: i64, pub waiting: String }
+/// `waiting`: who it waits for (flow/sidebar_waits.rs), its pane's token too; `label`: herdr's status word in its place
+/// (`needs you` while it waits under needs you for the human), empty: herdr's own.
+pub struct Entry { pub name: String, #[serde(rename = "where")] pub place: String, pub stands: String, pub age: String, pub line: String, pub progress: String, pub activity: String, pub since: i64, pub waiting: String, #[serde(skip_serializing_if = "String::is_empty")] pub label: String }
 /// `t`: a task as the board shows it. `who_is`: whose entry it is, where that is not the task's agent.
 pub fn entry_of(t: &Obj, who_is: &str, now: i64) -> Entry {
     let r = as_row(t);
@@ -47,15 +48,18 @@ pub fn entry_of(t: &Obj, who_is: &str, now: i64) -> Entry {
     let eta = if f.eta.text().is_empty() { String::new() } else { left(r.i("eta")) };
     // The row's time, by the minute: herdr shows what it was last told, so seconds would be a write a second.
     let age = if r.b("at") { format!("{}{}", if f.elapsed.ends_with('s') { "<1m".to_string() } else { f.elapsed.clone() }, if f.ago { " ago" } else { "" }) } else { String::new() };
-    Entry { name: task_name(t), place, stands: cut(&words(&stands)), age, line: String::new(), progress: [f.percent.text(), eta].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "), activity: st.activity.into(), since: st.since, waiting: super::sidebar_waits::waits_for(t, st.activity).into() }
+    let waiting: String = super::sidebar_waits::waits_for(t, st.activity).into();
+    // It waits for the human under needs you: herdr's own status word says so too (flow/sidebar.rs).
+    let label = if crate::escalate::waits_for_you(t, now) { crate::status_words::words::NEEDS.to_string() } else { String::new() };
+    Entry { name: task_name(t), place, stands: cut(&words(&stands)), age, line: String::new(), progress: [f.percent.text(), eta].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "), activity: st.activity.into(), since: st.since, waiting, label }
 }
 /// The reviewer's pane has its agent at work: herdr shows that itself, so it has no activity of the board's, and the
 /// task's own pane says who it waits for.
-pub fn reviewer_entry(t: &Obj, now: i64) -> Entry { Entry { activity: String::new(), since: 0, waiting: String::new(), ..entry_of(t, who::REVIEWER, now) } }
+pub fn reviewer_entry(t: &Obj, now: i64) -> Entry { Entry { activity: String::new(), since: 0, waiting: String::new(), label: String::new(), ..entry_of(t, who::REVIEWER, now) } }
 /// The Coordinator's: its name and where it stands as the line above the board's box says it, and its last message.
 pub fn coordinator_entry(state_word: &str, waiting: usize, said: &str) -> Entry { named_coordinator_entry(COORDINATOR, state_word, waiting, said) }
 /// Any coordinator's, under its own name ("vm-yew coordinator").
 pub fn named_coordinator_entry(name: &str, state_word: &str, waiting: usize, said: &str) -> Entry {
     let place = format!("{name}{SEP}{}", coordinator_status(state_word, waiting));
-    Entry { name: name.into(), stands: cut(&place), place, age: String::new(), line: cut(&words(said)), progress: String::new(), activity: String::new(), since: 0, waiting: String::new() }
+    Entry { name: name.into(), stands: cut(&place), place, age: String::new(), line: cut(&words(said)), progress: String::new(), activity: String::new(), since: 0, waiting: String::new(), label: String::new() }
 }
