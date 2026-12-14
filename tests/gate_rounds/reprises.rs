@@ -1,6 +1,7 @@
 //! A family of faults that keeps coming back, a new form each round: from its second reprise the agent is told to change
 //! the structure, in every message that sends it back. Replayed on a real loop of ten rounds.
 use crate::common;
+use common::*;
 use serde_json::{json, Value};
 use sw::gate as g;
 use sw::json::*;
@@ -48,4 +49,27 @@ fn the_real_loop_f20_at_its_sixth_reprise_is_never_sent_back_without_the_change_
         assert_eq!(msg.contains(g::STRUCTURE), s.required.iter().any(|f| f.i("reprises") >= 2), "{msg}");
         if s.required.iter().any(|f| f.i("reprises") >= 2) { assert!(msg.contains("normalize the input once") && msg.contains("closed list") && msg.contains("reduce the scope"), "{msg}"); }
     }
+}
+
+#[test]
+fn an_old_review_sent_back_without_the_change_of_structure_is_still_the_boards_own() {
+    let w = world();
+    let id = w.add("Old hold");
+    let finding = json!({ "id": "F3", "severity": "major", "subject": "A third form", "where": "f.txt", "proof": "read it", "repete": "F2", "reprises": 2 });
+    let rv = json!({ "meets": false, "findings": [finding.clone()], "gate": "major", "pass": false, "text": "Not yet." });
+    // what an older version sent: the same review, with no change of structure in it
+    let mut old = rv.clone(); old["findings"][0].as_object_mut().unwrap().remove("reprises");
+    let sent = g::review_message(&old, true);
+    assert!(!sent.contains(g::STRUCTURE) && g::review_message(&rv, true).contains(g::STRUCTURE));
+    let at = sw::clock::now() - 60000;
+    let file = w.base.join("old.jsonl");
+    let said = [format!("Work board task {id}, role: agent.\n\nDo it."), sent];
+    let lines: Vec<String> = said.iter().enumerate().map(|(i, text)| json!({ "type": "user", "timestamp": sw::clock::iso(at + i as i64 * 20000), "message": { "role": "user", "content": if i > 0 { json!([{ "type": "text", "text": text }]) } else { json!(format!("\n\n<pasted_content id=\"ab12\">\n{text}\n</pasted_content id=\"ab12\">")) } } }).to_string()).collect();
+    std::fs::write(&file, lines.join("\n") + "\n").unwrap();
+    sw::store::tasks::update(&id, |t| {
+        t.put("stage", "approval"); t.put("requireApproval", true); t.put("agent", "claude"); t.put("transcript", json!(file.display().to_string()));
+        let mut e = rv.clone(); e["round"] = json!(1); e["at"] = json!(at + 10000); t.put("reviews", json!([e]));
+        Ok(sw::store::tasks::Change::Write)
+    }).unwrap();
+    assert!(sw::finish::old_holds::never_stepped_into(&task(&id)), "the old send-back is the board's own words");
 }
