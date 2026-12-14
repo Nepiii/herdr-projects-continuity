@@ -5,6 +5,8 @@ use crate::json::*;
 
 /// The words that change the method from a family's second reprise on.
 pub const STRUCTURE: &str = "Change the structure instead of adding one more case";
+/// How the reason of a family's stop starts: its restart wants a note (finish/review_limit.rs).
+pub const FAMILY_STOP: &str = "the fault of ";
 /// From this many reprises of one family nothing goes back by itself: the task stops for a reduced scope or a question.
 pub const STOP_AT: i64 = 3;
 
@@ -50,12 +52,14 @@ pub fn proof_print(whole: &str) -> String { sha1_smol::Sha1::from(whole).digest(
 /// What tells one form from another: the print of its whole proof (kept when the proof was cut short; else the proof
 /// is whole), never a cut text.
 fn print(f: &Value) -> String { if f.b("proofSum") { f.t("proofSum") } else { proof_print(f.s("proof")) } }
+/// Its whole subject, kept apart when it was cut short.
+fn subject(f: &Value) -> String { if f.b("subjectWhole") { f.t("subjectWhole") } else { f.t("subject") } }
 /// The review as it is sent: each finding at its second reprise or more given `formes`, every form of its family the
 /// task's earlier reviews named, in the order they came. A form is a finding as one review saw it: the same id and
 /// subject in two reviews with another proof are two forms. Read from the whole history, a review saved before this
 /// rule included; the review itself, the history's last entry when it holds it, is left out.
 pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
-    let own = |e: &Value| e.arr("findings").iter().map(|f| (f.t("id"), f.t("subject"), print(f))).collect::<Vec<_>>();
+    let own = |e: &Value| e.arr("findings").iter().map(|f| (f.t("id"), subject(f), print(f))).collect::<Vec<_>>();
     let last_is_mine = history.last().is_some_and(|e| own(e) == own(rv));
     let others: Vec<&Value> = history[..history.len() - usize::from(last_is_mine)].iter().collect();
     let all: Vec<Value> = others.iter().map(|e| (*e).clone()).collect();
@@ -67,11 +71,11 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
         let mut seen: Vec<(String, String, String)> = vec![];
         let mut forms: Vec<(String, String)> = vec![]; // its line as it starts, and its whole proof
         for e in others.iter().flat_map(|e| e.arr("findings")).filter(|e| fam.contains(&e.t("id"))) {
-            let key = (e.t("id"), e.t("subject"), print(e));
+            let key = (e.t("id"), subject(e), print(e));
             if seen.contains(&key) { continue; }
             seen.push(key);
             let proof = crate::text::squash(e.s("proof"));
-            let whole = crate::text::squash(if e.b("proofWhole") { e.s("proofWhole") } else { e.s("proof") });
+            let whole = crate::text::squash(&format!("{} — {}", subject(e), if e.b("proofWhole") { e.s("proofWhole") } else { e.s("proof") }));
             forms.push((format!("{}: {}{}", e.s("id"), crate::text::squash(e.s("subject")), if proof.is_empty() { proof } else { format!(" (proof: {proof})") }), whole));
         }
         f["formes"] = json!(lines(&forms));
@@ -110,5 +114,5 @@ pub(super) fn method(required: &[Value]) -> String {
 pub fn stuck(rv: &Value) -> Option<String> {
     let f = split(rv, None).required.into_iter().find(|f| f.i("reprises") >= STOP_AT)?;
     let forms = f.arr("formes").iter().map(text).collect::<Vec<_>>().join("; ");
-    Some(format!("the fault of {} came back {} times: nothing goes back by itself; restart it with a reduced scope, or ask a question{}", f.s("id"), f.i("reprises"), if forms.is_empty() { forms } else { format!(". Forms already seen: {forms}") }))
+    Some(format!("{FAMILY_STOP}{} came back {} times: nothing goes back by itself; restart it with a reduced scope, or ask a question{}", f.s("id"), f.i("reprises"), if forms.is_empty() { forms } else { format!(". Forms already seen: {forms}") }))
 }

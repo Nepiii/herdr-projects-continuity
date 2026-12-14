@@ -4,7 +4,7 @@
 use crate::json::*;
 use std::collections::BTreeMap;
 mod reprises;
-pub use reprises::{bad_repete, count_reprises, stuck, with_forms, STOP_AT, STRUCTURE};
+pub use reprises::{bad_repete, count_reprises, stuck, with_forms, FAMILY_STOP, STOP_AT, STRUCTURE};
 use reprises::method;
 
 /// Mildest first: the place in the list is the rank.
@@ -51,6 +51,8 @@ pub fn read_findings(list: &Value) -> Vec<Obj> {
         // A proof cut short keeps the whole one and its print: what tells two forms apart, and shows where.
         let whole = proof_cut(&proof, usize::MAX);
         if whole != out.s("proof") { out.put("proofSum", reprises::proof_print(&whole)); out.put("proofWhole", whole); }
+        let subject = line(f.at("subject"), usize::MAX); // the same for a subject cut short
+        if subject != out.s("subject") { out.put("subjectWhole", subject); }
         let repete = line(f.at("repete"), 16);
         if !repete.is_empty() { out.put("repete", repete); }
         out

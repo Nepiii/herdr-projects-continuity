@@ -24,9 +24,9 @@ fn with_review_rounds_0_a_family_back_a_third_time_stops_the_task_too() {
     let t = settled(&id, "approval");
     assert_eq!(motif(&t).0, "limite-revue", "{}", t.s("msg"));
     assert!(motif(&t).1.starts_with("the fault of F4 came back 3 times"), "{:?}", motif(&t));
-    // the same stop as at the review limit: the same restart
+    // the same stop as at the review limit, restarted the same way, with a reduced scope or a question as its note
     w.script(json!({ "worker": [work(6)], "reviewer": [back("", "unrelated")] }));
-    fl::retry(&id).unwrap();
+    fl::send_error_noted(&id, "Reduced scope: the first form only.").unwrap();
     assert!(last_prompt(&w, &id).contains(g::STRUCTURE), "{}", last_prompt(&w, &id));
 }
 
@@ -132,4 +132,36 @@ fn three_forms_alike_at_both_ends_each_show_what_tells_it_from_every_other() {
     assert_eq!(forms.len(), 3, "{p}");
     assert!(forms[0] != forms[1] && forms[1] != forms[2] && forms[0] != forms[2], "{forms:#?}");
     assert!(forms[1].contains("BOLD") && forms[2].contains("ENTITY") && forms[0].contains("MARKDOWN"), "{forms:#?}");
+}
+
+#[test]
+fn a_familys_stop_is_not_restarted_with_a_blank_note_by_a_coordinator_or_by_you() {
+    let w = world_of(json!({ "review.rounds": 9, "review.total": 20 }));
+    w.script(json!({ "worker": (1..=5).map(work).collect::<Vec<_>>(), "reviewer": reviews(vec![back("F3", "fourth form")]) }));
+    let id = w.add("A loop");
+    delegate(&id);
+    let before = settled(&id, "approval");
+    assert_eq!(motif(&before).0, "limite-revue");
+    common::pilot::ok(&["set", "approve.coordinator", "yes"]);
+    { let _co = sw::who_speaks::from_afar("coordinator"); for said in [fl::send_error_noted(&id, "  "), fl::retry(&id)] { assert!(said.unwrap_err().msg.contains("reduced scope or a question"), "coordinator"); } }
+    for said in [fl::send_error_noted(&id, " \n "), fl::retry(&id)] { assert!(said.unwrap_err().msg.contains("reduced scope or a question"), "you"); }
+    let t = task(&id);
+    assert_eq!((t.s("stage"), motif(&t).0, pane_prompts(&w, &t).len()), ("approval", "limite-revue".to_string(), pane_prompts(&w, &before).len()));
+}
+
+#[test]
+fn two_forms_whose_subjects_differ_only_past_the_saved_cut_stay_two_each_showing_its_end() {
+    let w = world_of(json!({ "review.rounds": 0 }));
+    let start = "the parser loses the store code when the department is written around it in a fax ".repeat(5);
+    let one = |end: &str, rep: bool| { let mut v = back(if rep { "F1" } else { "" }, &format!("{start}{end}")); if rep { v["verdict"]["findings"][0]["id"] = json!("F1"); } v };
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [one("MARKDOWN-LINK", false), one("HTML-TAG", true), one("BOLD", true)] }));
+    let id = w.add("Long subjects");
+    delegate(&id);
+    for _ in 0..2 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
+    settled(&id, "approval");
+    fl::send_review(&id).unwrap();
+    let p = last_prompt(&w, &id);
+    let forms: Vec<&str> = p.lines().filter(|l| l.starts_with("  - F1: ")).collect();
+    assert_eq!(forms.len(), 2, "{p}");
+    assert!(forms[0].contains("MARKDOWN-LINK") && forms[1].contains("HTML-TAG"), "{forms:#?}");
 }

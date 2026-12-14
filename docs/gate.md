@@ -58,15 +58,15 @@ The severity says what the fault does:
   write a property test that fails on the fault before it fixes it. From its second reprise, the agent is told to change
   the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
   forms, or reduce the scope), with every form of the family the task's reviews named, each subject whole with its
-  proof. A form is a finding as one review saw it, told apart by the print of its whole proof, never by a cut text (a
-  proof cut short when the verdict is read keeps that print, `proofSum`, and the whole proof, `proofWhole`): the same id
-  and subject seen again with another proof is one more form. Two forms whose lines would read the same each show the
+  proof. A form is a finding as one review saw it, told apart by its whole subject and the print of its whole proof, never by a
+  cut text (a subject cut short when the verdict is read keeps the whole one, `subjectWhole`; a proof, its print,
+  `proofSum`, and the whole proof, `proofWhole`): the same id and subject seen again with another proof is one more form. Two forms whose lines would read the same each show the
   words of their proof around where they differ. The forms are read from the whole history of the task's reviews when
   the findings are sent, a review saved before this rule included.
 - **From its third reprise, the task stops at the review limit**, in every mode (`review.rounds 0` too): nothing goes
   back by itself, and it waits under `limite-revue` exactly as when its rounds are used up, with the family and its
   forms as the reason (`the fault of F4 came back 3 times: …`). It starts again the same way, by `retry` from you or
-  a coordinator under `approve.coordinator yes`, best with a reduced scope or a question as its note. The family's next
+  a coordinator under `approve.coordinator yes`, with a reduced scope or a question as its note: a blank note is refused. The family's next
   reprise stops it again: the count is read from the task's reviews, and no restart sets it back. A token limit
   reached at the same review, exactly at it too, never ends a report whose review still holds it back: it waits under
   that motif, or with its findings kept.

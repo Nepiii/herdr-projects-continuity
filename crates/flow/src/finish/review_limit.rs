@@ -57,6 +57,7 @@ pub fn by_coordinator(cur: &Obj) -> bool { stopped(cur) && !crate::who_speaks::y
 pub fn retry(t: &Task, note: &str) -> Res<Option<Said>> {
     refuse_session(t)?;
     if !stopped(t) { return Ok(None); }
+    if note.trim().is_empty() && t.at("blocked").s("msg").starts_with(gate::FAMILY_STOP) { crate::fail!("{}: stopped because a family of faults keeps coming back; restart it with a reduced scope or a question as its note: herdr-projects retry {} \"<the scope, or the question>\".", t.s("id"), t.s("id")); }
     let (id, co) = (t.s("id"), by_coordinator(t));
     let (rv, owed) = (t.at("review"), t.b("requireApproval"));
     let note = if note.trim().is_empty() { String::new() } else { format!("\n\n{}", note.trim()) };
