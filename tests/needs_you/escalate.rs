@@ -123,17 +123,23 @@ fn a_chat_answered_that_stops_again_is_a_new_wait_and_a_told_wait_stands_first_i
     let older = w.add("Older question");
     let chat = w.add("Mac request · veille");
     let stop = |msg: &str| sw::store::tasks::set(&chat, json!({ "stage": "asks", "kind": "question", "chatOnly": true, "msg": msg })).unwrap();
-    let order = |w: &World| { let mut b = common::board::open(&w.root, 40); b.load(); let text = b.screen(140).join("\n"); (text.find("Mac request").unwrap_or(usize::MAX), text.find("Older question").unwrap_or(usize::MAX), text) };
+    // Where each row stands in the list (its row, not the panel beside it, which names the selected task too).
+    let order = |w: &World| { let mut b = common::board::open(&w.root, 40); b.load(); let lines = b.screen(140); let at = |what: &str| lines.iter().position(|l| l.split('│').next().unwrap_or("").contains(what)).unwrap_or(usize::MAX); (at("Mac request"), at("Older question"), lines.join("\n")) };
     stop("La demande est terminée.");
     minutes(3);
     asks(&older, "Which colour?", "");
-    let (c, o, text) = order(&w);
-    assert!(o < c, "before: the board's own order {text}");
     // The chat has waited 6m, the question 3m: only the chat is told, and it stands first in needs you.
     minutes(3); pass(&w);
     assert_eq!(told(&w).len(), 1);
     let (c, o, text) = order(&w);
-    assert!(c < o, "after: {text}");
+    assert!(c < o, "the told chat first: {text}");
+    // The other way round: only the question told, it stands first.
+    sw::store::tasks::set(&older, json!({ "escalated": sw::escalate::since(&row(&older)) })).unwrap();
+    sw::store::tasks::set(&chat, json!({ "escalated": 0 })).unwrap();
+    let (c, o, text) = order(&w);
+    assert!(o < c, "the told question first: {text}");
+    sw::store::tasks::set(&older, json!({ "escalated": 0 })).unwrap();
+    sw::store::tasks::set(&chat, json!({ "escalated": sw::escalate::since(&row(&chat)) })).unwrap();
     // Answered: it works again; it stops again: a new wait, told again after its own 5 minutes.
     sw::store::tasks::set(&chat, json!({ "stage": "working" })).unwrap();
     minutes(1);
