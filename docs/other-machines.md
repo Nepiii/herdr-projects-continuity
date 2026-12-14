@@ -167,6 +167,23 @@ each one on a line of its own (`VM was not asked: 2 machines are named VM …`).
 when it is this machine's own name: it is never taken for this machine's task. Give each machine a name of its own
 (`herdr machine list`, or the `board.machines` setting).
 
+An action on a name in a clash (`tell VM:web/1`, or a task to wait for, `--after VM:web/1`) is refused too, and
+nothing is done: it never goes to the first machine of that name.
+
+What a command prints names each task as the command meant it. When herdr's list of machines changes while it runs,
+so that a machine's name it read stands for another machine by the time it prints (taken away, given to another
+machine, now in a clash), what it would print is refused instead: what it did is done, but its words could name
+another task. Look again (`herdr-projects machines`, `list`).
+
+Another machine's words name its tasks in its own language: its ids, and its keys (`APP-1` there may be `web/1` here).
+Its answers send its names (its repos and their keys), and every task its words name (an action's answer or refusal,
+`details`, its `after` and what it waits for, a note in `list`) is written with that machine first, by those names,
+before it is shown: `VM:web/1: archived`, `queued after VM:proj/1`. Titles and descriptions are never changed. A machine
+on an older version sends no names: its words are not guessed at. The task as it was typed is said, with its machine,
+then its words, marked as its own (`VM:web/1: done there. «web/1: archived» (that machine's own words…)`).
+A task of another machine named in this machine's words (`queued after VM:web/1`) keeps its id there, even where this
+machine has a repo of that name with a key: a line of `list` is named by its task's key, its words are left as they are.
+
 ## What waits for you on another machine
 
 From the board of the machine you are on, another machine's tasks wait for you as this machine's do.

@@ -32,15 +32,15 @@ fn a_task_waits_for_one_of_another_machine_and_starts_when_that_is_done_told_wha
     answers(&far, json!([ela("open", "", json!([]))]));
     let id = w.add("Use the new API");
     let (_, said) = run(&["delegate", &id, "--after", "vm-yew:ELA-3"]).unwrap();
-    assert_eq!(said, format!("{id}: delegated, it is queued after vm-yew:ELA-3 and starts by itself once that is done"));
+    assert_eq!(said, format!("{id}: delegated, it is queued after vm-yew:ela/3 and starts by itself once that is done"));
     // Asked there, by what you typed; kept by its machine and its id there.
     let (who, what, req) = far.asked().last().cloned().unwrap();
     assert_eq!((who.as_str(), what.as_str(), req.at("refs")), ("vm-yew", "after", &json!(["ELA-3"])));
     let t = task(&id);
-    assert_eq!((t.s("stage"), t.at("after"), t.s("msg")), ("after", &json!(["vm-yew:ela/3"]), "queued after vm-yew:ELA-3"));
-    assert_eq!(row(&id).s("note"), "queued after vm-yew:ELA-3");
-    assert!(run(&["list"]).unwrap().1.contains("Use the new API  · queued after vm-yew:ELA-3"));
-    assert_eq!(run(&["after", &id]).unwrap().1, format!("{id}: waits for vm-yew:ELA-3"));
+    assert_eq!((t.s("stage"), t.at("after"), t.s("msg")), ("after", &json!(["vm-yew:ela/3"]), "queued after vm-yew:ela/3"));
+    assert_eq!(row(&id).s("note"), "queued after vm-yew:ela/3");
+    assert!(run(&["list"]).unwrap().1.contains("Use the new API  · queued after vm-yew:ela/3"));
+    assert_eq!(run(&["after", &id]).unwrap().1, format!("{id}: waits for vm-yew:ela/3"));
     // Its own job asks again, by the task's id there; nothing is done yet.
     ask_and_pass(&w);
     assert_eq!(far.asked().last().unwrap().2.at("refs"), &json!(["ela/3"]));
@@ -52,7 +52,7 @@ fn a_task_waits_for_one_of_another_machine_and_starts_when_that_is_done_told_wha
     let t = settle(&id);
     assert!(!["after", "queued"].contains(&t.s("stage")), "{}", t.s("stage"));
     let told = prompts(&w, t.at("link").s("pane")).join("\n");
-    assert!(told.contains("- vm-yew:ELA-3 \"New API\" (repo ela on vm-yew): done, its work merged: pull request https://github.com/x/ela/pull/7, merge commit abc1234. Its closing note:\n    Added /v2."), "{told}");
+    assert!(told.contains("- vm-yew:ela/3 \"New API\" (repo ela on vm-yew): done, its work merged: pull request https://github.com/x/ela/pull/7, merge commit abc1234. Its closing note:\n    Added /v2."), "{told}");
     assert_eq!(t.at("afterDone").get(0).map(|d| d.s("id").to_string()), Some("vm-yew:ela/3".into()));
 }
 
@@ -66,7 +66,7 @@ fn a_machine_that_does_not_answer_keeps_it_waiting_and_says_since_when() {
     let at = sw::clock::now(); sw::clock::set(Some(at));
     far.ends("vm-yew", "after", "", "ssh: connect to host vm-yew port 22: Connection timed out\n", 255);
     ask_and_pass(&w);
-    let line = format!("queued after vm-yew:ELA-3 · waiting for vm-yew: not reachable since {}", sw::after::far::clock(at));
+    let line = format!("queued after vm-yew:ela/3 · waiting for vm-yew: not reachable since {}", sw::after::far::clock(at));
     let t = task(&id);
     assert_eq!((t.s("stage"), t.s("msg"), t.at("afterBlocked")), ("after", line.as_str(), &Value::Null));
     assert_eq!((row(&id).s("state"), row(&id).s("note")), ("working", line.as_str()));
@@ -79,7 +79,7 @@ fn a_machine_that_does_not_answer_keeps_it_waiting_and_says_since_when() {
     // It answers again: the usual line.
     answers(&far, json!([ela("open", "", json!([]))]));
     ask_and_pass(&w);
-    assert_eq!(task(&id).s("msg"), "queued after vm-yew:ELA-3");
+    assert_eq!(task(&id).s("msg"), "queued after vm-yew:ela/3");
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn a_task_there_that_went_wrong_or_was_removed_makes_it_wait_for_you_with_the_re
     answers(&far, json!([ela("open", "", json!([]))]));
     let id = w.add("Use the new API");
     run(&["delegate", &id, "--after", "vm-yew:ELA-3"]).unwrap();
-    for (stand, why, said) in [("broken", "ELA-3 was stopped", "vm-yew:ELA-3 was stopped"), ("broken", "ELA-3 was archived without being done", "vm-yew:ELA-3 was archived without being done")] {
+    for (stand, why, said) in [("broken", "ELA-3 was stopped", "vm-yew:ela/3 was stopped"), ("broken", "ELA-3 was archived without being done", "vm-yew:ela/3 was archived without being done")] {
         answers(&far, json!([ela(stand, why, json!([]))]));
         ask_and_pass(&w);
         let t = task(&id);
@@ -99,11 +99,11 @@ fn a_task_there_that_went_wrong_or_was_removed_makes_it_wait_for_you_with_the_re
     // Set going again there: it waits as before.
     answers(&far, json!([ela("open", "", json!([]))]));
     ask_and_pass(&w);
-    assert_eq!((task(&id).s("msg"), task(&id).at("afterBlocked").clone()), ("queued after vm-yew:ELA-3".into(), Value::Null));
+    assert_eq!((task(&id).s("msg"), task(&id).at("afterBlocked").clone()), ("queued after vm-yew:ela/3".into(), Value::Null));
     // Removed there: its name is the one it had.
     answers(&far, json!([{ "found": false, "msg": "No task ela/3" }]));
     ask_and_pass(&w);
-    assert_eq!(task(&id).s("afterBlocked"), "vm-yew:ELA-3 was removed");
+    assert_eq!(task(&id).s("afterBlocked"), "vm-yew:ela/3 was removed");
     assert!(starts(&w).is_empty());
 }
 
@@ -127,19 +127,19 @@ fn unknown_machines_and_tasks_a_machine_that_does_not_answer_and_a_circle_across
     let me = sw::remote::short_label(&sw::remote::check::hostname());
     answers(&far, json!([ela("open", "", json!([format!("{me}:{a}")]))]));
     let e = run(&["after", &a, "vm-yew:ELA-3"]).unwrap_err();
-    assert_eq!(e, "PRJ-1 cannot wait for that: tasks would wait on each other (PRJ-1 → vm-yew:ELA-3 → PRJ-1). Nothing was changed.");
+    assert_eq!(e, "PRJ-1 cannot wait for that: tasks would wait on each other (PRJ-1 → vm-yew:ela/3 → PRJ-1). Nothing was changed.");
     // vm-yew may know this machine by a name of its own: where it reaches it says which machine that is.
     let mut there = ela("open", "", json!([format!("home:{a}")]));
     there["machines"] = json!({ "home": format!("me@{}", sw::remote::check::hostname()) });
     answers(&far, json!([there]));
-    assert!(run(&["after", &a, "vm-yew:ELA-3"]).unwrap_err().contains("(PRJ-1 → vm-yew:ELA-3 → PRJ-1)"));
+    assert!(run(&["after", &a, "vm-yew:ela/3"]).unwrap_err().contains("(PRJ-1 → vm-yew:ela/3 → PRJ-1)"));
     // And through a task here that waits for it: B waits for vm-yew:ELA-3, which waits for A; A cannot wait for B.
     let b = w.add("B");
     answers(&far, json!([ela("open", "", json!([]))]));
     run(&["after", &b, "vm-yew:ELA-3"]).unwrap();
     answers(&far, json!([ela("open", "", json!([format!("{me}:{a}")]))]));
     let e = run(&["after", &a, &b]).unwrap_err();
-    assert_eq!(e, "PRJ-1 cannot wait for that: tasks would wait on each other (PRJ-1 → PRJ-2 → vm-yew:ELA-3 → PRJ-1). Nothing was changed.");
+    assert_eq!(e, "PRJ-1 cannot wait for that: tasks would wait on each other (PRJ-1 → PRJ-2 → vm-yew:ela/3 → PRJ-1). Nothing was changed.");
     assert!(!task(&a).has("after"));
     // This machine named by its own name is a task of its own.
     run(&["after", &b, &format!("{me}:{a}")]).unwrap();
@@ -180,7 +180,7 @@ fn a_circle_through_many_machines_is_followed_to_its_end_and_one_that_cannot_be_
     // A → vm0 → vm1 → … → vm9 → A: every machine on the way asked, and the circle found.
     for i in 0..10 { chain_link(&far, i, json!([if i < 9 { format!("vm{}:remote/1", i + 1) } else { format!("{me}:{a}") }])); }
     let e = run(&["after", &a, "vm0:REM-1"]).unwrap_err();
-    let way: Vec<String> = (0..10).map(|i| format!("vm{i}:REM-1")).collect();
+    let way: Vec<String> = (0..10).map(|i| format!("vm{i}:remote/1")).collect();
     assert_eq!(e, format!("PRJ-1 cannot wait for that: tasks would wait on each other (PRJ-1 → {} → PRJ-1). Nothing was changed.", way.join(" → ")));
     assert!(!task(&a).has("after"));
     // A machine on the way that does not answer: whether there is a circle is not known, so it is refused.

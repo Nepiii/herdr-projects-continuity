@@ -120,7 +120,8 @@ fn a_session_changes_no_limit_and_you_do() {
     // Another machine's request that says it is a session, or does not say; a value of no kind changes nothing either.
     for by in ["session", "coordinator", ""] {
         for (what, req) in [("do", json!({ "action": "set", "id": id, "name": "limit.tokens", "value": "9m", "by": by })), ("do", json!({ "action": "set", "id": id, "name": "limit.tokens", "by": by })), ("add", json!({ "title": "Far", "repo": "proj", "own": { "limit.tokens": "9m" }, "by": by }))] {
-            assert!(sw::remote::door(what, &req).is_err(), "{what} {by}");
+            // Refused: an error, or an answer that says so with its task's id (remote/act.rs: with_id).
+            assert!(sw::remote::door(what, &req).map_or(true, |a| a.at("ok") == &json!(false)), "{what} {by}");
             assert_eq!(seen(), before);
         }
     }

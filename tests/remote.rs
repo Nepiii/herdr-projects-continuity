@@ -63,7 +63,7 @@ fn real_programs_the_door_answers_one_line_of_json_and_actions_run_where_the_tas
     let list = door(&["list"]);
     assert_eq!((list.arr("tasks")[0].s("id"), list.arr("tasks")[0].s("state")), (id.as_str(), "idle"));
     assert!(list.arr("tasks")[0].at("snap").b("folder"));
-    assert_eq!(door(&["do", &pack(json!({ "action": "pin", "id": id }))]), json!({ "ok": true, "msg": "proj/1: pinned" }));
+    assert_eq!(door(&["do", &pack(json!({ "action": "pin", "id": id }))]), json!({ "ok": true, "msg": "proj/1: pinned", "id": "proj/1", "names": { "proj": "PRJ" } }));
     assert_eq!(task(&id).at("pinned"), &json!(true));
     assert_eq!(door(&["do", &pack(json!({ "action": "nope", "id": id }))]).at("ok"), &json!(false));
     let disp = door(&["dispatch", &pack(json!({ "text": "Added from afar" }))]);

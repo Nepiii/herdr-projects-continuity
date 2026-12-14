@@ -43,13 +43,9 @@ pub fn note_machine(o: &mut Obj, label: &str, why: Option<&str>) {
     m.put(label, match why { None => json!({ "at": now() }), Some(w) => json!({ "at": now(), "since": if since > 0 { since } else { now() }, "why": w }) });
 }
 
-/// A far task as a person names it: `vm-yew:ELA-3` where its machine said its key.
-pub fn say(id: &str) -> String {
-    let (label, local) = id.split_once(':').unwrap_or(("", id));
-    let h = heard();
-    let name = h.at("tasks").at(id).t("name");
-    id_of(label, if name.is_empty() { local } else { &name })
-}
+/// A far task as a person names it: its machine and its id there (`vm-yew:ela/3`), never its key there, which may be
+/// this machine's key of another repo, or another machine's once the name `vm-yew` is given to it.
+pub fn say(id: &str) -> String { id.to_string() }
 /// Where a far task stands, as last heard: open until its machine says otherwise.
 pub fn stand(id: &str) -> Stand {
     let h = heard();
@@ -57,7 +53,8 @@ pub fn stand(id: &str) -> Stand {
     let label = id.split(':').next().unwrap_or("");
     match e.s("stand") {
         "done" => Stand::Done,
-        "broken" => Stand::Broken(format!("{label}:{}", e.s("why"))),
+        // Its machine's words start with its name there (`ELA-3 was stopped`): said by its id here (far.rs: say).
+        "broken" => Stand::Broken(match e.s("why").strip_prefix(e.s("name")).filter(|_| e.b("name")) { Some(rest) => format!("{}{rest}", say(id)), None => format!("{label}:{}", e.s("why")) }),
         "held" => Stand::Held(e.t("why")),
         _ => Stand::Open,
     }

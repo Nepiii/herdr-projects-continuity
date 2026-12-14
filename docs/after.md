@@ -41,7 +41,7 @@ A task tabbed with `--after` while those tasks are not all done is queued, exact
 
 - the clock `◷` in the queue's magenta, under **working** with the queued tasks (after those waiting for a slot);
 - its line says `Queued after AGT-2` (or `Queued after SKL-4, SKL-5`), naming the ones not done yet by their key, as
-  everywhere else (`vm-yew:ELA-3` for a task of another machine), in the quiet grey of any task's line and cut where
+  everywhere else (`vm-yew:ela/3` for a task of another machine), in the quiet grey of any task's line and cut where
   any other line is;
 - it has no place in the queue (`Q#2`) yet: it waits for tasks, not for a slot;
 - the task panel's State says `queued after AGT-2`, and a `Starts after` line lists each task (`(done)` beside those
@@ -62,7 +62,7 @@ While it waits:
 
 A task that needs you (or waits for your yes to merge) while others are queued after it says so first on its row, before what it needs:
 `Holds up DEMO-19, DEMO-22 · What one job must v1 nail?`, and its task panel has a `Holds up` line. The tasks of other
-machines the board shows count too, named with their machine (`vm-yew:ELA-3`). Another machine names the machines it waits on by its own labels: its list of machines (the one herdr's sidebar shows there) says which machine of this board each one is, and a task it names on a machine this board cannot tell is counted for none. The web Board shows the same.
+machines the board shows count too, named with their machine (`vm-yew:ela/3`). Another machine names the machines it waits on by its own labels: its list of machines (the one herdr's sidebar shows there) says which machine of this board each one is, and a task it names on a machine this board cannot tell is counted for none. The web Board shows the same.
 
 ## When the wait is over
 
@@ -107,8 +107,9 @@ Nothing of that is final: get the other task going again, and once it is done th
 
 A task can wait for tasks on any other machine the board knows (`board.machines`, or Herdr's own list of machines:
 [other machines](other-machines.md)). Keys alone may clash across machines, so name such a task with its machine first:
-`vm-yew:ELA-3`, `vm-yew:ela/3` or `vm-yew#3`. It is kept as `vm-yew:ela/3`, and shown as `vm-yew:ELA-3` everywhere the
-board says what a task waits for (its row, its panel, `details`, `list`, another machine's board).
+`vm-yew:ELA-3`, `vm-yew:ela/3` or `vm-yew#3`. It is kept as `vm-yew:ela/3`, and shown so everywhere the board says
+what a task waits for (its row, its panel, `details`, `list`, another machine's board, a refusal): never by its key
+there, which could be this machine's key of another repo, or another machine's once herdr gives the name `vm-yew` to it.
 
 ```sh
 herdr-projects delegate notably/3 --after vm-yew:ELA-3
@@ -125,11 +126,11 @@ herdr-projects add "Use the new API" --after vm-yew:ELA-3,HSW-12 --delegate
   holds nothing else up). The other machine needs only this version of herdr-projects, not an open board. An older
   version cannot answer, and the board says so, with "update it there".
 - **A machine that does not answer does not end the wait.** The task keeps waiting and says so on its row:
-  `queued after vm-yew:ELA-3 · waiting for vm-yew: not reachable since 10:42` (`details`: `after.notReachable`). Once it
+  `queued after vm-yew:ela/3 · waiting for vm-yew: not reachable since 10:42` (`details`: `after.notReachable`). Once it
   answers again, the line is back to normal.
 - **Done, failed, stopped, removed or archived without being done** are what that machine says of its task, and do here
   what they do for a task of this machine: done counts, failed and stopped make the task wait on that task
-  (`waits on vm-yew:ELA-3 (stopped)`), removed and archived make it wait for you with the reason. A machine on an older
+  (`waits on vm-yew:ela/3 (stopped)`), removed and archived make it wait for you with the reason. A machine on an older
   version says failed and stopped as reasons for you, as before.
 - **When the wait is over,** the agent is told what that task did, as for one of this machine (its closing note, pull
   request, merge commit or report, and which machine it was on), from what the other machine said last.

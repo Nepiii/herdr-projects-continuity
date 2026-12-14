@@ -32,11 +32,18 @@ fn an_id_said_with_its_machine_is_never_given_a_key_of_this_machine() {
 #[test]
 fn a_message_another_machine_sent_is_shown_as_it_sent_it() {
     let (_w, far) = world_loc();
-    far.answers("vm-a", "do", &json!({ "ok": false, "msg": "proj/1 is archived. Restore it before making changes." }));
+    // Its words as it sent them, each task they name by its own names (`names`) written with its machine.
+    let names = json!({ "proj": "WEB" });
+    far.answers("vm-a", "do", &json!({ "ok": false, "msg": "proj/1 is archived. Restore it before making changes.", "id": "proj/1", "names": names }));
     let a = ["tell", "vm-a:proj/1", "hello"];
     let e = run(&a).unwrap_err();
-    assert_eq!(sw::cli::shown(&e), "vm-a: proj/1 is archived. Restore it before making changes.");
-    far.answers("vm-a", "do", &json!({ "ok": true, "msg": "proj/1: told" }));
+    assert_eq!(sw::cli::shown(&e), "vm-a:proj/1 is archived. Restore it before making changes.");
+    far.answers("vm-a", "do", &json!({ "ok": true, "msg": "WEB-1: told, see proj/2", "id": "proj/1", "names": names }));
     let (_, said) = run(&a).unwrap();
-    assert_eq!(sw::cli::shown(&said), "vm-a: proj/1: told");
+    assert_eq!(sw::cli::shown(&said), "vm-a:proj/1: told, see vm-a:proj/2");
+    // An older version, which sends no names: its words untouched, marked as its own, after the task as typed.
+    far.answers("vm-a", "do", &json!({ "ok": false, "msg": "proj/1 is archived. Restore it before making changes." }));
+    assert_eq!(sw::cli::shown(&run(&a).unwrap_err()), "vm-a:proj/1: refused there. «proj/1 is archived. Restore it before making changes.» (that machine's own words: it runs an older version, so the tasks they name are not this machine's)");
+    far.answers("vm-a", "do", &json!({ "ok": true, "msg": "Sent to the agent" }));
+    assert_eq!(sw::cli::shown(&run(&a).unwrap().1), "vm-a: Sent to the agent");
 }
