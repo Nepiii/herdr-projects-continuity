@@ -44,20 +44,23 @@ pub fn address(target: &str) -> Option<String> {
     (!user.is_empty() && !host.is_empty() && !host.starts_with('[')).then(|| format!("{user}@{host}"))
 }
 /// What a command prints, its machines named as it meant them: a name the registry changed meanwhile is said as the
-/// machine's address, with a line that says why (not in JSON). Only where this program names a machine: at a line's
-/// start (`vm-a:web/1 …` in `list`, `vm-a: …` before what it sent), in a JSON answer's `id` and `machine`, and in a
-/// refusal that names several machines. Another machine's own words are left as it sent them.
-pub fn as_now(text: &str, json: bool) -> String {
+/// machine's address, with a line that says why (not in JSON). Every `vm-a:` before a task this program names is,
+/// never one in another machine's own words: in a line it sent (`vm-a: …`) or a line of its task (`vm-a:web/1 …` in
+/// `list`) only the name it starts with, and in its answer (`far`, a reading of its task) or in `list --json` only
+/// each `id` and `machine`.
+pub fn as_now(text: &str, json: bool, far: bool) -> String {
     if SEEN.with(|s| s.borrow().is_empty()) { return text.to_string(); }
+    let theirs = far || text.trim_start().starts_with('[');
     let mut out = text.to_string();
     for (label, instead) in moved(&super::listed_machines().unwrap_or_default()) {
         let l = regex::escape(&label);
-        let several = regex::Regex::new(&format!("(: |, ){l}:")).unwrap();
-        let named: Vec<regex::Regex> = [format!("^(){l}(:)"), format!(r#"("id": "){l}(:)"#), format!(r#"("machine": "){l}(")"#)].iter().map(|r| regex::Regex::new(r).unwrap()).collect();
+        let fields: Vec<regex::Regex> = [format!("^(){l}(:)"), format!(r#"("id": "){l}(:)"#), format!(r#"("machine": "){l}(")"#)].iter().map(|r| regex::Regex::new(r).unwrap()).collect();
+        let every = regex::Regex::new(&format!(r#"(^|[^A-Za-z0-9_.@?\-]){l}(:[A-Za-z0-9#])"#)).unwrap();
         let mut said = false;
         out = out.split('\n').map(|line| {
-            let new = if line.starts_with(super::resolve::SEVERAL) { several.replace_all(line, format!("${{1}}{instead}:").as_str()).to_string() }
-                else { named.iter().fold(line.to_string(), |l, r| r.replace_all(&l, format!("${{1}}{instead}${{2}}").as_str()).to_string()) };
+            let starts = line.split_once(':').is_some_and(|(x, _)| was_named(x));
+            let new = if theirs || starts { fields.iter().fold(line.to_string(), |l, r| r.replace_all(&l, format!("${{1}}{instead}${{2}}").as_str()).to_string()) }
+                else { every.replace_all(line, format!("${{1}}{instead}${{2}}").as_str()).to_string() };
             said |= new != line;
             new
         }).collect::<Vec<_>>().join("\n");

@@ -153,10 +153,12 @@ pub fn printed(cmd: &str, a: &Args, value: &Value, said: &str) -> String {
     // Shown as they are: `list`'s lines (it puts keys in its own) and a reading of another machine's task (remote/resolve.rs).
     else if crate::remote::resolve::as_is(cmd, a.flags.b("pinned"), value) { said.to_string() }
     else if said.is_empty() { pretty() } else { keyed(said) };
-    crate::remote::seen::as_now(&out, a.flags.b("json"))
+    // A reading of another machine's task is that machine's answer: only its id and machine are this program's.
+    let far = !["list", "ls"].contains(&cmd) && crate::remote::resolve::as_is(cmd, a.flags.b("pinned"), value);
+    crate::remote::seen::as_now(&out, a.flags.b("json"), far)
 }
 /// What a person reads of a refusal or of words: this machine's ids by its keys, its machines as the command meant them.
-pub fn shown(text: &str) -> String { crate::remote::seen::as_now(&keyed(text), false) }
+pub fn shown(text: &str) -> String { crate::remote::seen::as_now(&keyed(text), false, false) }
 /// This machine's ids by its keys (`proj/1` -> `LOC-1`), but never another machine's words. A message a machine sent,
 /// which this program shows after its name (`vm-a: proj/1 is archived`, remote/act.rs), is shown as it sent it: a
 /// machine of that name is one the command read, not one the registry has as it prints (remote/seen.rs).
