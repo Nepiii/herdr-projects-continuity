@@ -42,7 +42,7 @@ pub fn names(ids: &[String]) -> String {
 }
 fn listed(ids: &[String]) -> String { ids.iter().map(|i| say(i)).collect::<Vec<_>>().join(", ") }
 /// A waiting task's line: "queued after HSW-4, HSW-5", naming the tasks not done yet, and each machine of theirs that
-/// does not answer: "queued after vm-yew:ELA-3 · waiting for vm-yew: not reachable since 10:42". A task delegated
+/// does not answer: "queued after vm-yew:ela/3 · waiting for vm-yew: not reachable since 10:42". A task delegated
 /// (tabbed) with `--after` is queued, as one that waits for a free slot is: it starts by itself once they are done.
 pub fn waits_line(left: &[String]) -> String {
     let line = format!("queued after {}", listed(left));
