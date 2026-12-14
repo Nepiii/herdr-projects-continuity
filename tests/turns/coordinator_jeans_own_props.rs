@@ -65,7 +65,7 @@ fn jeans_question_lets_an_ask_through_only_when_it_asks_how_to_do_that_action_on
     let fr_objects = [("{id}", true), ("la tâche", true), ("", true), ("le serveur", false), ("le rapport", false), ("ce qui a été validé", false), ("ça", true)];
     let en_objects = [("{id}", true), ("it", true), ("", true), ("the logs", false), ("what got merged today", false), ("the review", true), ("this", true)];
     // What follows the object: the board itself, or another place, which makes it a question about something else.
-    let fr_tails = [("", true), (" dans le board", true), (" sur Hyperprod", false), (" dans git en local", false)];
+    let fr_tails = [("", true), (" dans le board", true), (" sur Jira", false), (" dans git en local", false)];
     let en_tails = [("", true), (" on the board", true), (" in Slack", false), (" on GitHub", false), (" branch", false)];
     let prompts = (prop::bool::ANY, 0..3usize, 0..7usize, 0..7usize, 0..5usize).prop_map(move |(fr, h, v, o, t)| {
         let (how, (verb, label), (obj, task_like), (tail, here)) = if fr { (fr_how[h], fr_verbs[v], fr_objects[o], fr_tails[t % 4]) } else { (en_how[h], en_verbs[v], en_objects[o], en_tails[t]) };

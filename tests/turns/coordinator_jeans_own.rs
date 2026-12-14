@@ -122,7 +122,7 @@ fn review_round_3_a_question_whose_object_is_a_pronoun_in_another_place_lets_not
     let w = world();
     let plain = short(&at_approval(&w, false));
     let m = format!("Approuve {plain} : Ctrl+L dans le board.");
-    for prompt in ["Comment je valide ça sur Hyperprod ?", "How do I merge this branch on GitHub?", "how do I approve it in Slack?", "Comment je fais pour fusionner ça dans git en local ?", "how do I approve the deploy?"] {
+    for prompt in ["Comment je valide ça sur Jira ?", "How do I merge this branch on GitHub?", "how do I approve it in Slack?", "Comment je fais pour fusionner ça dans git en local ?", "how do I approve the deploy?"] {
         assert_eq!(sw::coordinator::jeans_own::asks_how(prompt), None, "{prompt}");
         assert!(decision(&json!({ "transcript_path": conversation(&w, prompt, &m), "last_assistant_message": m }), true).is_some(), "{prompt}");
     }
