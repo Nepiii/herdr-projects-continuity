@@ -56,20 +56,11 @@ The severity says what the fault does:
   of an earlier finding of the task: the same fault, or another case of the same family. A family is a chain of such
   marks; only findings at or above the gate count, once a round. The first time a family comes back, the agent must
   write a property test that fails on the fault before it fixes it. From its second reprise, the agent is told to change
-  the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
-  forms, or reduce the scope), with every form of the family the board actually sent the agent to fix: when it sends a review back, by itself or by
-  hand, it notes on that review in the history the ids it gave to fix (`sent`), and the list reads only them (a review
-  never sent gives none; one saved before this note, what it would send by hand; never a note kept for you, such as a
-  fault that was there before), each subject whole with its
-  proof. A form is a finding as one review saw it, and each is given as one line, one canonical JSON object of its id, the kind
-  of its proof (`text`, `object`, …), its subject and all its proof as written, `proof`, `ran` and `saw` apart (kept as
-  `subjectWhole` and `written` when the verdict is read; a field left out is `null`, an empty one `""`, and `false` or
-  `0` are proofs). JSON says each the one way, so two forms never read the same: the same id and subject with another
-  proof is one more form, and so are a space and a line break, or a text that copies a value and that value. The forms are read from the whole history of the task's reviews when
-  the findings are sent, a review saved before this rule included.
-- **Rule → control.** "A family back a second time changes the structure, with every form seen" is held by
-  `tests/gate_rounds/reprises.rs`: it replays a real loop of ten rounds (a finding at its sixth reprise) and fails if
-  any send-back of a family at its second reprise or more lacks the change of structure and its forms.
+  the structure instead of adding one more case: normalize the input once where it enters, accept only a closed list of
+  forms, or reduce the scope.
+- **Rule → control.** "A family back a second time changes the structure" is held by `tests/gate_rounds/reprises.rs`:
+  it replays a real loop of ten rounds (a finding at its sixth reprise) and fails if any send-back of a family at its
+  second reprise or more lacks the change of structure.
 - **A `repete` that names no earlier finding of the task is refused**, the whole verdict with it: the review starts over
   once, its reviewer told why; refused again, it fails. Null or blank counts as such a mark; left out, there is none.
 - **After a review that passed**, the next review reads only what changed since: it is told the commit that review

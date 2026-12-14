@@ -14,7 +14,7 @@ use crate::gate;
 use crate::json::*;
 use crate::limits::reached::{stop_at, tokens_over, StopHow};
 use crate::runner::Guard;
-use crate::store::reviews::{as_sent, log_kept, log_review, review_round};
+use crate::store::reviews::{log_kept, log_review, review_round};
 use crate::store::settings::lookup::work;
 use crate::store::tasks::{get, one_line, Task};
 use crate::sync;
@@ -158,8 +158,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
         let mut patch = obj(json!({ "reviewRounds": rounds + 1 }));
         set_review(&mut patch, &Value::Object(stale));
         rounds::bump(&mut patch, &t, "review");
-        let mut noted = t.clone(); crate::store::reviews::note_sent(&mut noted, rv, false); patch.put("reviews", noted.at("reviews").clone());
-        flow::send::send_own(id, &gate::review_message(&as_sent(&t, rv), false), "review", t.b("mergeIntent"), patch, 0)?;
+        flow::send::send_own(id, &gate::review_message(rv, false), "review", t.b("mergeIntent"), patch, 0)?;
         return Ok(());
     } }
     // Still failing after the last round: the next agent on `worker.fallback` takes over, with the open findings.
@@ -175,7 +174,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
     let head_v = if head.is_empty() { Value::Null } else { json!(head) };
     if t.b("mergeIntent") { // an approved merge being re-verified after a sync with main or a conflict repair
         if let Some(rv) = review.as_ref().filter(|_| fresh && !passed) {
-            let mut f = failure("review", "Approved merge repair is not ready", &format!("A reviewer went through the repair and found it not ready: {}.\n\n{}", gate::result(rv, "merge"), gate::findings_text(&as_sent(&t, rv), false)), "The agent could not make this repair pass review. Address the findings before retrying.");
+            let mut f = failure("review", "Approved merge repair is not ready", &format!("A reviewer went through the repair and found it not ready: {}.\n\n{}", gate::result(rv, "merge"), gate::findings_text(rv, false)), "The agent could not make this repair pass review. Address the findings before retrying.");
             f.put("agentCanFix", true);
             if capped { let why = rounds::reached(&t); f.put("msg", format!("{why}. Approved merge repair is not ready")); let d = format!("{why}.\n\n{}", f.s("detail")); f.put("detail", d); }
             let patch = review_limit::fail_patch(&t, &mut f, capped);
@@ -191,7 +190,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
     let limit = fresh && !passed && review_limit::used_up(&t);
     // Nothing to land, and its review still fails at the limit: it is not done, it waits for you.
     if let (false, true, Some(rv)) = (to_land, limit, &review) {
-        let mut f = failure("review", &gate::sentence(rv, "accept"), &gate::findings_text(&as_sent(&t, rv), false), "Address the findings, then finish again.");
+        let mut f = failure("review", &gate::sentence(rv, "accept"), &gate::findings_text(rv, false), "Address the findings, then finish again.");
         f.put("agentCanFix", true);
         let mut patch = review_limit::fail_patch(&t, &mut f, true);
         set_review(&mut patch, rv);

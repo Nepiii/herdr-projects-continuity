@@ -41,7 +41,7 @@ fn done_so_far(t: &Task) -> String {
 /// The findings that are still open: the last review's, when it failed the gate and the work has not passed one since.
 fn open_findings(t: &Task) -> String {
     let rv = t.at("review");
-    if rv.is_object() && !gate::passes(rv) && gate::sendable(rv) { format!("The last review of this work failed ({}), and what it found is still open:\n\n{}", gate::result(rv, "merge"), gate::findings_text(&crate::store::reviews::as_sent(t, rv), false)) } else { String::new() }
+    if rv.is_object() && !gate::passes(rv) && gate::sendable(rv) { format!("The last review of this work failed ({}), and what it found is still open:\n\n{}", gate::result(rv, "merge"), gate::findings_text(rv, false)) } else { String::new() }
 }
 /// All the next agent is given: the task as a first agent gets it, then that it takes over, from whom and why, what was
 /// done, the last words of the one before it, and what is open.

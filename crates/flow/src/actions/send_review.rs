@@ -23,8 +23,8 @@ pub fn send_review_noted(id: &str, note: &str) -> Res<Said> {
         crate::fail!("{} was rated 5 out of 5: there is nothing to send back.", cur.s("id"));
     }
     let note = if note.trim().is_empty() { String::new() } else { format!("\n\n{}", note.trim()) };
-    let out = tell(cur.s("id"), &format!("{}{note}", gate::review_message(&crate::store::reviews::as_sent(&cur, rv), true)), false)?;
+    let out = tell(cur.s("id"), &format!("{}{note}", gate::review_message(rv, true)), false)?;
     let rounds = cur.i("reviewRounds") + 1;
-    update(cur.s("id"), |t| { t.put("reviewRounds", rounds); t.put("requireApproval", owed); crate::store::reviews::note_sent(t, rv, true); Ok(Change::Write) })?;
+    update(cur.s("id"), |t| { t.put("reviewRounds", rounds); t.put("requireApproval", owed); Ok(Change::Write) })?;
     Ok(say(out.task, format!("{}: review sent to the agent", cur.s("id"))))
 }
