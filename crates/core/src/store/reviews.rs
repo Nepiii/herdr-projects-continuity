@@ -20,6 +20,7 @@ fn review_entry(rv: &Value, round: i64, at: &Value) -> Value {
     if rv.b("error") { e.put("error", one_line(&rv.t("error"), 400)); return Value::Object(e); }
     if is_tagged(rv) {
         for k in ["meets", "findings", "gate", "pass"] { e.put(k, rv.at(k).clone()); }
+        e.put("sent", json!([])); // the findings the board sends its agent, once it does (`note_sent`)
         e.put("left", if rv.b("left") { rv.at("left").clone() } else { json!(0) });
     } else {
         e.put("score", rv.at("score").clone()); e.put("recommend", rv.at("recommend").clone());
@@ -53,6 +54,17 @@ pub fn log_review(t: &mut Task, rv: &Value) {
     t.put("reviews", had);
 }
 pub fn review_history(t: &Task) -> Vec<Value> { if !t.arr("reviews").is_empty() { t.arr("reviews").to_vec() } else { saved_review(t, review_round(t)) } }
+/// The board sends the review the task is on to its agent: the ids of the findings it gives to fix are noted on that
+/// review in the history, the forms of a family read only them (gate/reprises.rs). `all`: sent by hand.
+pub fn note_sent(t: &mut Task, rv: &Value, all: bool) {
+    let ids: Vec<Value> = crate::gate::to_fix(rv, all).0.iter().map(|f| json!(f.t("id"))).collect();
+    let mut h = review_history(t);
+    let Some(last) = h.last_mut().and_then(|e| e.as_object_mut()) else { return };
+    let mut sent: Vec<Value> = last.get("sent").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    for id in ids { if !sent.contains(&id) { sent.push(id); } }
+    last.insert("sent".into(), json!(sent));
+    t.put("reviews", h);
+}
 /// A review of the task as it goes to its agent: the forms of each family that keeps coming back, read from every
 /// review it had (gate/reprises.rs).
 pub fn as_sent(t: &Task, rv: &Value) -> Value { crate::gate::with_forms(rv, &review_history(t)) }

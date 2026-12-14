@@ -60,6 +60,11 @@ fn form(f: &Value) -> String {
     let kind = match w.at("proof") { Value::String(_) => "text", Value::Object(_) => "object", Value::Array(_) => "array", Value::Number(_) => "number", Value::Bool(_) => "boolean", Value::Null => "none" };
     canonical(&json!({ "id": f.t("id"), "kind": kind, "subject": subject(f), "proof": w.at("proof"), "ran": w.at("ran"), "saw": w.at("saw") }))
 }
+/// The findings of a review that the board sent its agent to fix.
+fn sent(e: &Value) -> Vec<Value> {
+    let fix = super::to_fix(e, true).0;
+    match e.get("sent").and_then(|v| v.as_array()) { Some(ids) => fix.into_iter().filter(|f| ids.contains(&json!(f.t("id")))).collect(), None => fix }
+}
 /// Its whole subject, kept apart when it was not kept as written.
 fn subject(f: &Value) -> String { if f.has("subjectWhole") { f.t("subjectWhole") } else { f.t("subject") } }
 /// All its proof as written (`written`, gate.rs). A finding read before kept only the proof as one line: that, none when
@@ -82,9 +87,9 @@ pub fn with_forms(rv: &Value, history: &[Value]) -> Value {
     for f in list.iter_mut().filter(|f| f.i("reprises") >= 2) {
         let fam = family(&links, f.s("id"));
         let mut forms: Vec<String> = vec![];
-        // only what a review sent its agent to fix (gate::to_fix), never a note kept for the human; by hand when it held
-        // nothing back, since only by hand does such a review go back
-        for e in others.iter().flat_map(|e| super::to_fix(e, true).0).filter(|e| fam.contains(&e.t("id"))) {
+        // only what the board sent its agent to fix, as it noted it (`sent`, store/reviews.rs): a review never sent gives
+        // none; one saved before that note, what it would send by hand (gate::to_fix)
+        for e in others.iter().flat_map(|e| sent(e)).filter(|e| fam.contains(&e.t("id"))) {
             let line = form(&e);
             if !forms.contains(&line) { forms.push(line); }
         }

@@ -53,14 +53,15 @@ pub fn retry(t: &Task, note: &str) -> Res<Option<Said>> {
     let (id, co) = (t.s("id"), by_coordinator(t));
     let (rv, owed) = (t.at("review"), t.b("requireApproval"));
     let note = if note.trim().is_empty() { String::new() } else { format!("\n\n{}", note.trim()) };
-    let out = if t.s("stage") == "approval" && review_failed(t) && gate::sendable(rv) {
+    let review = t.s("stage") == "approval" && review_failed(t) && gate::sendable(rv);
+    let out = if review {
         crate::actions::talk::tell(id, &format!("{}{note}", gate::review_message(rv, true)), false)?
     } else {
         let f = crate::actions::finish_line::failure_of(t).unwrap_or_default();
         if !f.b("agentCanFix") { crate::fail!("{id}: {}", if f.b("next") { f.s("next") } else { "this needs you first." }); }
         crate::actions::talk::tell(id, &format!("{}\n\n{}\n\n{}{note}", f.s("title"), f.s("detail"), f.s("next")), false)?
     };
-    update(id, |t| { rounds::reset(t); if co { t.put(rounds::KEY, Value::Null); } t.put("requireApproval", owed); Ok(Change::Write) })?;
+    update(id, |t| { if review { crate::store::reviews::note_sent(t, rv, true); } rounds::reset(t); if co { t.put(rounds::KEY, Value::Null); } t.put("requireApproval", owed); Ok(Change::Write) })?;
     let msg = if out.msg.starts_with("queued") { out.msg } else { format!("{id}: sent back to the agent, its rounds start again") };
     Ok(Some(say(get(id).unwrap_or(out.task), msg)))
 }

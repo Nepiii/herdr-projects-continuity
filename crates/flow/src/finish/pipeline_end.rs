@@ -158,6 +158,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
         let mut patch = obj(json!({ "reviewRounds": rounds + 1 }));
         set_review(&mut patch, &Value::Object(stale));
         rounds::bump(&mut patch, &t, "review");
+        let mut noted = t.clone(); crate::store::reviews::note_sent(&mut noted, rv, false); patch.put("reviews", noted.at("reviews").clone());
         flow::send::send_own(id, &gate::review_message(&as_sent(&t, rv), false), "review", t.b("mergeIntent"), patch, 0)?;
         return Ok(());
     } }

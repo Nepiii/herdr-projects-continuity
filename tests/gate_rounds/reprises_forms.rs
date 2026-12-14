@@ -43,7 +43,7 @@ fn reviews_saved_before_the_forms_existed_give_every_form_of_their_history() {
     for _ in 0..2 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
     settled(&id, "approval");
     // as an older version saved them: no forms anywhere, no whole proof kept
-    let strip = |v: &mut Value| { for f in v["findings"].as_array_mut().into_iter().flatten() { if let Some(o) = f.as_object_mut() { o.remove("formes"); o.remove("written"); } } };
+    let strip = |v: &mut Value| { for f in v["findings"].as_array_mut().into_iter().flatten() { if let Some(o) = f.as_object_mut() { o.remove("formes"); o.remove("written"); o.remove("sent"); } } };
     sw::store::tasks::patch(&id, |t| { let mut rv = t.at("review").clone(); strip(&mut rv); t.put("review", rv); let mut h = t.arr("reviews").to_vec(); h.iter_mut().for_each(strip); t.put("reviews", h); }).unwrap();
     fl::send_review(&id).unwrap();
     let forms = forms_in(&last_prompt(&w, &id));
@@ -146,4 +146,23 @@ fn a_form_sent_back_by_hand_below_the_gate_stays_in_the_list() {
     fl::send_review(&id).unwrap();
     let subjects: Vec<String> = forms_in(&last_prompt(&w, &id)).iter().map(|f| f.t("subject")).collect();
     assert_eq!(subjects, ["as a Markdown link", "as an HTML tag"]);
+}
+
+#[test]
+fn a_form_whose_review_never_went_back_is_not_in_the_list() {
+    let w = world_of(json!({ "review.rounds": 0, "review.mustFix": "major" }));
+    let minor = |subject: &str, rep: &str| verdict(vec![finding("minor", subject, if rep.is_empty() { json!({}) } else { json!({ "repete": rep }) })], json!({}));
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [minor("as a Markdown link", ""), back("F1", "as an HTML tag"), back("F2", "in bold")] }));
+    let id = w.add("Not sent");
+    delegate(&id);
+    // the first review is never sent back: another request starts the work again
+    settled(&id, "approval");
+    sw::actions::talk::tell(&id, "Also handle the bold case.", false).unwrap();
+    settled(&id, "approval");
+    fl::send_review(&id).unwrap();
+    assert!(pane_prompts(&w, &task(&id)).iter().all(|p| !p.contains("as a Markdown link")));
+    settled(&id, "approval");
+    fl::send_review(&id).unwrap();
+    let subjects: Vec<String> = forms_in(&last_prompt(&w, &id)).iter().map(|f| f.t("subject")).collect();
+    assert_eq!(subjects, ["as an HTML tag"]);
 }

@@ -57,9 +57,10 @@ The severity says what the fault does:
   marks; only findings at or above the gate count, once a round. The first time a family comes back, the agent must
   write a property test that fails on the fault before it fixes it. From its second reprise, the agent is told to change
   the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
-  forms, or reduce the scope), with every form of the family the task's reviews sent back to the agent to fix, as the message that sends a review
-  back decides it (`review.mustFix`, by hand or by itself; never a note kept for you, such as a fault that was there
-  before), each subject whole with its
+  forms, or reduce the scope), with every form of the family the board actually sent the agent to fix: when it sends a review back, by itself or by
+  hand, it notes on that review in the history the ids it gave to fix (`sent`), and the list reads only them (a review
+  never sent gives none; one saved before this note, what it would send by hand; never a note kept for you, such as a
+  fault that was there before), each subject whole with its
   proof. A form is a finding as one review saw it, and each is given as one line, one canonical JSON object of its id, the kind
   of its proof (`text`, `object`, …), its subject and all its proof as written, `proof`, `ran` and `saw` apart (kept as
   `subjectWhole` and `written` when the verdict is read; a field left out is `null`, an empty one `""`, and `false` or
