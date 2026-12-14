@@ -28,13 +28,17 @@ pub fn list(tasks: Vec<Obj>, a: &Args, line: &dyn Fn(&Obj, &str, bool) -> String
     let mut silent_ones = vec![];
     for h in heard {
         match &h.answer {
-            // Its id with its machine first, from its own field: its words are left as it sent them.
+            // Its id with its machine first, from its own field; the tasks its words name (its note) written with its
+            // machine too, by its own names (remote/words.rs); its title as it sent it.
             Ok(theirs) => for t in theirs.iter().filter(|t| wanted(t, &format!("{}:{} {}:{}", h.label, t.s("id"), h.label, key_there(t)), a, &q)) {
                 let id = format!("{}:{}", h.label, t.s("id"));
                 let mut b = brief(t);
+                crate::remote::words::all(&h.label, &h.names, &mut b);
                 if let Some(o) = b.as_object_mut() { o.put("id", id.clone()); o.put("machine", h.label.clone()); }
+                let mut t = t.clone();
+                if t.b("note") { t.put("note", b.at("msg").clone()); }
                 v.push(b);
-                lines.push(line(t, &id, true));
+                lines.push(line(&t, &id, true));
             },
             Err(why) => { v.push(json!({ "machine": h.label, "unreachable": why })); silent_ones.push(h.line(why)); }
         }

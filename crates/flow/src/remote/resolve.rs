@@ -76,21 +76,23 @@ pub fn resolve(r: &str) -> Res<Found> {
         _ => Err(with_lines(Error::new(format!("{SEVERAL}{}. Name the one you mean.", found.iter().map(|f| format!("{}:{}", f.machine.as_ref().map(|m| m.label.as_str()).unwrap_or(""), f.id)).collect::<Vec<_>>().join(", "))), &silent)),
     }
 }
-/// `details` or `show` of another machine's task, read there. Its answer is that machine's, its text as it sent it; only
-/// its `machine` is added, and its task's `id` said with its machine, from the answer's own fields.
+/// `details` or `show` of another machine's task, read there. Its answer is that machine's, each task its texts name
+/// written with that machine (remote/words.rs: its titles and descriptions as it sent them), and its `machine` added.
 pub fn read_there(cmd: &str, m: &Machine, id: &str) -> Res<(Value, String)> {
     let req = json!({ "action": cmd, "id": id, "by": crate::who_speaks::speaker() });
     let j = match super::ask(m, "do", Some(&req), 30000) { Ok(j) => j, Err(why) => crate::fail!("{}", super::why::unanswered(&m.label, &why)) };
     if !j.b("ok") {
         if j.s("msg").starts_with("Unknown action") { crate::fail!("{} runs an older version of herdr-projects that cannot {cmd} its task from another machine: update it there first.", m.label); }
-        crate::fail!("{}: {}", m.label, j.s("msg"));
+        crate::fail!("{}", super::act::qualified(&m.label, id, &j));
     }
     let mut v = if cmd == "show" { j.at("show").clone() } else { j.at("details").clone() };
+    super::words::all(&m.label, j.at("names"), &mut v);
     if let Some(o) = v.as_object_mut() {
         o.put("machine", m.label.clone());
-        if let Some(t) = o.get_mut("task").and_then(|t| t.as_object_mut()) { if t.b("id") { let q = format!("{}:{}", m.label, t.s("id")); t.put("id", q); } }
+        // Its id, from an older version too, which sends no names: the task it is (that machine's), with its machine.
+        if let Some(t) = o.get_mut("task").and_then(|t| t.as_object_mut()) { if t.b("id") && !t.s("id").starts_with(&format!("{}:", m.label)) { let q = crate::after::far::id_of(&m.label, id); t.put("id", q); } }
     }
-    let said = if cmd == "show" { j.t("msg") } else { serde_json::to_string_pretty(&v).unwrap_or_default() };
+    let said = if cmd == "show" { super::words::shown(&m.label, j.at("names"), j.s("msg")) } else { serde_json::to_string_pretty(&v).unwrap_or_default() };
     Ok((v, said))
 }
 /// A refusal with a line after it for each machine not asked or that did not answer.
