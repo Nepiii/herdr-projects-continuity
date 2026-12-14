@@ -17,12 +17,15 @@ use sw::json::*;
 const A: &str = "vm-a.groupe-a.test";
 const B: &str = "vm-a.groupe-b.test";
 /// The VMs' tasks: board, id, its key there, title, archived, description. On A, LOC is web's key; on B, proj's. Here,
-/// LOC is proj's. Their words name tasks too, as their machine names them: shown as sent, they are no name of this one.
-const THEIRS: [(&str, &str, &str, &str, bool, &str); 4] = [
+/// LOC is proj's, APP web's: every repo is on all three, keyed here, so a key of this machine put on another one's task
+/// names another task (vm-a:APP-1 is A's proj/1, not its web/1). Their words name tasks too, as their machine names them: shown as sent, they are no name of this one.
+const THEIRS: [(&str, &str, &str, &str, bool, &str); 6] = [
     (A, "proj/1", "APP-1", "A proj one", true, "Waits for LOC-1 there."),
     (A, "web/1", "LOC-1", "A web one: fix HTTP/500 after proj/1, then vm-b: web/1", false, "Run git switch release/2026 first."),
     (B, "proj/1", "LOC-1", "B proj one after LOC-1", false, ""),
     (B, "web/1", "WEB-1", "B web one", false, "vm-a:proj/1 first"),
+    (A, "web/2", "LOC-2", "A web two", false, ""),
+    (B, "web/2", "WEB-2", "B web two", false, ""),
 ];
 /// A task: its board ("here" or a VM's host) and its id there.
 type Task = (String, String);
@@ -138,9 +141,10 @@ fn reached(w: &World, far: &Far, now: &str, on: &Option<String>, name: &str) -> 
 /// machine's it names), this machine's named, those of its titles (with what they wait for), every task a name is on
 /// (a refusal that names each), or this machine's task delegated to wait for a task named with its machine.
 enum About { Asked, Here(&'static str), Titles, Named(&'static str), After(&'static str, &'static str, &'static str) }
-const COMMANDS: [(&[&str], About); 11] = [
+const COMMANDS: [(&[&str], About); 12] = [
     (&["list"], About::Titles), (&["details", "LOC-1"], About::Here("proj/1")),
-    (&["details", "APP-1"], About::Asked), (&["details", "vm-a:LOC-1"], About::Asked), (&["details", "web/1"], About::Named("web/1")),
+    (&["details", "APP-1"], About::Asked), (&["details", "vm-a:LOC-1"], About::Asked), (&["details", "web/1"], About::Here("web/1")),
+    (&["details", "web/2"], About::Named("web/2")),
     (&["tell", "vm-a:proj/1", "hello"], About::Asked), (&["tell", "LOC-2", "hello"], About::Here("proj/2")),
     (&["archive", "vm-a:web/1"], About::Asked), (&["delegate", "vm-a:web/1"], About::Asked),
     (&["delegate", "LOC-3", "--after", "vm-a:web/1"], About::After("proj/3", "vm-a", "web/1")),
@@ -177,17 +181,25 @@ fn titled(text: &str) -> Vec<(String, Vec<Task>)> {
     if let Ok(Value::Array(v)) = serde_json::from_str::<Value>(text) {
         return v.iter().map(|o| (serde_json::to_string_pretty(o).unwrap(), by_title(o.s("title")).into_iter().collect())).collect();
     }
-    text.lines().map(|l| (l.to_string(), THEIRS.iter().map(|t| t.3).chain(MINE).filter(|t| l.contains(t)).filter_map(by_title).collect())).collect()
+    text.lines().map(|l| (l.to_string(), THEIRS.iter().map(|t| t.3).chain(MINE).chain([MAC_WEB]).filter(|t| l.contains(t)).filter_map(by_title).collect())).collect()
 }
 const MINE: [&str; 4] = ["Mac proj one", "Mac proj two", "Mac proj three", "Mac proj four"];
+const MAC_WEB: &str = "Mac web one";
 
-/// This machine (proj keyed LOC: proj/1, proj/2 archived, proj/3, and proj/4 to wait for a VM's task) and the two VMs,
+/// This machine (proj keyed LOC: proj/1, proj/2 archived, proj/3, and proj/4 to wait for a VM's task; web keyed APP:
+/// web/1) and the two VMs,
 /// the machines of herdr's registry.
 fn three_boards() -> (World, Far) {
     let w = world_with(Opts { repo: true, settings: json!({ "board.machines": "auto" }), ..Default::default() });
     let far = Far::new(&w.base);
     for (n, title) in MINE.iter().enumerate() { assert_eq!(w.add(title), format!("proj/{}", n + 1)); }
-    sw::actions::settings::settings_command("set", &["set".into(), "repo.key".into()], &sw::actions::settings::Where { task: None, repo: Some("proj".into()), automation: None, coord: None }, Some(json!("LOC"))).unwrap();
+    let web = w.base.join("web");
+    std::fs::create_dir_all(&web).unwrap();
+    for git in [&["init", "-q", "-b", "main"][..], &["commit", "-q", "--allow-empty", "-m", "init"]] { assert!(std::process::Command::new("git").args(git).current_dir(&web).status().unwrap().success()); }
+    assert_eq!(sw::actions::filing::add(&web, MAC_WEB, Default::default()).unwrap().t("id"), "web/1");
+    for (repo, key) in [("proj", "LOC"), ("web", "APP")] {
+        sw::actions::settings::settings_command("set", &["set".into(), "repo.key".into()], &sw::actions::settings::Where { task: None, repo: Some(repo.into()), automation: None, coord: None }, Some(json!(key))).unwrap();
+    }
     sw::store::tasks::set("proj/2", json!({ "archivedAt": 1 })).unwrap();
     (w, far)
 }
