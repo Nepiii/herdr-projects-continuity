@@ -173,11 +173,12 @@ nothing is done: it never goes to the first machine of that name.
 What a command prints names each task as the command meant it. When herdr's list of machines changes while it runs,
 so that a machine's name it read stands for another machine by the time it prints (taken away, given to another
 machine, now in a clash), what it would print is refused instead: what it did is done, but its words could name
-another task. Look again (`herdr-projects machines`, `list`). The answer another machine sends to an action names
-the task it acted on (its `id`): this machine writes it with the machine first, in the words and in `--json`'s `msg`
-and `id` (`VM:web/1: archived`, `VM:web/1 is archived. Restore it…`), and changes nothing else of its words, which never
-get this machine's keys. With `--json` the answer also says its `machine`. A machine on an older version, whose answer
-says no id, is shown after its name as before (`VM: web/1 is archived`).
+another task. Look again (`herdr-projects machines`, `list`). Another machine's words name its tasks in its own language: its ids, and its keys (`APP-1` there may be `web/1` here).
+Its answers send its names (its repos and their keys), and every task its words name (an action's answer or refusal,
+`details`, its `after` and what it waits for, a note in `list`) is written with that machine first, by those names,
+before it is shown: `VM:web/1: archived`, `queued after VM:proj/1`. Titles and descriptions are never changed. A machine
+on an older version sends no names: its words are not guessed at. The task as it was typed is said, with its machine,
+then its words, marked as its own (`VM:web/1: done there. «web/1: archived» (that machine's own words…)`).
 A task of another machine named in this machine's words (`queued after VM:web/1`) keeps its id there, even where this
 machine has a repo of that name with a key: a line of `list` is named by its task's key, its words are left as they are.
 

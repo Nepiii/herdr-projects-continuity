@@ -35,9 +35,11 @@ pub fn theirs(label: &str, names: &Value, text: &str) -> Option<String> {
 /// Words of another machine shown as its own, untouched: what an older version sends, with no names to read them by.
 /// Its name is not said again in them: said before them already, a name like a key (`LOC-1`) would read as a task.
 pub fn marked(text: &str) -> String { format!("«{text}» (that machine's own words: it runs an older version, so the tasks they name are not this machine's)") }
+/// Whether words could name a task: a repo/n or a key.
+pub fn name_a_task(text: &str) -> bool { token().is_match(text) }
 /// Its words as they are shown: translated, else marked (only words that could name a task are marked).
 pub fn shown(label: &str, names: &Value, text: &str) -> String {
-    theirs(label, names, text).unwrap_or_else(|| if token().is_match(text) { marked(text) } else { text.to_string() })
+    theirs(label, names, text).unwrap_or_else(|| if name_a_task(text) { marked(text) } else { text.to_string() })
 }
 /// The same for every text of an answer (`details`, a row of `list`), its titles and descriptions left as they are.
 pub fn all(label: &str, names: &Value, v: &mut Value) {

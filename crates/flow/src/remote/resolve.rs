@@ -86,11 +86,12 @@ pub fn read_there(cmd: &str, m: &Machine, id: &str) -> Res<(Value, String)> {
         crate::fail!("{}", super::act::qualified(&m.label, id, &j));
     }
     let mut v = if cmd == "show" { j.at("show").clone() } else { j.at("details").clone() };
+    let own = v.at("task").t("id");
     super::words::all(&m.label, j.at("names"), &mut v);
     if let Some(o) = v.as_object_mut() {
         o.put("machine", m.label.clone());
-        // Its id, from an older version too, which sends no names: the task it is (that machine's), with its machine.
-        if let Some(t) = o.get_mut("task").and_then(|t| t.as_object_mut()) { if t.b("id") && !t.s("id").starts_with(&format!("{}:", m.label)) { let q = crate::after::far::id_of(&m.label, id); t.put("id", q); } }
+        // Its task's id, from its own field (an older version's too): that machine's, said with its machine.
+        if let Some(t) = o.get_mut("task").and_then(|t| t.as_object_mut()) { if !own.is_empty() { t.put("id", crate::after::far::id_of(&m.label, &own)); } }
     }
     let said = if cmd == "show" { super::words::shown(&m.label, j.at("names"), j.s("msg")) } else { serde_json::to_string_pretty(&v).unwrap_or_default() };
     Ok((v, said))

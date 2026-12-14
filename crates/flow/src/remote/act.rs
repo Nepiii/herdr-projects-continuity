@@ -44,11 +44,13 @@ pub fn far_command(cmd: &str, pos: &[String], flags: &Obj, by_autopilot: bool) -
 }
 /// A machine's answer to an action, as this one says it, its machine's name first: its words with the tasks they name
 /// written with that machine (remote/words.rs). From an older version, which sends no names to read them by, they are
-/// not guessed at: the task as it was typed (`typed`), with its machine, then its words marked as its own.
+/// not guessed at: the task as it was typed (`typed`), with its machine, then its words marked as its own (words that
+/// name no task, after its name).
 pub fn qualified(label: &str, typed: &str, j: &Value) -> String {
     match super::words::theirs(label, j.at("names"), j.s("msg")) {
         Some(t) if t.starts_with(&format!("{label}:")) => t,
         Some(t) => format!("{label}: {t}"),
+        None if !super::words::name_a_task(j.s("msg")) => format!("{label}: {}", j.s("msg")),
         None => format!("{}: {} there. {}", crate::after::far::id_of(label, typed), if j.b("ok") { "done" } else { "refused" }, super::words::marked(j.s("msg"))),
     }
 }
