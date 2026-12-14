@@ -170,12 +170,11 @@ when it is this machine's own name: it is never taken for this machine's task. G
 An action on a name in a clash (`tell VM:web/1`, or a task to wait for, `--after VM:web/1`) is refused too, and
 nothing is done: it never goes to the first machine of that name.
 
-What a command prints names each task as the command meant it, also when herdr's list of machines changes while it
-runs. A name that no longer stands for the machine the command read (taken away, given to another machine, now in a
-clash) is printed as that machine's address instead (`me@vm.lan:web/1`), with a line that says so: wherever this program
-names a task with its machine (a task waited for too), never in another machine's own words. A message another
-machine sent (`VM: web/1 is archived`) never gets this machine's keys put in its ids, whatever the list of machines
-says when it is printed.
+What a command prints names each task as the command meant it. When herdr's list of machines changes while it runs,
+so that a machine's name it read stands for another machine by the time it prints (taken away, given to another
+machine, now in a clash), what it would print is refused instead: what it did is done, but its words could name
+another task. Look again (`herdr-projects machines`, `list`). A message another machine sent (`VM: web/1 is
+archived`) never gets this machine's keys put in its ids, and with `--json` an action's answer says its `machine`.
 
 ## What waits for you on another machine
 

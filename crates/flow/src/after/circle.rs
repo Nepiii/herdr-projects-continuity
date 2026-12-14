@@ -21,13 +21,13 @@ fn host_of(target: &str) -> String {
     match k.strip_prefix('[') { Some(r) => r.split(']').next().unwrap_or("").to_string(), None => k }
 }
 /// What tasks wait for, as far as it is known, and what each task of another machine is called there.
-pub struct Graph { edges: HashMap<String, Vec<String>>, names: HashMap<String, String>, asked: HashSet<String>, machines: Vec<Machine> }
+pub struct Graph { edges: HashMap<String, Vec<String>>, asked: HashSet<String>, machines: Vec<Machine> }
 impl Graph {
     /// This machine's tasks, with `me` waiting for `deps`.
     pub fn new(me: &str, deps: &[String], machines: Vec<Machine>) -> Graph {
         let mut edges: HashMap<String, Vec<String>> = list(ListOpts { include_archived: true, ..Default::default() }).iter().map(|t| (t.t("id"), super::after_of(t))).collect();
         edges.insert(me.to_string(), deps.to_vec());
-        Graph { edges, names: HashMap::new(), asked: HashSet::new(), machines }
+        Graph { edges, asked: HashSet::new(), machines }
     }
     /// A task as machine `label` has it in what it waits for, as this machine names it. `hosts`: where that machine
     /// reaches the machines it names, by which this machine knows itself, or one of its own, among them.
@@ -38,14 +38,12 @@ impl Graph {
         let mine = self.machines.iter().find(|m| (!target.is_empty() && host_of(&m.target).eq_ignore_ascii_case(&host_of(&target))) || m.label.eq_ignore_ascii_case(&p));
         match mine { Some(m) => id_of(&m.label, &rest), None => format!("?{p}:{rest}") }
     }
-    /// One answer of machine `label` (after/far_ask.rs) taken in: what its tasks wait for, and their names.
+    /// One answer of machine `label` (after/far_ask.rs) taken in: what its tasks wait for.
     pub fn take_in(&mut self, label: &str, a: &Value) {
         for (x, raws) in a.at("edges").as_object().cloned().unwrap_or_default() {
             let node = id_of(label, &x);
             let next: Vec<String> = strings(&raws).iter().map(|r| self.ours(label, r, a.at("machines"))).collect();
             self.edges.insert(node.clone(), next);
-            let name = a.at("names").s(&x);
-            self.names.insert(node.clone(), id_of(label, if name.is_empty() { &x } else { name }));
             self.asked.insert(node);
         }
     }
@@ -97,6 +95,6 @@ impl Graph {
         if walk(me, me, &self.edges, &mut vec![], &mut path) { return Ok(Some(path)); }
         match stuck { Some(w) => Err(w), None => Ok(None) }
     }
-    /// A task on the way, as a person names it.
-    pub fn say(&self, id: &str) -> String { self.names.get(id).cloned().unwrap_or_else(|| super::say(id)) }
+    /// A task on the way, as a person names it: another machine's by its id there, never its key (after.rs: say).
+    pub fn say(&self, id: &str) -> String { super::say(id) }
 }
