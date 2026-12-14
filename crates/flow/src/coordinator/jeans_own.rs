@@ -120,7 +120,7 @@ pub fn asks_how(prompt: &str) -> Option<&'static str> {
         // Its object: a pronoun before the verb, or nothing, a pronoun or a task after it.
         let object = crate::re!(r"^(?:[a-z][a-z0-9]{1,5}-\d+|[\w.-]+/\d+|it\b|this\b|that\b|them\b|[çc]a\b|cela\b|la t[âa]che|cette t[âa]che|ma t[âa]che|the task|this task|la revue|sa revue|its review|la pr\b|the pr\b|le plan|the plan|la tentative|the attempt)");
         let tail = if c.get(1).is_some() { rest } else if act == "review" && rest.starts_with("the review") { &rest["the review".len()..] } else { object.find(rest).map(|m| &rest[m.end()..]).unwrap_or(rest) };
-        // After it, only the board itself or a word of politeness: another place ("sur Hyperprod", "in Slack", "this
+        // After it, only the board itself or a word of politeness: another place ("sur Jira", "in Slack", "this
         // branch") makes it a question about something else.
         let on_board = crate::re!(r"^(?:(?:dans|sur|depuis|avec|on|in|from|with)\s+(?:le |the )?(?:board|herdr-projects)|maintenant|now|moi-m[êe]me|myself|stp|svp|please|du coup|alors|then)?\s*$");
         on_board.is_match(tail.trim()).then_some(act)

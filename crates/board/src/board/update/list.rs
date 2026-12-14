@@ -90,8 +90,8 @@ pub fn relist(s: &mut State) {
         for name in GROUPS {
             let mut rows: Vec<Rec> = rest.iter().filter(|r| group_of(r) == name && !r.b("archivedAt")).cloned().collect();
             // The queued tasks stand last under `working`: those that wait for a free slot in the order they get one
-            // (Q#1 first), then those queued after other tasks.
-            rows.sort_by_key(|r| if r.s("stage") == "queued" && queued(r) { (1, r.i("queuePlace")) } else if queued(r) { (2, 0) } else { (0, 0) });
+            // (Q#1 first), then those queued after other tasks. A wait told to the coordinator stands first (escalate.rs).
+            rows.sort_by_key(|r| if crate::escalate::first_in_line(r) { (-1, r.i("escalated")) } else if r.s("stage") == "queued" && queued(r) { (1, r.i("queuePlace")) } else if queued(r) { (2, 0) } else { (0, 0) });
             g.push((name.to_string(), rows));
         }
         // A machine's automations are a group of their own, after its tasks' (fold_rows gives each its own).

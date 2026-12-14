@@ -235,7 +235,7 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
                     }
                     settled || held.is_some()
                 });
-                held.as_ref().map(|m| super::rules_news::with_head(head, m.s("text"), m.b("autopilot") || m.b("news") || m.b("approval"))) // the board's news keeps its first words too
+                held.as_ref().map(|m| super::rules_news::with_head(head, m.s("text"), m.b("autopilot") || m.b("news") || m.b("approval") || m.b("escalation"))) // the board's news keeps its first words too
             });
             let (typed, sure) = match r {
                 Ok(Some(t)) => t,
@@ -252,7 +252,7 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
                 c.put("where", trimmed(&l));
                 c.put("mark", json!({ "run": run, "seq": seq, "rest": at_rest }));
                 c.put("intro", false); c.put("brief", false); c.put("rulesHash", rules_hash.clone()); c.put("sentAt", now());
-                if !m.b("autopilot") && !m.b("news") && !m.b("approval") { c.put("last", m.at("said").clone()); c.put("over", over.clone()); c.put("overId", over_id.clone()); } // a wake, or the board's news, is no words of yours
+                if !m.b("autopilot") && !m.b("news") && !m.b("approval") && !m.b("escalation") { c.put("last", m.at("said").clone()); c.put("over", over.clone()); c.put("overId", over_id.clone()); } // a wake, or the board's news, is no words of yours
                 crate::silent::coordinator::typed(c, &m, run, &seq, at_rest);
                 // Who its turn is on: a task's agent that sent it (coordinator tell), and an autopilot wake (autopilot/).
                 c.put("typedFrom", m.at("sender").clone()); c.put("typedId", id.clone());

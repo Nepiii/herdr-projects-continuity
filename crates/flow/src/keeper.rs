@@ -149,6 +149,7 @@ fn tick_seen(socket: &str, watch: bool) -> Option<Vec<Obj>> {
         crate::autopilot::tick::autopilot_tick_on(socket, &tasks, now()); // coordinators on autopilot woken (autopilot/tick.rs)
         crate::coordinator::task_news::news_tick(socket, &tasks); // coordinators told when a task of theirs changes (task_news.rs)
         crate::silent::tick(socket, &every, now()); // sessions that took no turn on what they were sent, told again (silent.rs)
+        crate::escalate::pass(socket, &every, now()); // a task that waits for the human past 5m, told to the coordinator (escalate.rs)
         crate::no_progress::tick(&every, now()); // the mark of each working task's worktree, for "Working, no progress" (no_progress.rs)
         crate::codex_turn::tick(&every, crate::agents::measured::awake()); // a Codex turn past its 30 minutes interrupted (codex_turn.rs)
         for co in crate::coordinator::state::all(socket) { crate::coordinator::pump::tick(&co); crate::coordinator::sidebar::tell_sidebar(&co); }

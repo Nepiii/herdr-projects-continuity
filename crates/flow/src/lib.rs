@@ -16,6 +16,7 @@ pub mod codex_turn;
 pub mod coordinator;
 pub mod delegate;
 pub mod doctor;
+pub mod escalate;
 pub mod eta;
 pub mod extras;
 pub mod finish;

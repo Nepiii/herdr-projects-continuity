@@ -88,7 +88,7 @@ Two asks always pass, whatever their words:
 - the answer to your own question in the same turn on how to do an action of the board on a task ("donne-moi la
   commande pour approuver DEMO-118", "how do I approve it?"), when every ask of it is for that action (and those tasks,
   if you named any). A question about anything else ("how do I read the review?", "comment je relance le serveur ?"),
-  or about another place ("comment je valide ça sur Hyperprod ?", "how do I merge this branch on GitHub?"), lets
+  or about another place ("comment je valide ça sur Jira ?", "how do I merge this branch on GitHub?"), lets
   nothing through.
 
 A refusal that says "ask Jean" also says how you give it: the key of the board on the task, or the command typed in a

@@ -108,7 +108,7 @@ fn herdrs_sidebar_every_stage_the_entrys_three_rows_are_the_board_rows_number_an
     // (The Rust entry takes the state's words as the Coordinator's sidebar has them: coordinator_stands.)
     let stands = |state: &str| sw::status_words::coordinator_stands(state, "");
     let c = coordinator_entry(&stands("idle"), 0, "Done.\nBoth tasks are added.");
-    assert_eq!(c, Entry { name: "Coordinator".into(), place: "Coordinator · idle".into(), stands: "Coordinator · idle".into(), age: String::new(), line: "Done. Both tasks are added.".into(), progress: String::new(), activity: String::new(), since: 0, waiting: String::new() });
+    assert_eq!(c, Entry { name: "Coordinator".into(), place: "Coordinator · idle".into(), stands: "Coordinator · idle".into(), age: String::new(), line: "Done. Both tasks are added.".into(), progress: String::new(), activity: String::new(), since: 0, waiting: String::new(), label: String::new() });
     assert_eq!(coordinator_entry(&stands("working"), 2, "").stands, "Coordinator · working · 2 messages wait to be sent");
     assert_eq!(coordinator_entry(&stands("blocked"), 0, "").stands, "Coordinator · asks you");
 }
@@ -172,7 +172,7 @@ fn a_merge_waiting_for_github_checks_writes_activity_ci_on_the_tasks_pane_and_ta
 
 // Who a task waits for: the `waiting` token on its pane (flow/sidebar_waits.rs). `jean` for a real question or decision
 // of the human's, `coordinator` for what a coordinator may settle, `board` while something runs without the agent, none
-// otherwise: a conversation whose last message is information waits for nobody (TLS-83, TLS-90).
+// otherwise; a conversation's stop is yours, whatever its last line says (PRJ-115).
 fn waiting(t: &Obj) -> String { entry_of(t, "", sw::clock::now()).waiting }
 fn waiting_base(w: &World) -> Obj {
     let id = w.add("Say who it waits for");
@@ -213,9 +213,10 @@ fn every_wait_says_whether_it_is_jeans_the_coordinators_the_boards_or_nobodys() 
         (json!({ "stage": "checking", "state": "working" }), "board"),
         (json!({ "stage": "reviewing", "state": "working", "reviewRound": 1 }), "board"),
         (json!({ "stage": "merging", "state": "working" }), "board"),
-        // nobody: at work, a conversation that only informs, waiting on others, archived
+        // a conversation's stop is yours, whatever its last line says (PRJ-115)
+        (json!({ "stage": "asks", "state": "blocked", "kind": "question", "chatOnly": true, "msg": "Le tableau est à jour.", "note": "Le tableau est à jour." }), "jean"),
+        // nobody: at work, waiting on others, archived
         (json!({ "stage": "working", "state": "working", "note": "Reading" }), ""),
-        (json!({ "stage": "asks", "state": "blocked", "kind": "question", "chatOnly": true, "msg": "Le tableau est à jour.", "note": "Le tableau est à jour." }), ""),
         (json!({ "stage": "asks", "state": "blocked", "kind": "other", "msg": "Waits for the client", "blocked": { "at": 5, "kind": "other", "msg": "Waits for the client" } }), ""),
         (json!({ "stage": "asks", "state": "blocked", "kind": "question", "msg": "Sand?", "archivedAt": 9 }), ""),
     ];
@@ -223,17 +224,17 @@ fn every_wait_says_whether_it_is_jeans_the_coordinators_the_boards_or_nobodys() 
 }
 
 #[test]
-fn a_conversation_waits_for_jean_only_when_its_last_message_asks_and_an_old_report_does_not_count_again() {
+fn a_conversation_waits_for_jean_at_every_stop_whatever_its_last_line_says() {
     let w = world();
     let b = waiting_base(&w);
     let chat = |msg: &str| json!({ "stage": "asks", "state": "blocked", "kind": "question", "chatOnly": true, "msg": msg, "note": msg });
     assert_eq!(waiting(&with(&b, chat("On garde le sable ou les galets ?"))), "jean");
-    assert_eq!(waiting(&with(&b, chat("J'ai fini la relecture, rien à signaler."))), "");
-    // Its agent asked once, you answered in its terminal, and its turn ended with information: that report is over.
+    assert_eq!(waiting(&with(&b, chat("J'ai fini la relecture, rien à signaler."))), "jean");
+    // Its agent asked once, you answered in its terminal, and its turn ended with information: still a stop of yours.
     let mut t = with(&b, reported("question", json!("client"), "Sand or pebbles?"));
     t.put("chatOnly", true);
     t.put("msg", "Done: sand it is.");
-    assert_eq!(waiting(&t), "");
+    assert_eq!(waiting(&t), "jean");
 }
 
 #[test]
