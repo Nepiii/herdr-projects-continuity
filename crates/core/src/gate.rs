@@ -3,6 +3,9 @@
 //! no files, no herdr. A review from before the gate (a 1-to-5 score and a merge advice) still reads correctly.
 use crate::json::*;
 use std::collections::BTreeMap;
+mod reprises;
+pub use reprises::{bad_repete, count_reprises, stuck, STOP_AT, STRUCTURE};
+use reprises::method;
 
 /// Mildest first: the place in the list is the rank.
 pub const SEVERITIES: [&str; 4] = ["trivial", "minor", "major", "critical"];
@@ -85,42 +88,6 @@ pub fn settle(meets: Option<bool>, found: &[Obj], earlier: Option<&[Value]>, use
     let mut n = used.iter().chain(prior.keys()).map(|id| id.trim_start_matches('F').parse::<i64>().unwrap_or(0)).max().unwrap_or(0).max(0);
     for f in out.iter_mut() { if f.s("id").is_empty() { n += 1; f.put("id", format!("F{n}")); } }
     (out, left)
-}
-
-// ---- a fault that comes back -----------------------------------------------------------------------------------------
-/// Why a verdict's `repete` marks are refused: each must name a finding of an earlier round (`known`). A finding
-/// without the key has no mark; a key that is there, null or blank too, must name one.
-pub fn bad_repete(list: &Value, known: &[String]) -> Option<String> {
-    let bad = list.as_array()?.iter().filter_map(|f| f.as_object()?.get("repete")).find(|r| !r.as_str().is_some_and(|s| known.iter().any(|k| k == s.trim())))?;
-    let names = if known.is_empty() { "there is none".to_string() } else { known.join(", ") };
-    Some(format!("repete {} names no finding of an earlier round of this task ({names})", line(bad, 60)))
-}
-/// Written on each finding of a stamped review that holds the work back and is marked `repete`: `reprises`, how many of
-/// the task's reviews, this one among them, hold such a finding of its family. A family is a chain of `repete`.
-pub fn count_reprises(rv: &mut Obj, history: &[Value]) {
-    let marked: Vec<Vec<(String, String)>> = history.iter().chain(std::iter::once(&Value::Object(rv.clone())))
-        .map(|e| split(e, None).required.iter().filter(|f| f.b("repete")).map(|f| (f.t("id"), f.t("repete"))).collect()).collect();
-    let mut links: Vec<(String, String)> = history.iter().flat_map(|e| e.arr("findings")).chain(rv.arr("findings")).filter(|f| f.b("repete")).map(|f| (f.t("id"), f.t("repete"))).collect();
-    links.dedup();
-    let family = |id: &str| {
-        let mut all = vec![id.to_string()];
-        let mut i = 0;
-        while i < all.len() { for (a, b) in &links { for (x, y) in [(a, b), (b, a)] { if *x == all[i] && !all.contains(y) { all.push(y.clone()); } } } i += 1; }
-        all
-    };
-    let held: Vec<String> = marked.last().map(|m| m.iter().map(|(id, _)| id.clone()).collect()).unwrap_or_default();
-    let findings: Vec<Value> = rv.arr("findings").iter().map(|f| {
-        let mut f = f.clone();
-        if held.contains(&f.t("id")) { let fam = family(f.s("id")); f["reprises"] = json!(marked.iter().filter(|m| m.iter().any(|(id, _)| fam.contains(id))).count()); }
-        f
-    }).collect();
-    rv.put("findings", findings);
-}
-/// What a fault that came back asks of the agent beyond its fix.
-fn method(required: &[Value]) -> String {
-    let first = required.iter().filter(|f| f.i("reprises") == 1).map(|f| format!("- {} (repete {})", f.s("subject"), f.s("repete"))).collect::<Vec<_>>().join("\n");
-    if first.is_empty() { return first; }
-    format!("These take up a fault of an earlier round:\n{first}\nBefore you fix them, write a property test of the whole family that fails on the fault; then fix it, and the test passes.")
 }
 
 // ---- the result ------------------------------------------------------------------------------------------------------

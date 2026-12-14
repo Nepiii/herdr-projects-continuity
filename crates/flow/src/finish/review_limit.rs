@@ -1,6 +1,7 @@
 //! The review limit (`limite-revue`): the stop of a task whose automatic rounds are used up, under the motif that only
 //! the board sets (`blocked.motif`, with no `at`: it is no report of its agent's), and the human's retry of it (or a
-//! coordinator's under `approve.coordinator yes`, finish/coordinator_yes.rs).
+//! coordinator's under `approve.coordinator yes`, finish/coordinator_yes.rs). A family of faults back for the third time
+//! stops the task under the same motif, with its own reason (gate/reprises.rs).
 use super::rounds;
 use crate::actions::shared::{say, Said};
 use crate::err::Res;
@@ -14,7 +15,9 @@ use crate::store::tasks::{get, update, Change, Task};
 pub const MOTIF: &str = "limite-revue";
 /// Is the task stopped at the review limit?
 pub fn stopped(t: &Obj) -> bool { t.at("blocked").s("motif") == MOTIF && ["approval", "failed", "asks"].contains(&t.s("stage")) }
-fn motif(t: &Obj) -> Value { json!({ "motif": MOTIF, "msg": rounds::reached(t) }) }
+fn motif(t: &Obj) -> Value { json!({ "motif": MOTIF, "msg": why(t) }) }
+/// Why it stops: a family of faults that keeps coming back (its review says so), or the rounds by reason.
+fn why(t: &Obj) -> String { gate::stuck(t.at("review")).unwrap_or_else(|| rounds::reached(t)) }
 /// Stopped at the limit from here on, or no longer. The motif of a wait its agent reported is left as it is.
 pub fn mark(t: &mut Obj, on: bool) {
     if on { let m = motif(t); t.put("blocked", m); } else if t.at("blocked").s("motif") == MOTIF { t.put("blocked", Value::Null); }
@@ -23,7 +26,7 @@ pub fn mark(t: &mut Obj, on: bool) {
 pub fn fail_patch(t: &Obj, failure: &mut Obj, on: bool) -> Obj {
     if !on { return Obj::new(); }
     let m = if failure.b("msg") { failure.t("msg") } else { failure.t("title") };
-    let why = rounds::reached(t);
+    let why = why(t);
     if !m.starts_with(&why) { failure.put("msg", format!("{why}. {m}")); }
     obj(json!({ "blocked": motif(t) }))
 }
