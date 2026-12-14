@@ -9,6 +9,7 @@ pub mod brief;
 pub mod co;
 pub mod far;
 pub mod held;
+pub mod jeans_own;
 pub mod look;
 pub mod look_live;
 pub mod place;

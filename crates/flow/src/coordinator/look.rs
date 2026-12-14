@@ -80,7 +80,7 @@ pub fn look(co: impl Into<Co>) -> Look {
     // Under approve.coordinator yes, never a message of it that asks you for an action of the board (held.rs).
     let yes = super::rules_yes::on();
     // Its newest message, let through by the safety net after a board command (ask_guard.rs): read only when held.
-    let through = yes && turn.as_ref().is_some_and(|t| super::held::hidden(&t.said, true)) && read.is_some_and(|f| super::ask_guard::let_through(&f));
+    let through = yes && turn.as_ref().is_some_and(|t| super::held::hidden(&t.said, true)) && read.is_some_and(|f| super::ask_guard::let_through(&f) || turn.as_ref().is_some_and(|t| super::jeans_own::answers(&f, &t.said)));
     let (shown, held) = super::held::shown(talk, yes, through);
     talk = shown;
     if let Some(t) = turn.as_mut() { if (super::held::hidden(&t.said, yes) && !through) || super::held::feedback(&t.said) { t.said = String::new(); } }

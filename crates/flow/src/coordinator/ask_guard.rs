@@ -27,13 +27,22 @@ pub fn asks_board_action(message: &str) -> Option<String> {
     if let Ok(mut k) = KEPT.lock() { if k.len() >= 512 { k.clear(); } k.insert(message.to_string(), a.clone()); }
     a
 }
-fn read_asks(message: &str) -> Option<String> {
+fn read_asks(message: &str) -> Option<String> { asks_all(message).into_iter().next() }
+/// Every sentence of this message that asks the human for an action of the board, lower case.
+pub fn asks_all(message: &str) -> Vec<String> {
     let all = sentences(message);
     // Read on the whole message: the task, or the command, may stand in another sentence or block than the request.
     let whole = all.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join("\n");
     let about_task = crate::re!(r"\b[a-z][a-z0-9]{1,5}-\d+\b|[a-z-]+/\d+\b|\bt[âa]ches?\b|\btasks?\b|\brevue\b|\breview\b|\bboard\b").is_match(&whole);
     let command_shown = all.iter().any(|(s, _)| command(s) || key_named(s));
-    all.iter().find(|(s, q)| asks(&own_step_left_out(s, *q), *q, about_task, command_shown)).map(|(s, _)| s.clone())
+    all.iter().filter(|(s, q)| asks(&own_step_left_out(s, *q), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
+}
+/// The sentence for which this message is held back: one that asks the human for an action of the board, unless every
+/// task it is about is one only Jean can act on now, by its state (jeans_own.rs): that ask is Jean's to answer. Each
+/// sentence is judged on its own, so an ask about an ordinary task beside it is still held back.
+pub fn held_back(message: &str) -> Option<String> {
+    asks_board_action(message)?;
+    asks_all(message).into_iter().find(|s| !super::jeans_own::only_jean(s, message))
 }
 /// A board command written out, flags before its verb too.
 fn command(s: &str) -> bool { crate::re!(r"(?:herdr-projects|\bboard)(?:\s+--?[\w.-]+)*\s+(?:retry|review|fix|approve|finish|tell|delegate)\b").is_match(s) }
@@ -72,12 +81,12 @@ fn asks(s: &str, question: bool, about_task: bool, command_shown: bool) -> bool 
     firm || pointing || !at_stake(s)
 }
 /// Does the sentence name one of the task keys, written as people write a chord (`Ctrl+R`, `ctrl-r`, `^R`)?
-fn key_named(s: &str) -> bool {
-    TASK_KEYS.iter().any(|id| {
-        let c = chord(*id);
-        let Some(k) = c.strip_prefix("ctrl+").filter(|k| k.chars().count() == 1) else { return false };
-        regex::Regex::new(&format!(r"(?:\b(?:ctrl|control|ctl)\s*[-+ ]\s*|\^){}\b", regex::escape(k))).map(|r| r.is_match(s)).unwrap_or(false)
-    })
+fn key_named(s: &str) -> bool { TASK_KEYS.iter().any(|id| names_key(s, *id)) }
+/// Does the sentence (lower case) name this key?
+pub fn names_key(s: &str, id: K) -> bool {
+    let c = chord(id);
+    let Some(k) = c.strip_prefix("ctrl+").filter(|k| k.chars().count() == 1) else { return false };
+    regex::Regex::new(&format!(r"(?:\b(?:ctrl|control|ctl)\s*[-+ ]\s*|\^){}\b", regex::escape(k))).map(|r| r.is_match(s)).unwrap_or(false)
 }
 /// Is it said to the human, for them to do: a question, a request to them, or an order.
 fn request(s: &str, question: bool) -> bool {
@@ -169,15 +178,15 @@ fn sentences(message: &str) -> Vec<(String, bool)> {
 /// that word back, held.rs); by the board in its chat, without it (`None`), as the chat shows the board's words.
 pub fn words(sentence: Option<&str>) -> String {
     let which = sentence.map(|s| format!("this sentence does: \"{s}\"")).unwrap_or_else(|| "your last message did".into());
-    format!("{HELD} Under approve.coordinator yes you never ask the human for an action of the board you can do yourself, and {which}. Do it yourself now (board retry <id> [\"<what to do differently>\"], board review <id>, board fix <id>, board approve <id> [--anyway], board finish <id>, board tell <id> <text>), choosing between them yourself, then write your message again saying what you did and why, in one line. Ask the human only for a real decision: something that cannot be undone or costs a lot (production, a message to someone outside, money, a business rule). If the board refuses the command, say so with its own words, without asking the human to do it instead.")
+    format!("{HELD} Under approve.coordinator yes you never ask the human for an action of the board you can do yourself, and {which}. Do it yourself now (board retry <id> [\"<what to do differently>\"], board review <id>, board fix <id>, board approve <id> [--anyway], board finish <id>, board tell <id> <text>), choosing between them yourself, then write your message again saying what you did and why, in one line. Ask the human only for a real decision: something that cannot be undone or costs a lot (production, a message to someone outside, money, a business rule). If the board refuses the command, say so with its own words, without asking the human to do it instead, unless the refusal says to ask Jean: then give the way it names.")
 }
 /// The Stop hook's answer for this input: a block with the reason, or None to let the message through. `yes`: what
 /// `approve.coordinator` says now.
 pub fn decision(input: &Value, yes: bool) -> Option<Value> {
     if !yes { return None; }
     let said = if input.b("last_assistant_message") { input.t("last_assistant_message") } else { last_said(Path::new(input.s("transcript_path")))? };
-    let sentence = asks_board_action(&said)?;
-    if input.b("transcript_path") && let_through(Path::new(input.s("transcript_path"))) { return None; }
+    let sentence = held_back(&said)?;
+    if input.b("transcript_path") && (let_through(Path::new(input.s("transcript_path"))) || super::jeans_own::answers(Path::new(input.s("transcript_path")), &said)) { return None; }
     Some(json!({ "decision": "block", "reason": words(Some(&sentence)) }))
 }
 /// The safety net: in the turn this conversation ends with, a message was held back and a board command ran after
