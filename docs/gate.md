@@ -55,7 +55,17 @@ The severity says what the fault does:
 - **A fault that comes back changes the method.** The reviewer marks a finding `repete: F<n>` when it takes up the fault
   of an earlier finding of the task: the same fault, or another case of the same family. A family is a chain of such
   marks; only findings at or above the gate count, once a round. The first time a family comes back, the agent must
-  write a property test that fails on the fault before it fixes it.
+  write a property test that fails on the fault before it fixes it. From its second reprise, the agent is told to change
+  the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
+  forms, or reduce the scope), with every form of the family the earlier reviews named. From its third, nothing goes
+  back by itself: the task stops under `limite-revue` with that reason (`the fault of F4 came back 3 times, a new form
+  each round: …`), for a reduced scope or a question. A restart (yours, or a coordinator's under `approve.coordinator
+  yes`) sends the findings with the change of structure; the family's next reprise stops the task again, since the
+  count is read from the task's reviews and no restart sets it back.
+- **Rule → control.** "A family back a second time changes the structure; a third time stops the task" is held by
+  `tests/gate_rounds/reprises.rs`: it replays a real loop of ten rounds (a finding at its sixth reprise) and fails if
+  any send-back of a family at its second reprise or more lacks the change of structure and its forms, or if one at its
+  third goes back by itself.
 - **A `repete` that names no earlier finding of the task is refused**, the whole verdict with it: the review starts over
   once, its reviewer told why; refused again, it fails. Null or blank counts as such a mark; left out, there is none.
 - **After a review that passed**, the next review reads only what changed since: it is told the commit that review
