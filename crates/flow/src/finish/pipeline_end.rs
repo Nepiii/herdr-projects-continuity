@@ -14,7 +14,7 @@ use crate::gate;
 use crate::json::*;
 use crate::limits::reached::{stop_at, tokens_over, StopHow};
 use crate::runner::Guard;
-use crate::store::reviews::{log_kept, log_review, review_round};
+use crate::store::reviews::{as_sent, log_kept, log_review, review_round};
 use crate::store::settings::lookup::work;
 use crate::store::tasks::{get, one_line, Task};
 use crate::sync;
@@ -131,8 +131,8 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
     // All reasons together go back by themselves at most `review.total` times (finish/rounds.rs): at it, the task waits for you.
     let capped = fresh && !passed && max > 0 && rounds::at_cap(&t);
     // A family of faults back for the third time or more: nothing goes back by itself, the task waits for a reduced scope
-    // or a question (gate/reprises.rs).
-    let stuck_why = review.as_ref().filter(|_| fresh && !passed && max > 0).and_then(gate::stuck);
+    // or a question (gate/reprises.rs), in every mode: `review.rounds 0` too.
+    let stuck_why = review.as_ref().filter(|_| fresh && !passed).and_then(gate::stuck);
     let stuck = stuck_why.is_some();
     let again = rounds < max && !capped && !stuck;
     // The task's tokens, the reviewer's now among them. At the limit the task stops here, under "needs you".
@@ -143,7 +143,8 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
         stop_at(id, "tokens", limit, *used, StopHow { role: "reviewer".into(), review: true, ..Default::default() });
         return Ok(());
     } }
-    if let (Some((limit, used)), true) = (&over, to_land) {
+    // Not a family's stop: that one waits under its own motif, below, whatever the tokens.
+    if let (Some((limit, used)), true, false) = (&over, to_land, stuck) {
         let why = c.sync.map(sync::held_why).unwrap_or_default();
         let ch2 = change.clone().unwrap_or(Value::Null);
         let head = { let h = ch2.t("head"); if h.is_empty() { flow::git::head_of(c.folder) } else { h } };
@@ -151,8 +152,16 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
         stop_at(id, "tokens", limit, *used, StopHow { role: "reviewer".into(), ready: true, ..Default::default() });
         return Ok(());
     }
-    // The same with nothing to land (a report, work outside a repo): reviewed, over its limit, it stops here too.
-    if let (Some((limit, used)), Some(rv)) = (&over, &review) {
+    // The same with nothing to land (a report, work outside a repo): reviewed, over its limit, it stops here too. A
+    // review that still holds it back never ends it there: at the review limit or a family's stop it waits under that
+    // motif, below; otherwise it stops with its findings kept, for you to send.
+    if let (Some((limit, used)), Some(rv), true) = (&over, &review, fresh && !passed) {
+        if !stuck && !review_limit::used_up(&t) {
+            g.set(|t| { set_review(t, rv); t.put("failure", Value::Null); })?;
+            stop_at(id, "tokens", limit, *used, StopHow { role: "reviewer".into(), review: true, ..Default::default() });
+            return Ok(());
+        }
+    } else if let (Some((limit, used)), Some(rv)) = (&over, &review) {
         g.set(|t| { set_review(t, rv); t.put("failure", Value::Null); })?;
         stop_at(id, "tokens", limit, *used, StopHow { role: "reviewer".into(), ready: true, done: one_line(&format!("{} {}{}", gate::sentence(rv, "accept"), finished(c.text), c.note), 2048), ..Default::default() });
         return Ok(());
@@ -162,7 +171,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
         let mut patch = obj(json!({ "reviewRounds": rounds + 1 }));
         set_review(&mut patch, &Value::Object(stale));
         rounds::bump(&mut patch, &t, "review");
-        flow::send::send_own(id, &gate::review_message(rv, false), "review", t.b("mergeIntent"), patch, 0)?;
+        flow::send::send_own(id, &gate::review_message(&as_sent(&t, rv), false), "review", t.b("mergeIntent"), patch, 0)?;
         return Ok(());
     } }
     // Still failing after the last round: the next agent on `worker.fallback` takes over, with the open findings.
@@ -178,7 +187,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
     let head_v = if head.is_empty() { Value::Null } else { json!(head) };
     if t.b("mergeIntent") { // an approved merge being re-verified after a sync with main or a conflict repair
         if let Some(rv) = review.as_ref().filter(|_| fresh && !passed) {
-            let mut f = failure("review", "Approved merge repair is not ready", &format!("A reviewer went through the repair and found it not ready: {}.\n\n{}", gate::result(rv, "merge"), gate::findings_text(rv, false)), "The agent could not make this repair pass review. Address the findings before retrying.");
+            let mut f = failure("review", "Approved merge repair is not ready", &format!("A reviewer went through the repair and found it not ready: {}.\n\n{}", gate::result(rv, "merge"), gate::findings_text(&as_sent(&t, rv), false)), "The agent could not make this repair pass review. Address the findings before retrying.");
             f.put("agentCanFix", true);
             if capped || stuck { let why = stuck_why.clone().unwrap_or_else(|| rounds::reached(&t)); f.put("msg", format!("{why}. Approved merge repair is not ready")); let d = format!("{why}.\n\n{}", f.s("detail")); f.put("detail", d); }
             let patch = review_limit::fail_patch_why(&t, &mut f, capped || stuck, stuck_why.as_deref());
@@ -194,7 +203,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
     let limit = fresh && !passed && (review_limit::used_up(&t) || stuck);
     // Nothing to land, and its review still fails at the limit: it is not done, it waits for you.
     if let (false, true, Some(rv)) = (to_land, limit, &review) {
-        let mut f = failure("review", &gate::sentence(rv, "accept"), &gate::findings_text(rv, false), "Address the findings, then finish again.");
+        let mut f = failure("review", &gate::sentence(rv, "accept"), &gate::findings_text(&as_sent(&t, rv), false), "Address the findings, then finish again.");
         f.put("agentCanFix", true);
         let mut patch = review_limit::fail_patch_why(&t, &mut f, true, stuck_why.as_deref());
         set_review(&mut patch, rv);

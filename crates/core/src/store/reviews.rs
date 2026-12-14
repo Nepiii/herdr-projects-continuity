@@ -53,6 +53,9 @@ pub fn log_review(t: &mut Task, rv: &Value) {
     t.put("reviews", had);
 }
 pub fn review_history(t: &Task) -> Vec<Value> { if !t.arr("reviews").is_empty() { t.arr("reviews").to_vec() } else { saved_review(t, review_round(t)) } }
+/// A review of the task as it goes to its agent: the forms of each family that keeps coming back, read from every
+/// review it had (gate/reprises.rs).
+pub fn as_sent(t: &Task, rv: &Value) -> Value { crate::gate::with_forms(rv, &review_history(t)) }
 /// A review cut off by its provider waits and starts again as the same review: during it the review the task is on is the next one.
 fn retrying(t: &Task) -> bool { t.at("waiting").s("who") == "reviewer" && matches!(t.s("stage"), "reviewing" | "reviewneeds") }
 /// The number of the review a task is on or last had.

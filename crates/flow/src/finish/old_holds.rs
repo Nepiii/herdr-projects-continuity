@@ -22,7 +22,8 @@ fn rule_since() -> i64 {
     match std::fs::OpenOptions::new().write(true).create_new(true).open(&file) { Ok(mut f) => { let _ = std::io::Write::write_all(&mut f, now.to_string().as_bytes()); now } Err(_) => std::fs::read_to_string(&file).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0) }
 }
 fn review_texts(t: &Task) -> HashSet<String> {
-    review_history(t).iter().filter(|e| !e.b("error")).flat_map(|e| [gate::review_message(e, false), gate::review_message(e, true)]).collect()
+    let h = review_history(t);
+    h.iter().filter(|e| !e.b("error")).flat_map(|e| { let e = gate::with_forms(e, &h); [gate::review_message(&e, false), gate::review_message(&e, true)] }).collect()
 }
 /// Messages that waited behind a dialog go out together, one after the other, each whole.
 fn boards_own(text: &str, reviews: &HashSet<String>) -> bool {

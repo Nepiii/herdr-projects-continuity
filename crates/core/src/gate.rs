@@ -4,7 +4,7 @@
 use crate::json::*;
 use std::collections::BTreeMap;
 mod reprises;
-pub use reprises::{bad_repete, count_reprises, stuck, STOP_AT, STRUCTURE};
+pub use reprises::{bad_repete, count_reprises, stuck, with_forms, STOP_AT, STRUCTURE};
 use reprises::method;
 
 /// Mildest first: the place in the list is the rank.

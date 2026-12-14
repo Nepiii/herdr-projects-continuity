@@ -17,7 +17,15 @@ pub const MOTIF: &str = "limite-revue";
 pub fn stopped(t: &Obj) -> bool { t.at("blocked").s("motif") == MOTIF && ["approval", "failed", "asks"].contains(&t.s("stage")) }
 /// Why it stops: `why`, given by the caller (a family of faults that keeps coming back), or the rounds by reason.
 fn why(t: &Obj, why: Option<&str>) -> String { why.map(str::to_string).unwrap_or_else(|| rounds::reached(t)) }
-fn motif(t: &Obj, w: Option<&str>) -> Value { json!({ "motif": MOTIF, "msg": why(t, w) }) }
+/// A family's stop says so (`family`): its restart needs a reduced scope or a question.
+fn motif(t: &Obj, w: Option<&str>) -> Value { let mut m = json!({ "motif": MOTIF, "msg": why(t, w) }); if w.is_some() { m["family"] = json!(true); } m }
+/// Stopped because a family of faults came back a third time (gate/reprises.rs)?
+pub fn family_stop(t: &Obj) -> bool { stopped(t) && t.at("blocked").at("family") == &json!(true) }
+/// A restart of a family's stop, by anyone: taken only with its note, the reduced scope or the question to answer first.
+pub fn needs_scope(t: &Obj, note: &str) -> Res<()> {
+    if family_stop(t) && note.trim().is_empty() { crate::fail!("{} stopped because a family of faults came back a third time: a restart needs a reduced scope or a question. Give it as its note: herdr-projects retry {} \"<the reduced scope, or the question>\".", t.s("id"), t.s("id")); }
+    Ok(())
+}
 /// Stopped at the limit from here on, or no longer. The motif of a wait its agent reported is left as it is.
 pub fn mark(t: &mut Obj, on: bool) { mark_why(t, on, None) }
 /// The same, with its reason when it is not the rounds by reason.
@@ -56,12 +64,13 @@ pub fn by_coordinator(cur: &Obj) -> bool { stopped(cur) && !crate::who_speaks::y
 /// not stopped there.
 pub fn retry(t: &Task, note: &str) -> Res<Option<Said>> {
     refuse_session(t)?;
+    needs_scope(t, note)?;
     if !stopped(t) { return Ok(None); }
     let (id, co) = (t.s("id"), by_coordinator(t));
     let (rv, owed) = (t.at("review"), t.b("requireApproval"));
     let note = if note.trim().is_empty() { String::new() } else { format!("\n\n{}", note.trim()) };
     let out = if t.s("stage") == "approval" && review_failed(t) && gate::sendable(rv) {
-        crate::actions::talk::tell(id, &format!("{}{note}", gate::review_message(rv, true)), false)?
+        crate::actions::talk::tell(id, &format!("{}{note}", gate::review_message(&crate::store::reviews::as_sent(t, rv), true)), false)?
     } else {
         let f = crate::actions::finish_line::failure_of(t).unwrap_or_default();
         if !f.b("agentCanFix") { crate::fail!("{id}: {}", if f.b("next") { f.s("next") } else { "this needs you first." }); }

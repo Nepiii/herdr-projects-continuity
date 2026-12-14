@@ -24,7 +24,8 @@ const LOOP: [&[(&str, &str, &str)]; 10] = [
     &[("F27", "critical", "F25"), ("F28", "critical", "F26"), ("F19", "minor", "F19")],
 ];
 fn form(round: usize, id: &str) -> String { format!("form {id} of round {}", round + 1) }
-/// Each review as the board makes it: stamped at the default gate, its reprises counted on the ones before.
+/// Each review as the board makes it: stamped at the default gate, its reprises counted on the ones before. It is sent
+/// with the forms read from the whole history (`with_forms`).
 fn replay() -> Vec<Value> {
     let mut h: Vec<Value> = vec![];
     for (r, list) in LOOP.iter().enumerate() {
@@ -45,7 +46,7 @@ fn the_real_loop_f20_at_its_sixth_reprise_is_never_sent_back_without_the_change_
     assert_eq!((f20.s("repete"), f20.i("reprises")), ("F13", 6), "the board counted it so");
     // F20: sent with the change of structure and every form of its family seen before, in the order they came
     // (F13 ← F4 ← F6 ← F9 ← F12 ← F14); and never by itself: the task stops there
-    let msg = g::review_message(&h[7], false);
+    let msg = g::review_message(&g::with_forms(&h[7], &h[..8]), false);
     assert!(msg.contains(&format!("- {} (repete F13, reprise 6)\n  Forms already seen:", form(7, "F20"))) && msg.contains(STRUCTURE), "F20 sent without the change of structure:\n{msg}");
     let seen = [(1, "F4"), (2, "F4"), (2, "F6"), (3, "F4"), (3, "F6"), (4, "F9"), (5, "F12"), (6, "F13"), (6, "F14")];
     let at: Vec<usize> = seen.iter().map(|(r, id)| msg.find(&format!("  - {id}: {}", form(*r, id))).unwrap_or_else(|| panic!("{} missing:\n{msg}", form(*r, id)))).collect();
@@ -55,15 +56,15 @@ fn the_real_loop_f20_at_its_sixth_reprise_is_never_sent_back_without_the_change_
     assert_eq!(h.iter().position(|rv| g::stuck(rv).is_some()), Some(3));
     // every round, every finding that comes back for the second time or more: the words that change the method
     for (r, rv) in h.iter().enumerate() {
-        let msg = g::review_message(rv, false);
+        let msg = g::review_message(&g::with_forms(rv, &h[..=r]), false);
         for f in g::split(rv, None).required.iter().filter(|f| f.i("reprises") >= 2) {
             assert!(msg.contains(STRUCTURE) && msg.contains("normalize the input once") && msg.contains("closed list") && msg.contains("reduce the scope"), "round {}: {} sent without the change of structure:\n{msg}", r + 1, f.s("id"));
         }
     }
 }
 
-fn back(repete: &str, subject: &str) -> Value { verdict(vec![finding("major", subject, if repete.is_empty() { json!({}) } else { json!({ "repete": repete }) })], json!({})) }
-fn motif(t: &Obj) -> (String, String) { (t.at("blocked").t("motif"), t.at("blocked").t("msg")) }
+pub(super) fn back(repete: &str, subject: &str) -> Value { verdict(vec![finding("major", subject, if repete.is_empty() { json!({}) } else { json!({ "repete": repete }) })], json!({})) }
+pub(super) fn motif(t: &Obj) -> (String, String) { (t.at("blocked").t("motif"), t.at("blocked").t("msg")) }
 
 #[test]
 fn a_family_back_a_third_time_stops_the_task_and_a_coordinators_restart_stops_again_at_the_next_reprise() {
@@ -84,7 +85,7 @@ fn a_family_back_a_third_time_stops_the_task_and_a_coordinators_restart_stops_ag
     // a coordinator's restart under `approve.coordinator yes`: sent with the change of structure; the next form stops again
     common::pilot::ok(&["set", "approve.coordinator", "yes"]);
     w.script(json!({ "worker": [work(5), work(6)], "reviewer": [back("F4", "fifth form"), back("F5", "sixth form")] }));
-    { let _co = sw::who_speaks::from_afar("coordinator"); sw::actions::finish_line::retry(&id).unwrap(); }
+    { let _co = sw::who_speaks::from_afar("coordinator"); sw::actions::finish_line::send_error_noted(&id, "Reduced scope: the fifth form only.").unwrap(); }
     let t = settled(&id, "approval");
     let p = pane_prompts(&w, &t);
     assert_eq!((review_history(&t).len(), p.len()), (5, 5), "{}", t.s("msg"));
@@ -141,16 +142,4 @@ fn a_stop_for_another_reason_says_its_own_reason_even_when_the_last_review_was_a
     assert!(g::stuck(t.at("review")).is_some());
     sw::finish::review_limit::mark(&mut t, true);
     assert!(motif(&t).1.starts_with("2 automatic rounds reached: 2 failed check"), "{:?}", motif(&t));
-}
-
-#[test]
-fn with_review_rounds_0_a_family_back_a_third_time_waits_as_any_failed_review_with_no_motif() {
-    let w = world_with(Opts { repo: true, origin: true, settings: json!({ "review.rounds": 0 }), ..Default::default() });
-    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": three(vec![back("F3", "fourth form")]) }));
-    let id = w.add("By hand");
-    delegate(&id);
-    for _ in 0..3 { settled(&id, "approval"); sw::actions::finish_line::send_review(&id).unwrap(); }
-    let t = settled(&id, "approval");
-    assert_eq!((review_history(&t).len(), motif(&t).0.as_str()), (4, ""), "{}", t.s("msg"));
-    assert!(g::stuck(t.at("review")).is_some());
 }

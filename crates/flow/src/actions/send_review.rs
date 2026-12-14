@@ -14,6 +14,7 @@ pub fn send_review(id: &str) -> Res<Said> { send_review_noted(id, "") }
 pub fn send_review_noted(id: &str, note: &str) -> Res<Said> {
     let cur = find(id)?;
     crate::finish::review_limit::refuse_session(&cur)?;
+    crate::finish::review_limit::needs_scope(&cur, note)?;
     let owed = owed_of(&cur);
     assert_unarchived(&cur)?;
     let rv = cur.at("review");
@@ -23,7 +24,7 @@ pub fn send_review_noted(id: &str, note: &str) -> Res<Said> {
         crate::fail!("{} was rated 5 out of 5: there is nothing to send back.", cur.s("id"));
     }
     let note = if note.trim().is_empty() { String::new() } else { format!("\n\n{}", note.trim()) };
-    let out = tell(cur.s("id"), &format!("{}{note}", gate::review_message(rv, true)), false)?;
+    let out = tell(cur.s("id"), &format!("{}{note}", gate::review_message(&crate::store::reviews::as_sent(&cur, rv), true)), false)?;
     let rounds = cur.i("reviewRounds") + 1;
     update(cur.s("id"), |t| { t.put("reviewRounds", rounds); t.put("requireApproval", owed); Ok(Change::Write) })?;
     Ok(say(out.task, format!("{}: review sent to the agent", cur.s("id"))))

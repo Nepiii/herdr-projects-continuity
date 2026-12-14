@@ -57,10 +57,15 @@ The severity says what the fault does:
   marks; only findings at or above the gate count, once a round. The first time a family comes back, the agent must
   write a property test that fails on the fault before it fixes it. From its second reprise, the agent is told to change
   the structure instead of adding one more case (normalize the input once where it enters, accept only a closed list of
-  forms, or reduce the scope), with every form of the family the earlier reviews named. From its third, nothing goes
-  back by itself: the task stops under `limite-revue` with that reason (`the fault of F4 came back 3 times: …`), for a reduced scope or a question. A restart (yours, or a coordinator's under `approve.coordinator
-  yes`) sends the findings with the change of structure; the family's next reprise stops the task again, since the
-  count is read from the task's reviews and no restart sets it back.
+  forms, or reduce the scope), with every form of the family the task's reviews named, each subject whole. The forms
+  are read from the whole history of the task's reviews when the findings are sent, a review saved before this rule
+  included. From its third reprise, nothing goes back by itself, in every mode (`review.rounds 0` too): the task stops
+  under `limite-revue` with that reason (`the fault of F4 came back 3 times: …`). A restart is taken only with a
+  reduced scope or a question, given as its note (`herdr-projects retry <id> "<the scope, or the question>"`), from
+  you or from a coordinator under `approve.coordinator yes`; `retry`, `Ctrl+R` or a fix sent with no note are refused.
+  The family's next reprise stops the task again: the count is read from the task's reviews, and no restart sets it
+  back. A token limit reached at the same review, exactly at it too, never ends a report whose review still holds it
+  back: it waits under that motif, or with its findings kept.
 - **Rule → control.** "A family back a second time changes the structure; a third time stops the task" is held by
   `tests/gate_rounds/reprises.rs`: it replays a real loop of ten rounds (a finding at its sixth reprise) and fails if
   any send-back of a family at its second reprise or more lacks the change of structure and its forms, or if one at its
