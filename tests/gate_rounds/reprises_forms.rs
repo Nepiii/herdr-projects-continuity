@@ -2,7 +2,7 @@
 //! one JSON object of its id, the kind of its proof, its whole subject and its whole proof as written, so that two
 //! forms never read the same.
 use super::reprises::{back, forms_in};
-use super::{pane_prompts, settled, work};
+use super::{finding, pane_prompts, settled, verdict, work};
 use crate::common;
 use common::*;
 use serde_json::{json, Value};
@@ -131,4 +131,19 @@ fn a_note_for_the_human_never_enters_the_forms() {
     assert!(msg.contains(g::STRUCTURE), "{msg}");
     assert_eq!(proofs(&forms_in(&msg)), vec![json!("first"), json!("second")], "{msg}");
     assert!(!msg.contains("SECRET-NOTE"), "{msg}");
+}
+
+#[test]
+fn a_form_sent_back_by_hand_below_the_gate_stays_in_the_list() {
+    let w = world_of(json!({ "review.rounds": 0, "review.mustFix": "major" }));
+    let minor = |subject: &str, rep: &str| verdict(vec![finding("minor", subject, if rep.is_empty() { json!({}) } else { json!({ "repete": rep }) })], json!({}));
+    w.script(json!({ "worker": (1..=4).map(work).collect::<Vec<_>>(), "reviewer": [minor("as a Markdown link", ""), back("F1", "as an HTML tag"), back("F2", "in bold")] }));
+    let id = w.add("By hand, minor");
+    delegate(&id);
+    for _ in 0..2 { settled(&id, "approval"); fl::send_review(&id).unwrap(); }
+    assert!(pane_prompts(&w, &task(&id))[1].contains("Required: fix each of these.\n- [minor] as a Markdown link"), "{:?}", pane_prompts(&w, &task(&id)));
+    settled(&id, "approval");
+    fl::send_review(&id).unwrap();
+    let subjects: Vec<String> = forms_in(&last_prompt(&w, &id)).iter().map(|f| f.t("subject")).collect();
+    assert_eq!(subjects, ["as a Markdown link", "as an HTML tag"]);
 }

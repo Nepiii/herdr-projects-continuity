@@ -166,6 +166,12 @@ fn with_proof(f: &Value) -> String { format!("- {}{}", finding_line(f), if f.s("
 /// A review an older version saved may name the task that version added for a fault from before (`task`).
 pub fn went_to(f: &Value) -> String { if f.b("task") { format!("task {}", f.t("task")) } else { String::new() } }
 fn filed_as(f: &Value) -> String { let w = went_to(f); format!("- {}{}", finding_line(f), if w.is_empty() { w } else { format!(" → {w}") }) }
+/// What a review sends its agent to fix, and what it gives as optional (`review.mustFix`, never a fault from before).
+/// `all`: the human sends it by hand, so nothing is optional.
+pub fn to_fix(rv: &Value, all: bool) -> (Vec<Value>, Vec<Value>) {
+    let s = split(rv, None);
+    if all && s.required.is_empty() { ([s.required, s.optional].concat(), vec![]) } else { (s.required, s.optional) }
+}
 /// The review as plain text: its summary and what it found. `all`: the human sends it by hand, so nothing is optional.
 pub fn findings_text(rv: &Value, all: bool) -> String {
     if !is_tagged(rv) {
@@ -173,7 +179,7 @@ pub fn findings_text(rv: &Value, all: bool) -> String {
         return format!("{}{}", rv.t("text"), if probs.is_empty() { String::new() } else { format!("\n\nProblems it found:\n{}", probs.iter().map(|p| format!("- {}", text(p))).collect::<Vec<_>>().join("\n")) });
     }
     let s = split(rv, None);
-    let (required, optional) = if all && s.required.is_empty() { ([s.required.clone(), s.optional.clone()].concat(), vec![]) } else { (s.required.clone(), s.optional.clone()) };
+    let (required, optional) = to_fix(rv, all);
     let join = |xs: &[Value], f: fn(&Value) -> String| xs.iter().map(f).collect::<Vec<_>>().join("\n");
     [rv.t("text"),
         if required.is_empty() { String::new() } else { format!("Required: fix each of these.\n{}", join(&required, with_proof)) },
