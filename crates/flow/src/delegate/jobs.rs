@@ -59,7 +59,7 @@ pub(crate) fn root_pane(api: &Herdr, res: &Value) -> Res<Value> {
 }
 pub fn delegate_job(id: &str) {
     let Ok(Some(t)) = claim(id, "delegate", |_| {}) else { return };
-    if t.s("stage") != "starting" || crate::finish::family_stop::held(&t).is_err() { release(id, false); return; }
+    if t.s("stage") != "starting" { release(id, false); return; }
     let mut g = Guard::new(id);
     g.expect(&t, &[]);
     if let Err(e) = delegate_steps(id, &mut g, t) {
@@ -182,7 +182,6 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
 /// workspace, in its folder (reopened from the worktree if the workspace was closed). It resumes the same conversation where it can; otherwise it starts fresh with the task.
 pub fn restart_job(id: &str) {
     let Ok(Some(t)) = claim(id, "restart", |_| {}) else { return };
-    if crate::finish::family_stop::held(&t).is_err() { release(id, false); return; } // a family's stop: nothing starts its agent
     let mut g = Guard::new(id);
     g.expect(&t, &[]);
     if let Err(e) = restart_steps(id, &mut g, t) {

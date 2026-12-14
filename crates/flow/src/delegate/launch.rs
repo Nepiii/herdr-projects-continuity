@@ -55,6 +55,7 @@ pub(crate) fn resume_waiting(id: &str, session: &str) -> Res<()> {
 
 fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>, settle: bool, keep_wait: bool) -> Res<&'static str> {
     let t = get(id).ok_or("the task is gone")?;
+    crate::finish::family_stop::held(&t)?; // a family's stop: its agent's program is not started (finish/family_stop.rs)
     let api = flow::task::h(&t);
     let kind = t.t("agent");
     // The worker's settings, read now, as it starts. A planner of its own runs on its own program and model.

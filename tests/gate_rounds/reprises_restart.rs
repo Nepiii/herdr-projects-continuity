@@ -199,4 +199,48 @@ fn two_forms_whose_proofs_differ_only_past_the_cut_stay_two() {
     let p = last_prompt(&w, &id);
     let forms = p.split("Forms already seen:").nth(1).unwrap_or_default().split("\nChange the structure").next().unwrap_or_default().to_string();
     assert_eq!(forms.matches("\n  - F1: the store code is lost").count(), 2, "{p}");
+    assert!(forms.contains("MARKDOWN-LINK") && forms.contains("HTML-TAG"), "what tells them apart is shown: {forms}");
+}
+
+#[test]
+fn reopening_a_familys_stop_from_another_machine_does_not_start_its_exited_agent() {
+    let w = world_of(json!({ "review.rounds": 9, "review.total": 20, "approve.coordinator": "yes" }));
+    let id = stopped(&w);
+    w.patch(|s| { for p in s["panes"].as_array_mut().unwrap() { p["agent"] = Value::Null; } }); // its agent has exited, its conversation kept
+    let kept = sw::agents::homes::claude_home().join("projects").join("kept").join(format!("{}.jsonl", task(&id).s("session")));
+    std::fs::create_dir_all(kept.parent().unwrap()).unwrap(); std::fs::write(&kept, "{}\n").unwrap();
+    assert!(sw::delegate::launch::resumable(&task(&id)) && !sw::store::files::marker_alive(task(&id).at("runner")), "{}", task(&id).at("session"));
+    let _co = sw::who_speaks::from_afar("coordinator");
+    let a = sw::remote::door("do", &json!({ "action": "reopen", "id": id })).unwrap();
+    assert!(!a.b("hasAgent"), "{a}");
+    assert!(w.state().arr("panes").iter().all(|p| p.at("agent").is_null()), "no agent was started");
+    assert!(task(&id).b("familyStop"));
+}
+
+#[test]
+fn only_one_who_may_approve_lifts_the_stop_whatever_the_tasks_stage() {
+    let w = world_of(json!({ "review.rounds": 9, "review.total": 20 }));
+    let id = stopped(&w);
+    let n = pane_prompts(&w, &task(&id)).len();
+    let as_co = || { let _co = sw::who_speaks::from_afar("coordinator"); fl::send_error_noted(&id, "Reduced scope: the first form only.") };
+    assert!(as_co().is_err());
+    sw::actions::talk::stop(&id).unwrap(); // stopped by hand: no longer at the review limit's stage
+    let r = as_co();
+    assert!(r.as_ref().is_err_and(|e| e.msg.contains("only one who may approve")), "{:?}", r.map(|s| s.msg));
+    assert_eq!((task(&id).b("familyStop"), pane_prompts(&w, &task(&id)).len()), (true, n));
+}
+
+#[test]
+fn of_two_restarts_of_the_same_stop_the_first_note_wins_and_the_second_is_refused() {
+    let w = world_of(json!({ "review.rounds": 9, "review.total": 20 }));
+    let id = stopped(&w);
+    let n = pane_prompts(&w, &task(&id)).len();
+    w.script(json!({ "worker": [work(7), work(8)], "reviewer": [back("", "unrelated"), back("", "unrelated")] }));
+    let (a, b) = (task(&id), task(&id)); // both read before either writes
+    sw::finish::review_limit::retry(&a, "Keep Markdown only.").unwrap();
+    let second = sw::finish::review_limit::retry(&b, "Keep HTML only.");
+    assert!(second.as_ref().is_err_and(|e| e.msg.contains("already lifted")), "{:?}", second.map(|s| s.map(|s| s.msg)));
+    let p = pane_prompts(&w, &task(&id));
+    assert_eq!(p.len(), n + 1);
+    assert!(p.last().unwrap().ends_with("Keep Markdown only."));
 }

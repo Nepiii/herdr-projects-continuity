@@ -92,7 +92,7 @@ pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said>
     let cur = find(id)?;
     assert_unarchived(&cur)?;
     refuse_session(&cur)?;
-    crate::finish::family_stop::held(&cur)?;
+    crate::finish::family_stop::held(&cur)?; // refused before the task is set working: the pane's own guard comes too late for that
     let (cid, co) = (cur.t("id"), crate::finish::review_limit::by_coordinator(&cur)); // in your place: told (coordinator_yes.rs)
     let typed = text.trim();
     if typed.is_empty() { crate::fail!("Nothing to send."); }

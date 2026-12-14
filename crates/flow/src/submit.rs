@@ -91,6 +91,8 @@ pub fn hand(api: &Herdr, pane: &str, text: &str) -> Result<Option<Value>, HerdrE
 /// The same, its words asked for last of all, right before they are given to herdr (None: nothing to give); with whether
 /// herdr said that it took them (false: it did not say, and may not have them).
 pub fn hand_late(api: &Herdr, pane: &str, say: impl FnOnce() -> Option<String>) -> Result<Option<(Option<Value>, bool)>, HerdrError> {
+    // A family's stop (finish/family_stop.rs): nothing is put in its agent's pane.
+    if let Some(t) = crate::finish::family_stop::pane_held(api.socket.as_deref(), pane) { return Err(HerdrError { code: "family_stop".into(), message: crate::finish::family_stop::held(&t).unwrap_err().msg }); }
     let a = api.agent_get(pane).ok().flatten();
     let Some(text) = say() else { return Ok(None) };
     let typed = hand_over(&text).map_err(|e| HerdrError { code: "failed".into(), message: e.msg })?;

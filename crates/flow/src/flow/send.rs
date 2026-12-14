@@ -21,7 +21,6 @@ use std::path::PathBuf;
 /// "sent": typed, with enter pressed (whether the agent then started on it is looked at again: submit.rs); "queued".
 /// `first`: the text is all a freshly started program is given.
 pub fn deliver(t: &Task, text: &str, wake: Option<Value>, first: bool) -> Res<&'static str> {
-    crate::finish::family_stop::held(t)?; // a family's stop: nothing reaches its agent (finish/family_stop.rs)
     // A sleeping agent is woken with it, in the same conversation (sleep/wake.rs).
     if t.b("asleep") { return crate::sleep::wake::wake(t.s("id"), text, wake, first); }
     // A pull request taken over (from_pr.rs): the first work sent back starts its agent.
@@ -85,7 +84,6 @@ pub(crate) fn send_own_if(id: &str, text: &str, reason: &str, keep_intent: bool,
     let mut before = Obj::new();
     let t = update_wait(id, 10000, |t| {
         if !take(t) { return Ok(Change::Keep); }
-        crate::finish::family_stop::held(t)?;
         before = patch.keys().map(String::as_str).chain(["chat", "waiting", "expectedWake", "armedAt", "stage", "turnOpen", "msg", "watch", "app", "ready"]).map(|k| (k.to_string(), t.at(k).clone())).collect();
         for (k, v) in patch.clone() { t.insert(k, v); }
         if w2.s("reason") != "retry" { t.del("chat"); } // the board's own turn is no chat of yours (flow/chat.rs)
