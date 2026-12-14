@@ -13,10 +13,13 @@ use sw::json::*;
 
 const A: &str = "vm-a.groupe-a.test";
 const B: &str = "vm-a.groupe-b.test";
-/// The VMs' tasks: board, id, its key there, title, archived. On A, LOC is web's key; on B, proj's. Here, LOC is proj's.
-const THEIRS: [(&str, &str, &str, &str, bool); 4] = [
-    (A, "proj/1", "APP-1", "A proj one", true), (A, "web/1", "LOC-1", "A web one", false),
-    (B, "proj/1", "LOC-1", "B proj one", false), (B, "web/1", "WEB-1", "B web one", false),
+/// The VMs' tasks: board, id, its key there, title, archived, description. On A, LOC is web's key; on B, proj's. Here,
+/// LOC is proj's. Their words name tasks too, as their machine names them: shown as sent, they are no name of this one.
+const THEIRS: [(&str, &str, &str, &str, bool, &str); 4] = [
+    (A, "proj/1", "APP-1", "A proj one", true, "Waits for LOC-1 there."),
+    (A, "web/1", "LOC-1", "A web one: fix HTTP/500 after proj/1, then vm-b: web/1", false, "Run git switch release/2026 first."),
+    (B, "proj/1", "LOC-1", "B proj one after LOC-1", false, ""),
+    (B, "web/1", "WEB-1", "B web one", false, "vm-a:proj/1 first"),
 ];
 /// A task: its board ("here" or a VM's host) and its id there.
 type Task = (String, String);
@@ -60,14 +63,14 @@ fn teach(far: &Far, name: &str) {
         far.answers(host, "do.tell", &says("told"));
         far.answers(host, "do.archive", &says("archived. ? has undo, and the archive."));
         far.answers(host, "do.delegate", &says("delegated"));
-        far.answers(host, "do.details", &t.map(|t| json!({ "ok": true, "details": { "task": { "id": t.1, "title": t.3 } } })).unwrap_or(no.clone()));
+        far.answers(host, "do.details", &t.map(|t| json!({ "ok": true, "details": { "task": { "id": t.1, "title": t.3, "description": t.5 } } })).unwrap_or(no.clone()));
     }
 }
 fn lists(far: &Far) {
     for host in [A, B] {
         let tasks: Vec<Value> = THEIRS.iter().filter(|t| t.0 == host).map(|t| {
             let mut v = theirs(1);
-            v["id"] = json!(t.1); v["key"] = json!(t.2.split('-').next().unwrap()); v["title"] = json!(t.3);
+            v["id"] = json!(t.1); v["key"] = json!(t.2.split('-').next().unwrap()); v["title"] = json!(t.3); v["description"] = json!(t.5);
             if t.4 { v["archivedAt"] = json!(1); }
             v
         }).collect();
@@ -75,23 +78,20 @@ fn lists(far: &Far) {
     }
 }
 
-/// The references a printed text holds, each with the machine it is said with (None: this machine's): the one before
-/// it, else the one its line starts with (`vm-a: …`), else the `machine` of the JSON object it is in.
-fn references(text: &str) -> Vec<(Option<String>, String)> {
+/// The references a printed part (a line of `list`, one of its JSON objects, an answer, a refusal) holds, each with the
+/// machine it is said with (None: this machine's): the one before it, else the one the part starts with (`vm-a: …`,
+/// `vm-a:web/1 …`), else the `machine` of its JSON answer. Another machine's words, as it sent them, are its own: left out.
+fn references(part: &str) -> Vec<(Option<String>, String)> {
     let token = regex::Regex::new(r"(?:^|[^A-Za-z0-9_.@?/+\-])(?:([A-Za-z0-9_.@?\-]+):)?([a-z][a-z0-9_.+\-]*/[0-9]+[a-e]?|[A-Z][A-Z0-9]*-[0-9]+)\b").unwrap();
-    let lead = regex::Regex::new(r"^([^\s:/]+): ").unwrap();
-    let mut out = vec![];
-    let mut machine: Option<String> = None;
-    for line in text.lines() {
-        if let Some(m) = regex::Regex::new(r#""machine": "([^"]*)""#).unwrap().captures(line) { machine = Some(m[1].to_string()); }
-        if line.trim_start().starts_with('{') || line.trim_start().starts_with('[') { machine = None; }
-        let said = lead.captures(line).map(|c| c[1].to_string()).filter(|l| !token.is_match(&format!(" {l}")));
-        for c in token.captures_iter(line) {
-            let on = c.get(1).map(|m| m.as_str().to_string()).or_else(|| said.clone()).or_else(|| machine.clone());
-            out.push((on, c[2].to_string()));
-        }
-    }
-    out
+    let lead = regex::Regex::new(r"^([^\s:/]+):").unwrap();
+    let answer = serde_json::Deserializer::from_str(part).into_iter::<Value>().next().and_then(|v| v.ok());
+    let owner = match &answer {
+        Some(v) => v.get("machine").and_then(|m| m.as_str()).map(String::from),
+        None => lead.captures(part).map(|c| c[1].to_string()).filter(|l| !token.is_match(&format!(" {l}"))),
+    };
+    let mut text = part.to_string();
+    for t in THEIRS { for words in [t.3, t.5].into_iter().filter(|w| !w.is_empty()) { text = text.replace(words, ""); } }
+    token.captures_iter(&text).map(|c| (c.get(1).map(|m| m.as_str().to_string()).or_else(|| owner.clone()), c[2].to_string())).collect()
 }
 
 /// What `on:name` named when the command ran (registry `then`): the task, or None.
@@ -161,14 +161,30 @@ fn titled(text: &str) -> Vec<(String, Vec<Task>)> {
     text.lines().map(|l| (l.to_string(), THEIRS.iter().map(|t| t.3).chain(["Mac proj one", "Mac proj two"]).filter(|t| l.contains(t)).filter_map(by_title).collect())).collect()
 }
 
-#[test]
-fn every_task_printed_and_taken_back_is_the_same_task_or_a_refusal() {
+/// This machine (proj keyed LOC: proj/1, and proj/2 archived) and the two VMs, the machines of herdr's registry.
+fn three_boards() -> (World, Far) {
     let w = world_with(Opts { repo: true, settings: json!({ "board.machines": "auto" }), ..Default::default() });
     let far = Far::new(&w.base);
     assert_eq!((w.add("Mac proj one"), w.add("Mac proj two")), ("proj/1".to_string(), "proj/2".to_string()));
     sw::actions::settings::settings_command("set", &["set".into(), "repo.key".into()], &sw::actions::settings::Where { task: None, repo: Some("proj".into()), automation: None, coord: None }, Some(json!("LOC"))).unwrap();
     sw::store::tasks::set("proj/2", json!({ "archivedAt": 1 })).unwrap();
-    let mut wrong = vec![];
+    (w, far)
+}
+
+/// herdr-projects/112, F13: vm-a left the registry between a refusal of tell and its printing, which gave vm-a's
+/// proj/1 this machine's key, LOC-1, vm-a's web/1 there. It keeps its id, said with the machine meant.
+#[test]
+fn a_refusal_of_tell_keeps_its_id_when_the_registry_changes_before_it_is_printed() {
+    let (w, far) = three_boards();
+    let refusal = "proj/1 is archived. Restore it before making changes.";
+    assert_eq!(printed(&w, &far, &["tell", "vm-a:proj/1", "hello"], "apart", "apart").0, format!("vm-a: {refusal}"));
+    assert_eq!(printed(&w, &far, &["tell", "vm-a:proj/1", "hello"], "apart", "none").0, format!("me@{A}: {refusal}\nThe board's machines changed while this ran: vm-a is said here as me@{A}."));
+}
+
+#[test]
+fn every_task_printed_and_taken_back_is_the_same_task_or_a_refusal() {
+    let (w, far) = three_boards();
+    let (mut wrong, mut taken) = (vec![], std::collections::HashMap::new());
     for then in REGISTRIES { for now in REGISTRIES { for (args, about) in &COMMANDS {
         let (text, asked, refused) = printed(&w, &far, args, then, now);
         let parts = match about { About::Titles => titled(&text), _ => vec![(text.clone(), match about {
@@ -185,8 +201,10 @@ fn every_task_printed_and_taken_back_is_the_same_task_or_a_refusal() {
             let was = meant(then, &on, &name);
             let case = format!("{} (registry {then}, printed with {now}): {typed:?} in {part:?}", args.join(" "));
             if was.as_ref().is_some_and(|t| !tasks.contains(t)) { wrong.push(format!("{case} named {was:?}, not one of {tasks:?}")); continue; }
-            for (how, got) in reached(&w, &far, now, &on, &name) {
-                if was.as_ref() != Some(&got) { wrong.push(format!("{case} taken back by {how} reaches {got:?}, not {was:?}")); }
+            let key = (now.to_string(), on.clone(), name.clone());
+            if !taken.contains_key(&key) { let r = reached(&w, &far, now, &on, &name); taken.insert(key.clone(), r); }
+            for (how, got) in &taken[&key] {
+                if was.as_ref() != Some(got) { wrong.push(format!("{case} taken back by {how} reaches {got:?}, not {was:?}")); }
             }
         } }
     } } }

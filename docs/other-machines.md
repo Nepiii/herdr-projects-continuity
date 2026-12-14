@@ -167,6 +167,12 @@ each one on a line of its own (`VM was not asked: 2 machines are named VM …`).
 when it is this machine's own name: it is never taken for this machine's task. Give each machine a name of its own
 (`herdr machine list`, or the `board.machines` setting).
 
+What a command prints names each task as the command meant it, also when herdr's list of machines changes while it
+runs. A name that no longer stands for the machine the command read (taken away, given to another machine, now in a
+clash) is printed as that machine's address instead (`me@vm.lan:web/1`), with a line that says so. A message another
+machine sent (`VM: web/1 is archived`) never gets this machine's keys put in its ids, whatever the list of machines
+says when it is printed.
+
 ## What waits for you on another machine
 
 From the board of the machine you are on, another machine's tasks wait for you as this machine's do.

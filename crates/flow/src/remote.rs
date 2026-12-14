@@ -21,6 +21,7 @@ pub mod own_names;
 pub mod pins;
 pub mod projects;
 pub mod resolve;
+pub mod seen;
 pub mod sidebar;
 pub mod why;
 
@@ -38,7 +39,7 @@ pub(crate) fn clean(s: &str, extra: &str) -> String { s.chars().filter(|c| c.is_
 
 /// The board's name for a machine herdr names `raw`: no user, no domain, nothing but letters, digits, `_.-`.
 pub fn short_label(raw: &str) -> String { raw.rsplit('@').next().unwrap_or("").split('.').next().unwrap_or("").chars().map(|c| if c.is_ascii_alphanumeric() || "_.-".contains(c) { c } else { '-' }).collect() }
-pub fn machines() -> Vec<Machine> { listed_machines().unwrap_or_default() }
+pub fn machines() -> Vec<Machine> { seen::note(listed_machines().unwrap_or_default()) } // kept for what it prints (remote/seen.rs)
 pub fn listed_machines() -> Option<Vec<Machine>> {
     let want = setting("board.machines", None).as_str().unwrap_or("auto").to_string();
     let user = std::env::var("USER").unwrap_or_default();

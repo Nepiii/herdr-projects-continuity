@@ -41,6 +41,8 @@ pub fn machine_named(name: &str) -> Res<Option<(Machine, String)>> {
 /// The line that names a machine in a clash, which was not asked.
 pub fn unasked(label: &str, why: &str) -> String { format!("{label} was not asked: {why}") }
 
+/// How a refusal of a name on several machines starts: each id with its machine after it (remote/seen.rs reads them).
+pub const SEVERAL: &str = "That name is on several machines: ";
 /// The task `r` names, for a reading. With a machine (`vm-a:WEB-3`): that machine's. Alone: this machine's when it has
 /// one, else the one other machine's that has it; several: refused, each id said with its machine.
 pub fn resolve(r: &str) -> Res<Found> {
@@ -64,7 +66,7 @@ pub fn resolve(r: &str) -> Res<Found> {
     match found.len() {
         0 => Err(with_lines(here, &silent)),
         1 => { let mut f = found.pop().unwrap_or_default(); f.silent = silent; Ok(f) }
-        _ => Err(with_lines(Error::new(format!("That name is on several machines: {}. Name the one you mean.", found.iter().map(|f| format!("{}:{}", f.machine.as_ref().map(|m| m.label.as_str()).unwrap_or(""), f.id)).collect::<Vec<_>>().join(", "))), &silent)),
+        _ => Err(with_lines(Error::new(format!("{SEVERAL}{}. Name the one you mean.", found.iter().map(|f| format!("{}:{}", f.machine.as_ref().map(|m| m.label.as_str()).unwrap_or(""), f.id)).collect::<Vec<_>>().join(", "))), &silent)),
     }
 }
 /// `details` or `show` of another machine's task, read there. Its answer is that machine's, its text as it sent it; only

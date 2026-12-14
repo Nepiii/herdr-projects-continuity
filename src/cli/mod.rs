@@ -60,6 +60,7 @@ pub fn main(argv: Vec<String>) -> i32 {
 fn run(cmd: &str, a: &Args) -> Res<i32> {
     // A flag the command does not know is refused before anything is done, with the nearest right one named
     // (cli/flags.rs). Every command: the ones herdr, a hook and the board itself run too.
+    crate::remote::seen::start(); // the machines this command reads, for what it prints (remote/seen.rs)
     refuse_unknown(cmd, a)?;
     crate::take_over::at_start(cmd); // older installs taken over: herdr-superwork's, the old herdr-projects 0.2's (take_over.rs)
     home_at_start(cmd); // an older version's folders move into the one home folder, once (store/move_home.rs)
@@ -147,18 +148,21 @@ fn approve_current() {
 /// short key where it has one (`HSW-134: updated`); --json keeps ids.
 pub fn printed(cmd: &str, a: &Args, value: &Value, said: &str) -> String {
     let pretty = || serde_json::to_string_pretty(value).unwrap_or_default();
-    if a.flags.b("json") { pretty() }
+    let out = if a.flags.b("json") { pretty() }
     else if cmd == "report" && value.b("automaticRecommendation") { said.to_string() }
     // Shown as they are: `list`'s lines (it puts keys in its own) and a reading of another machine's task (remote/resolve.rs).
     else if crate::remote::resolve::as_is(cmd, a.flags.b("pinned"), value) { said.to_string() }
-    else if said.is_empty() { pretty() } else { shown(said) }
+    else if said.is_empty() { pretty() } else { keyed(said) };
+    crate::remote::seen::as_now(&out, a.flags.b("json"))
 }
-/// What a person reads: this machine's ids by its keys (`proj/1` -> `LOC-1`), but never another machine's words. A
-/// message a machine sent, which this program shows after its name (`vm-a: proj/1 is archived`, remote/act.rs), is
-/// shown as it sent it.
-pub fn shown(text: &str) -> String {
+/// What a person reads of a refusal or of words: this machine's ids by its keys, its machines as the command meant them.
+pub fn shown(text: &str) -> String { crate::remote::seen::as_now(&keyed(text), false) }
+/// This machine's ids by its keys (`proj/1` -> `LOC-1`), but never another machine's words. A message a machine sent,
+/// which this program shows after its name (`vm-a: proj/1 is archived`, remote/act.rs), is shown as it sent it: a
+/// machine of that name is one the command read, not one the registry has as it prints (remote/seen.rs).
+fn keyed(text: &str) -> String {
     if let Some((label, _)) = text.split_once(": ").filter(|(l, _)| !l.is_empty() && !l.contains(|c: char| c.is_whitespace() || c == '/')) {
-        if crate::remote::machines().iter().any(|m| m.label == label) { return text.to_string(); }
+        if crate::remote::seen::was_named(label) { return text.to_string(); }
     }
     put_keys(text, &repo_keys())
 }
