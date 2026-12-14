@@ -91,3 +91,14 @@ fn proofs_in_fields_whose_words_joined_read_the_same_are_two_forms() {
     let forms = forms_of(("the diff is wrong", a.clone()), ("the diff is wrong", b.clone()));
     assert_eq!(proofs(&forms), vec![a, b]);
 }
+
+#[test]
+fn no_proof_and_an_empty_proof_are_two_forms() {
+    // as the board reads what the reviewer wrote: proof left out, then written empty
+    let review = |raw: Value, h: &[Value]| { let f = g::read_findings(&json!([raw])); let mut rv = obj(json!({ "meets": false, "text": "Looked.", "findings": f })); g::stamp(&mut rv, "major"); g::count_reprises(&mut rv, h); Value::Object(rv) };
+    let mut h = vec![];
+    for raw in [json!({ "id": "F1", "severity": "critical", "subject": "s" }), json!({ "id": "F1", "severity": "critical", "subject": "s", "proof": "", "repete": "F1" }), json!({ "id": "F1", "severity": "critical", "subject": "s", "proof": "ran it again", "repete": "F1" })] { let rv = review(raw, &h); h.push(rv); }
+    assert_eq!(h[2].arr("findings")[0].i("reprises"), 2, "{}", h[2]);
+    let forms = forms_in(&g::review_message(&g::with_forms(&h[2], &h), false));
+    assert_eq!(proofs(&forms), vec![Value::Null, json!("")], "{forms:?}");
+}

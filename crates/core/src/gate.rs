@@ -52,7 +52,9 @@ pub fn read_findings(list: &Value) -> Vec<Obj> {
         // one as written, a proof in fields as its object: a form's key is the print of both (gate/reprises.rs). A note of a fault that was there before
         // keeps nothing else: it is in no family.
         let subject = text(f.at("subject"));
-        if !out.b("preexisting") && !empty(&proof) && proof.as_str() != Some(out.s("proof")) { out.put("proofWhole", proof.clone()); }
+        // As written: an empty one is kept as such; none at all keeps nothing more (gate/reprises.rs reads it as none).
+        let written = if !f.at("proof").is_null() { f.at("proof").clone() } else { proof.clone() };
+        if !out.b("preexisting") && !written.is_null() && (written != json!(out.s("proof")) || written == json!("")) && !(written.is_object() && empty(&written)) { out.put("proofWhole", written); }
         if !out.b("preexisting") && subject != out.s("subject") { out.put("subjectWhole", subject); }
         let repete = line(f.at("repete"), 16);
         if !repete.is_empty() { out.put("repete", repete); }

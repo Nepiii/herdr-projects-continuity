@@ -61,7 +61,7 @@ The severity says what the fault does:
   proof. A form is a finding as one review saw it, and each is given as one line, one canonical JSON object of its id, the kind
   of its proof (`text`, `object`, …), its subject and its proof, whole and as they were written (kept as `subjectWhole`
   and `proofWhole` when what the review keeps of them is cut or put on one line; a field there, even `false`, `0` or
-  `""`, is the proof). JSON says each the one way, so two forms never read the same: the same id and subject with
+  `""`, is the proof; no proof at all is `null`, an empty one `""`). JSON says each the one way, so two forms never read the same: the same id and subject with
   another proof is one more form, and so are a space and a line break, or a text that copies a value and that value. The forms are read from the whole history of the task's reviews when
   the findings are sent, a review saved before this rule included.
 - **Rule → control.** "A family back a second time changes the structure, with every form seen" is held by

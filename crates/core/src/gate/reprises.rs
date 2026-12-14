@@ -60,9 +60,11 @@ fn form(f: &Value) -> String {
     canonical(&json!({ "id": f.t("id"), "kind": kind, "subject": subject(f), "proof": proof }))
 }
 /// Its whole subject and its whole proof, kept apart when they were not kept as written: there when the field is (false,
-/// 0 and "" are proofs), never by their value.
+/// 0 and "" are proofs; null, kept, is no proof), never by their value. No proof at all is null, an empty one is "".
 fn subject(f: &Value) -> String { if f.has("subjectWhole") { f.t("subjectWhole") } else { f.t("subject") } }
-fn whole_proof(f: &Value) -> Value { if f.has("proofWhole") { f.at("proofWhole").clone() } else { json!(f.s("proof")) } }
+fn whole_proof(f: &Value) -> Value {
+    if f.as_object().is_some_and(|o| o.contains_key("proofWhole")) { f.at("proofWhole").clone() } else if f.s("proof").is_empty() { Value::Null } else { json!(f.s("proof")) }
+}
 /// The review as it is sent: each finding at its second reprise or more given `formes`, every form of its family the
 /// task's earlier reviews named, in the order they came, each once. Read from the whole history, a review saved before
 /// this rule included; the review itself, the history's last entry when it holds it, is left out.
