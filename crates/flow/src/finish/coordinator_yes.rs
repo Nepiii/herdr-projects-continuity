@@ -30,8 +30,8 @@ pub fn settings<'a>(names: impl IntoIterator<Item = &'a str>) -> Res<()> {
     if names.into_iter().any(|n| n == SETTING) && !crate::who_speaks::you() { crate::refuse!("{SETTING}: only the human lets a coordinator say yes in their place. Nothing was changed."); }
     Ok(())
 }
-/// Kept on the task, in the change that starts its merge: who, when, `--anyway` or not, its class of risk.
-pub fn note(t: &mut Task, anyway: bool) { keep(t, json!({ "anyway": anyway })); }
+/// Kept on the task, in the change that starts its merge: who, when, `--anyway` or not, its reason (`--why`), its class of risk.
+pub fn note(t: &mut Task, anyway: bool, why: &str) { keep(t, if why.trim().is_empty() { json!({ "anyway": anyway }) } else { json!({ "anyway": anyway, "why": why.trim() }) }); }
 /// The same for its restart of a task stopped at the review limit (`what`: `relance`).
 pub fn note_restart(t: &mut Task) { keep(t, json!({ "what": RESTART })); }
 const RESTART: &str = "relance";
@@ -52,5 +52,6 @@ pub fn tell(t: &Task) {
     if how == "none" || how == "bell" { return; }
     let how_said = if last.s("what") == RESTART { "relancé à la limite de revue par" } else { "approuvé par" };
     let title = format!("{} ; {how_said} {}{}, classe {}", t.s("title"), last.s("by"), if last.b("anyway") { " (--anyway)" } else { "" }, last.s("risk"));
+    let title = if last.b("why") { format!("{title} ; raison : {}", last.s("why")) } else { title };
     crate::runner::detached_sh(&how, &[("HERDR_PROJECTS_ID", t.t("id")), ("HERDR_PROJECTS_TITLE", title), ("HERDR_PROJECTS_EVENT", EVENT.into())]);
 }

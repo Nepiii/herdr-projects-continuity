@@ -15,6 +15,8 @@ mod earlier;
 mod effort;
 /// Whose yes a risky task takes.
 mod jean;
+/// Only a point of Jean's own keeps a negative risk review for Jean.
+mod points;
 /// origin/main, read again before a merge.
 mod reread;
 /// What a yes covers.

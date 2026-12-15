@@ -28,12 +28,15 @@ use crate::store::tasks::{assert_unarchived, find, get, update, Change, Task};
 /// another one by now, nothing is merged. `anyway`: work whose last review failed, or whose GitHub checks failed, is merged only when asked for so.
 /// The fidelity QA's verdict asks for nothing here: it is information (docs/qa.md). `--anyway` is Jean's own only
 /// ([who speaks](who-speaks.md)), or a coordinator's under `approve.coordinator yes`, never an agent's session.
-pub fn approve(id: &str, seen: Option<(Value, Value)>, anyway: bool) -> Res<Said> {
+pub fn approve(id: &str, seen: Option<(Value, Value)>, anyway: bool) -> Res<Said> { approve_with(id, seen, anyway, "") }
+/// The same with its reason (`--why`), kept with a coordinator's yes: one over a risk review that found the risks not
+/// handled needs it (finish/risk_review.rs).
+pub fn approve_with(id: &str, seen: Option<(Value, Value)>, anyway: bool, why: &str) -> Res<Said> {
     if anyway && !crate::finish::coordinator_yes::as_yours() { crate::fail!("{id} was not merged: approve --anyway, over a failed review or GitHub's failed checks, is Jean's own, from Jean's own terminal or the board."); }
-    approve_as(id, seen, anyway)
+    approve_as(id, seen, anyway, why)
 }
 /// The same, for a retry of a merge that failed after its yes: `anyway` there is that yes, given before.
-fn approve_as(id: &str, seen: Option<(Value, Value)>, anyway: bool) -> Res<Said> {
+fn approve_as(id: &str, seen: Option<(Value, Value)>, anyway: bool, why: &str) -> Res<Said> {
     let cur = find(id)?;
     assert_unarchived(&cur)?;
     let moved = |t: &Task| -> Res<()> {
@@ -51,7 +54,7 @@ fn approve_as(id: &str, seen: Option<(Value, Value)>, anyway: bool) -> Res<Said>
         if t.s("stage") != "approval" { crate::fail!("{} is not waiting for an approval to merge.", t.s("id")); }
         moved(t).and_then(|_| crate::store::reviews::recommendations::require_covered(t))?;
         // A risky task, or one whose class is missing or unreadable, merges on the human's own yes only (docs/risk.md).
-        if let Some(why) = (!crate::risk_class::ordinary(t) && !crate::who_speaks::you() && crate::finish::coordinator_yes::delegated()).then(|| crate::finish::risk_review::refusal(t)).flatten() { crate::fail!("{} was not merged: {why}.", t.s("id")); }
+        if let Some(why) = (!crate::risk_class::ordinary(t) && !crate::who_speaks::you() && crate::finish::coordinator_yes::delegated()).then(|| crate::finish::risk_review::refusal(t, anyway, why)).flatten() { crate::fail!("{} was not merged: {why}.", t.s("id")); }
         if !crate::risk_class::ordinary(t) && !crate::finish::coordinator_yes::as_yours() { crate::fail!("{0} was not merged: it is risky, and a risky task waits for Jean's approval, from Jean's own terminal or the board: herdr-projects approve {0}", t.s("id")); }
         if review_failed(t) && !anyway {
             let tally = review_tally(t);
@@ -69,7 +72,7 @@ fn approve_as(id: &str, seen: Option<(Value, Value)>, anyway: bool) -> Res<Said>
         if checks.is_some() { mi["anyway"] = json!(true); t.put("prFailure", Value::Null); }
         t.put("mergeIntent", mi); t.put("checksWait", Value::Null);
         if anyway { crate::finish::rounds::reset(t); } // your merge all the same: `review.total` counts afresh
-        if by_co { crate::finish::coordinator_yes::note(t, anyway); }
+        if by_co { crate::finish::coordinator_yes::note(t, anyway, why); }
         Ok(Change::Write)
     })?;
     if by_co { crate::finish::coordinator_yes::tell(&t); }
@@ -210,7 +213,7 @@ pub fn retry(id: &str) -> Res<Said> {
     let cid = cur.t("id");
     if let Some(s) = crate::finish::review_limit::retry(&cur, "")? { return Ok(s); }
     // A merge that failed: the yes was given before it. Not one GitHub's failed checks stopped: that takes `--anyway`.
-    if cur.s("stage") == "approval" { return approve_as(&cid, None, cur.b("mergeFailed") && crate::land::checks::failed_on(&cur).is_none()); }
+    if cur.s("stage") == "approval" { return approve_as(&cid, None, cur.b("mergeFailed") && crate::land::checks::failed_on(&cur).is_none(), ""); }
     if stopped_at_limit(&cur) { return carry_on(&cid, false); }
     // Its provider's usage limit stopped it: told to look at where things stand, then to carry on (actions/usage.rs).
     if crate::limits::usage::of(&cur).is_some() { return super::usage::continue_after_limit(&cid, false); }

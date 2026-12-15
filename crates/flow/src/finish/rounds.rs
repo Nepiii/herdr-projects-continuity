@@ -37,7 +37,7 @@ pub fn reached(t: &Obj) -> String {
     format!("{n} automatic round{} reached: {what} ({})", if n == 1 { "" } else { "s" }, if at_cap(t) { "review.total" } else { "review.rounds" })
 }
 fn word(why: &str) -> &str {
-    match why { "review" => "review", "check" => "failed check", "checks" => "GitHub checks", "pr" => "pull request feedback", "conflict" => "conflict with main", "research" => "research change", "fallback" => "fallback agent", w => w }
+    match why { "review" => "review", "check" => "failed check", "checks" => "GitHub checks", "pr" => "pull request feedback", "conflict" => "conflict with main", "research" => "research change", "fallback" => "fallback agent", "risk" => "risk review", w => w }
 }
 /// You started the task again (`retry`, `approve --anyway`, a new delegation): the count starts again. Not for a session
 /// of an agent (who_speaks.rs).
