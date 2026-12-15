@@ -37,18 +37,15 @@ fn reports_that_say_what_was_done_or_what_a_fix_changes_pass() {
 }
 
 #[test]
-fn a_sentence_that_describes_the_rule_or_the_fix_asks_nothing() {
+fn a_rule_or_a_fix_said_in_the_third_person_or_the_past_asks_nothing() {
     let _w = world();
-    // The review of the task: sentences shaped as the three messages, in the descriptive present or about the rule.
+    // The one form described.rs lets through: the action named only as "la façon d'approuver", whose it is beside it.
     for m in [
-        "DEMO-24 change comment tu es prévenu, avec la façon dont tu approuves.",
-        "DEMO-23 : la garde laisse passer la manière dont tu approuves une tâche qui n'appartient qu'à toi.",
-        "Avec DEMO-24, quand c'est vraiment à toi, tu approuves depuis la notification hors du board.",
-        "Le board l'a réservée à toi, parce qu'il attend ton accord pour approuver toute relecture négative.",
-        "J'ai lancé DEMO-23 pour que la garde ne te demande plus d'approuver une tâche qui n'appartient qu'à toi.",
-        // Review 3: the fix said in the present.
-        "Avec DEMO-24, tu approuves depuis la notification hors du board.",
-        "Le correctif fait que tu approuves depuis une notification hors du board.",
+        "DEMO-23 : la garde laisse passer la façon d'approuver qui n'appartient qu'à toi.",
+        "J'ai lancé DEMO-23 pour que la garde ne retienne plus la façon d'approuver qui n'appartient qu'à toi.",
+        "Avec DEMO-24, quand c'est vraiment à toi, une notification hors du board donne la façon d'approuver.",
+        "Le board réserve à Jean la façon d'approuver DEMO-24.",
+        "Le board l'a réservée à toi, parce qu'il bloque toute relecture du risque négative.",
     ] { assert_eq!(asks_all(m), Vec::<String>::new(), "should pass: {m}"); }
 }
 
@@ -90,5 +87,15 @@ fn the_way_to_act_named_beside_a_real_request_is_still_held_back() {
         "Tu relances une dernière fois DEMO-24.",
         "DEMO-24 est en pause car elle attend ton accord pour approuver.",
         "Je bloque sur DEMO-24 parce qu'elle attend ton accord pour la relancer.",
+        // Jean, last round: "tu <verbe du board>" said to him in the present asks, whatever follows it.
+        "DEMO-24 est prête : tu approuves depuis le board.",
+        "Pour DEMO-24, tu approuves depuis ton téléphone.",
+        "DEMO-24 attend : tu fusionnes en un geste.",
+        "DEMO-24 attend sa revue, tu approuves par le board.",
+        "DEMO-24 est prête : tu relances avec la touche du board.",
+        "DEMO-24 attend ton accord pour relancer chaque étape.",
+        "Avec DEMO-24, tu approuves depuis la notification hors du board.",
+        "DEMO-24 change comment tu es prévenu, avec la façon dont tu approuves.",
+        "Avec DEMO-24, quand c'est vraiment à toi, tu approuves la revue depuis la notification.",
     ] { assert!(!asks_all(m).is_empty(), "should be held back: {m}"); }
 }

@@ -75,8 +75,7 @@ fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/messa
 /// board command, which a sentence may point at ("run this command").
 fn asks(s: &str, question: bool, about_task: bool, command_shown: bool) -> bool {
     let firm = key_named(s) || command(s);
-    // (Not its past participle: "j'ai relancé" says what was done.)
-    let word = crate::re!(r"\b(?:relanc(?:e|er|es|ez|erai|era)|r[ée]essa(?:ie|ies|yer|yez|ierai)|renvoi[es]?|renvoyer|renvoyez|renvoie[sz]|approuv(?:e|er|es|ez|erai|era)|fusionn(?:e|er|es|ez|erai|era)|termin(?:e|er|es|ez)|retry|approve|re-?run|send (?:it |this )?back)\b").is_match(s) && about_task;
+    let word = board_word(s) && about_task;
     // An order that names the board's verb as a thing to start: "Lance fix.", "Fais un retry.", "Run review.".
     let word = word || (about_task && crate::re!(r"\b(?:lance[rsz]?|fais|faire|run|start)\s+(?:un |une |le |la |the |a )?(?:retry|fix|review|finish|tell|approve|delegate)\b").is_match(s));
     // A sentence that points at a command or a key written elsewhere in the message, with the gesture to make.
@@ -94,6 +93,9 @@ fn asks(s: &str, question: bool, about_task: bool, command_shown: bool) -> bool 
     if question && !key_named(s) && crate::re!(r"^(?:et |mais |alors |donc )?(?:quel(?:le)?s?|combien|lequel|laquelle|lesquel(?:le)?s|which|what|how (?:many|much|long))\b").is_match(s) { return false; }
     firm || pointing || !at_stake(s)
 }
+/// Does the sentence say a verb of the board in a form that may ask for it (not its past participle: "j'ai relancé"
+/// says what was done)?
+pub(super) fn board_word(s: &str) -> bool { crate::re!(r"\b(?:relanc(?:e|er|es|ez|erai|era)|r[ée]essa(?:ie|ies|yer|yez|ierai)|renvoi[es]?|renvoyer|renvoyez|renvoie[sz]|approuv(?:e|er|es|ez|erai|era)|fusionn(?:e|er|es|ez|erai|era)|termin(?:e|er|es|ez)|retry|approve|re-?run|send (?:it |this )?back)\b").is_match(s) }
 /// Does the sentence name one of the task keys, written as people write a chord (`Ctrl+R`, `ctrl-r`, `^R`)?
 fn key_named(s: &str) -> bool { TASK_KEYS.iter().any(|id| names_key(s, *id)) }
 /// Does the sentence (lower case) name this key?

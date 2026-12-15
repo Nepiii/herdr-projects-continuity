@@ -1,7 +1,7 @@
 //! The guard on a coordinator's last message (coordinator/ask_guard.rs), on the families of sentences that describe the
 //! human's part, a rule or a fix: a real request inside them ("dont tu dois approuver", "il ne reste qu'à toi de",
-//! "si c'est à toi, tu relances DEMO-24") is still held back, whatever frame it stands in; and "tu approuves" said of
-//! how the human acts from now on, with no task to act on ("tu approuves depuis la notification"), passes.
+//! "si c'est à toi, tu relances DEMO-24") is still held back, whatever frame it stands in; and so is "tu approuves"
+//! said to the human in the present, whatever follows it ("tu approuves depuis la notification").
 use crate::common;
 use common::*;
 use proptest::prelude::*;
@@ -11,11 +11,11 @@ use sw::coordinator::ask_guard::asks_all;
 const FRAMES: [&str; 8] = ["Il reste DEMO-24, dont {}.", "Voici DEMO-24 où {}.", "Si c'est à toi, {}.", "Quand c'est vraiment à toi, {}.", "Le board l'a réservée à toi, {}.", "DEMO-24 n'appartient qu'à toi : {}.", "Avec DEMO-24, quand c'est à toi, {}.", "Lorsque c'est bien à toi, {}."];
 /// A real request to the human, said in the second person.
 const ASKS: [&str; 10] = ["tu dois approuver la revue", "tu dois relancer DEMO-24", "tu devras approuver sa revue", "tu peux relancer la revue", "tu relances DEMO-24", "tu approuves DEMO-24", "tu la relances (DEMO-24)", "tu approuves sa revue", "tu fusionnes DEMO-24", "tu renvoies la revue à son agent"];
-/// The verbs of the board in the present, and how the human acts with them from now on, with no task to act on.
+/// The verbs of the board in the present, and how the human would act with them, with no task to act on.
 const VERBS: [&str; 5] = ["approuves", "relances", "renvoies", "fusionnes", "termines"];
 const HOW: [&str; 5] = ["depuis la notification hors du board", "par une notification hors du board", "avec la façon d'approuver", "en un seul geste", "hors du board, depuis ton téléphone"];
-/// What says it is a description of the fix or the rule.
-const SAYS: [&str; 5] = ["Avec DEMO-24, {}.", "Le correctif fait que {}.", "Avec DEMO-24, quand c'est vraiment à toi, {}.", "Désormais, avec DEMO-24, {}.", "DEMO-24 change une chose : {}."];
+/// Frames that speak of the fix or the rule: "tu <verbe>" in them still asks.
+const SAYS: [&str; 5] = ["Avec DEMO-24, {}.", "Le correctif de DEMO-24 fait que {}.", "Avec DEMO-24, quand c'est vraiment à toi, {}.", "Désormais, avec DEMO-24, {}.", "DEMO-24 change une chose : {}."];
 
 /// Words that may stand between "tu <verbe>" and the task, or nothing.
 const BETWEEN: [&str; 8] = ["", "maintenant ", "vite ", "toi-même ", "aujourd'hui ", "directement ", "une dernière fois ", "donc "];
@@ -56,11 +56,11 @@ fn an_ordinary_request_in_the_present_or_in_a_clause_of_cause_is_still_held_back
 }
 
 #[test]
-fn tu_approuves_said_of_how_the_human_acts_from_now_on_passes() {
+fn tu_approuves_said_to_the_human_in_the_present_asks_whatever_follows_it() {
     let _w = world();
     let r = runner(300).run(&(prop::sample::select(SAYS.to_vec()), prop::sample::select(VERBS.to_vec()), prop::sample::select(HOW.to_vec())), |(says, verb, how)| {
         let m = says.replace("{}", &format!("tu {verb} {how}"));
-        prop_assert_eq!(asks_all(&m), Vec::<String>::new(), "should pass: {}", m);
+        prop_assert!(!asks_all(&m).is_empty(), "should be held back: {}", m);
         Ok(())
     });
     if let Err(e) = r { panic!("{e}"); }
