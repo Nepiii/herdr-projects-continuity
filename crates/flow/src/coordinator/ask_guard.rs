@@ -7,8 +7,8 @@
 //! It judges each sentence: one that names an action of the board and asks the human for it. A sentence that says what
 //! the coordinator did ("j'ai exécuté board retry DEMO-129 après ta validation", "c'est fait") or did not do ("je n'ai pas
 //! forcé la fusion"), what an agent does ("l'agent met sa branche à jour, lance la CI, puis termine pour la revue"), or
-//! that nothing is asked ("n'a pas besoin de ta décision") asks nothing, nor one that names the action as a thing to
-//! describe a rule or a fix ("la façon d'approuver qui n'appartient qu'à toi"); and once the
+//! that nothing is asked ("n'a pas besoin de ta décision") asks nothing, nor one that only describes the human's part, a
+//! rule or a fix ("la façon dont tu approuves une tâche qui n'appartient qu'à toi", described_left_out); and once the
 //! hook held a message back in a turn, the message it writes after running a board command passes (`let_through`).
 use crate::board::keys::{chord, K};
 use crate::json::*;
@@ -68,13 +68,6 @@ fn still_yours(rest: &str) -> bool {
     // An order after a comma is the human's: the first part only is said of the one named ("la session … lance …").
     key_named(rest) || rest.split(',').skip(1).any(board_order) || crate::re!(r"\btu\b|\btoi\b|\byou\b|\b\w+-(?:la|le|les|moi|z)\b|\b[àa] (?:approuver|valider|relancer|renvoyer|fusionner|terminer|r[ée]essayer)\b|il te fau|de ta part|[àa] toi\b").is_match(rest)
 }
-/// The sentence without a verb of the board named as a thing, the complement of a noun ("la façon d'approuver qui
-/// n'appartient qu'à toi", "le droit de relancer", "the way to approve"): it describes that action, a rule or a fix,
-/// and asks nobody to do it. "À toi d'approuver", "ton geste de relancer" or "approuve-la" beside it is still read.
-fn named_left_out(s: &str) -> String {
-    crate::re!(r"\b((?:ton|ta|tes|your)\s+)?(?:fa[çc]on|mani[èe]re|moyen|voie|droit|pouvoir|possibilit[ée]|capacit[ée]|geste|action|fait|way|right|power)\s+(?:de\s+|d'|to\s+)\w+")
-        .replace_all(s, |c: &regex::Captures| if c.get(1).is_some() { c[0].to_string() } else { String::new() }).to_string()
-}
 /// What is at stake beyond the board: a real decision of the human's.
 fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/message|factur|devis|€|euros?\b|secret|\broot\b|r[èe]gle(?:s)? m[ée]tier|business rule|third part|undone|money|co[ûu]t").is_match(s) }
 /// `about_task`: the message names a task (its id, the task, its review, the board); `command_shown`: it writes out a
@@ -82,7 +75,7 @@ fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/messa
 fn asks(s: &str, question: bool, about_task: bool, command_shown: bool) -> bool {
     let firm = key_named(s) || command(s);
     // (Not its past participle: "j'ai relancé" says what was done.)
-    let word = crate::re!(r"\b(?:relanc(?:e|er|es|ez|erai|era)|r[ée]essa(?:ie|ies|yer|yez|ierai)|renvoi[es]?|renvoyer|renvoyez|renvoie[sz]|approuv(?:e|er|es|ez|erai|era)|fusionn(?:e|er|es|ez|erai|era)|termin(?:e|er|es|ez)|retry|approve|re-?run|send (?:it |this )?back)\b").is_match(&named_left_out(s)) && about_task;
+    let word = crate::re!(r"\b(?:relanc(?:e|er|es|ez|erai|era)|r[ée]essa(?:ie|ies|yer|yez|ierai)|renvoi[es]?|renvoyer|renvoyez|renvoie[sz]|approuv(?:e|er|es|ez|erai|era)|fusionn(?:e|er|es|ez|erai|era)|termin(?:e|er|es|ez)|retry|approve|re-?run|send (?:it |this )?back)\b").is_match(s) && about_task;
     // An order that names the board's verb as a thing to start: "Lance fix.", "Fais un retry.", "Run review.".
     let word = word || (about_task && crate::re!(r"\b(?:lance[rsz]?|fais|faire|run|start)\s+(?:un |une |le |la |the |a )?(?:retry|fix|review|finish|tell|approve|delegate)\b").is_match(s));
     // A sentence that points at a command or a key written elsewhere in the message, with the gesture to make.
@@ -110,6 +103,7 @@ pub fn names_key(s: &str, id: K) -> bool {
 }
 /// Is it said to the human, for them to do: a question, a request to them, or an order.
 fn request(s: &str, question: bool) -> bool {
+    let s = &described_left_out(s);
     question
         || crate::re!(r"il te fau|il faudra|il faut que tu|de ta part|\bton geste|\bton (?:ctrl|\^)|attend(?:s|ent)? (?:ton|ta|tes) |apr[èe]s (?:ton|ta) |d[èe]s que tu|quand tu|\btu (?:peux|dois|devras)\s+(?:\w+\s+)?(?:faire|lancer|relancer|renvoyer|appuyer|taper|approuver|fusionner|s[ée]lectionner|cliquer)\b|\btu (?:fais|lances|relances|renvoies|approuves|fusionnes|appuies|tapes|termines|r[ée]essaies)\b|peux-tu|pourrais-tu|veux-tu|[àa] toi\b|de ton c[ôo]t[ée]|je te laisse|please|can you|could you|you (?:need|have|must|can|should) (?:to )?(?:run|press|type|approve|retry|hit|merge|send)\b|do you want|your (?:ctrl|\^)").is_match(s)
         || crate::re!(r"\b(?:approuve|relance|lance|fais|fusionne|tape|appuie|s[ée]lectionne)-(?:la|le|les|moi|z)\b").is_match(s)
@@ -117,6 +111,20 @@ fn request(s: &str, question: bool) -> bool {
         || crate::re!(r"^(?:ctrl|control|ctl|\^)").is_match(s) // a bare "Ctrl+R on DEMO-95"
         // An order after a comma, whatever words stand before its verb ("…, maintenant relance la revue").
         || crate::re!(r"[,:;]").split(s).skip(1).any(board_order)
+}
+/// The sentence without what only describes the human's part, so that it asks nothing by itself: a relative clause
+/// ("la façon dont tu approuves"), what is theirs alone ("qui n'appartient qu'à toi", "réservée à toi"), a clause of
+/// cause or aim said of someone else ("parce qu'il attend ton accord", "pour que la garde ne te demande plus"), and the
+/// rule of when it is theirs ("quand c'est vraiment à toi, tu approuves …"). An order, a question, "il faut que tu",
+/// "peux-tu" stay; so does a clause of cause said to them ("parce que tu dois relancer").
+fn described_left_out(s: &str) -> String {
+    let s = crate::re!(r"\b(?:dont|o[ùu])\s+tu\s+[\w'-]+|\bqu'[àa] toi\b|\br[ée]serv[ée]e?s?\s+[àa] toi\b").replace_all(s, "");
+    let s = crate::re!(r"\b(?:(?:parce |puis|pour |afin )qu(?:e\b|')|car\b)\s*[^,;:]*").replace_all(&s, |c: &regex::Captures| {
+        if crate::re!(r"\btu\b|\btoi\b|te fau|-(?:la|le|les|moi|z)\b").is_match(&c[0]) { c[0].to_string() } else { String::new() }
+    });
+    let rule = crate::re!(r"\b(?:quand|lorsque|si|chaque fois que)\s+(?:c'est|ce sera|il est)\s+(?:vraiment |bien |r[ée]ellement )?[àa] toi\b");
+    if !rule.is_match(&s) { return s.to_string(); }
+    crate::re!(r"\btu (?:fais|lances|relances|renvoies|approuves|fusionnes|appuies|tapes|termines|r[ée]essaies)\b").replace_all(&rule.replace_all(&s, ""), "").to_string()
 }
 /// The sentence without what is said of someone else, an agent or a task, at the start of a clause ("L'agent met sa
 /// branche à jour, lance la CI, puis termine pour la revue", "Il relance la CI"): those verbs are that one's, not orders

@@ -37,6 +37,19 @@ fn reports_that_say_what_was_done_or_what_a_fix_changes_pass() {
 }
 
 #[test]
+fn a_sentence_that_describes_the_rule_or_the_fix_asks_nothing() {
+    let _w = world();
+    // The review of the task: sentences shaped as the three messages, in the descriptive present or about the rule.
+    for m in [
+        "DEMO-24 change comment tu es prévenu, avec la façon dont tu approuves.",
+        "DEMO-23 : la garde laisse passer la manière dont tu approuves une tâche qui n'appartient qu'à toi.",
+        "Avec DEMO-24, quand c'est vraiment à toi, tu approuves depuis la notification hors du board.",
+        "Le board l'a réservée à toi, parce qu'il attend ton accord pour approuver toute relecture négative.",
+        "J'ai lancé DEMO-23 pour que la garde ne te demande plus d'approuver une tâche qui n'appartient qu'à toi.",
+    ] { assert_eq!(asks_all(m), Vec::<String>::new(), "should pass: {m}"); }
+}
+
+#[test]
 fn the_way_to_act_named_beside_a_real_request_is_still_held_back() {
     let _w = world();
     for m in [
@@ -45,5 +58,15 @@ fn the_way_to_act_named_beside_a_real_request_is_still_held_back() {
         "La garde laisse passer la façon d'approuver ; relance DEMO-24 maintenant.",
         "Tu as le droit de relancer DEMO-24 : peux-tu la relancer ?",
         "Il reste ton geste de relancer DEMO-24.",
+        // The review of the task: the way to act named without a possessive, beside a real request.
+        "Tu as le droit de relancer DEMO-24, fais-le.",
+        "Fais le geste d'approuver DEMO-24.",
+        "Il faut que tu trouves le moyen de relancer DEMO-24.",
+        "Peux-tu prendre le moyen de relancer DEMO-24 ?",
+        // A real request in a clause of cause, or once it is Jean's turn, still asks.
+        "DEMO-24 attend ton accord pour approuver.",
+        "Quand c'est à toi, relance DEMO-24.",
+        "Le board la réserve à toi, parce que tu dois relancer DEMO-24.",
+        "La carte de DEMO-24 attend ton accord pour approuver.",
     ] { assert!(!asks_all(m).is_empty(), "should be held back: {m}"); }
 }
