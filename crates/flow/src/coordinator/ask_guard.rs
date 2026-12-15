@@ -7,7 +7,8 @@
 //! It judges each sentence: one that names an action of the board and asks the human for it. A sentence that says what
 //! the coordinator did ("j'ai exécuté board retry DEMO-129 après ta validation", "c'est fait") or did not do ("je n'ai pas
 //! forcé la fusion"), what an agent does ("l'agent met sa branche à jour, lance la CI, puis termine pour la revue"), or
-//! that nothing is asked ("n'a pas besoin de ta décision") asks nothing; and once the
+//! that nothing is asked ("n'a pas besoin de ta décision") asks nothing, nor what only describes the human's part, a
+//! rule or a fix ("la façon d'approuver qui n'appartient qu'à toi", described.rs); and once the
 //! hook held a message back in a turn, the message it writes after running a board command passes (`let_through`).
 use crate::board::keys::{chord, K};
 use crate::json::*;
@@ -35,7 +36,8 @@ pub fn asks_all(message: &str) -> Vec<String> {
     let whole = all.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join("\n");
     let about_task = crate::re!(r"\b[a-z][a-z0-9]{1,5}-\d+\b|[a-z-]+/\d+\b|\bt[âa]ches?\b|\btasks?\b|\brevue\b|\breview\b|\bboard\b").is_match(&whole);
     let command_shown = all.iter().any(|(s, _)| command(s) || key_named(s));
-    all.iter().filter(|(s, q)| asks(&after_yours_left_out(&own_step_left_out(s, *q)), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
+    // Read without what only describes the human's part, a rule or a fix (described.rs): a closed list of forms.
+    all.iter().filter(|(s, q)| asks(&after_yours_left_out(&own_step_left_out(&super::described::left_out(s), *q)), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
 }
 /// The sentence for which this message is held back: one that asks the human for an action of the board, unless every
 /// task it is about is one only Jean can act on now, by its state (jeans_own.rs): that ask is Jean's to answer. Each
@@ -73,8 +75,7 @@ fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/messa
 /// board command, which a sentence may point at ("run this command").
 fn asks(s: &str, question: bool, about_task: bool, command_shown: bool) -> bool {
     let firm = key_named(s) || command(s);
-    // (Not its past participle: "j'ai relancé" says what was done.)
-    let word = crate::re!(r"\b(?:relanc(?:e|er|es|ez|erai|era)|r[ée]essa(?:ie|ies|yer|yez|ierai)|renvoi[es]?|renvoyer|renvoyez|renvoie[sz]|approuv(?:e|er|es|ez|erai|era)|fusionn(?:e|er|es|ez|erai|era)|termin(?:e|er|es|ez)|retry|approve|re-?run|send (?:it |this )?back)\b").is_match(s) && about_task;
+    let word = board_word(s) && about_task;
     // An order that names the board's verb as a thing to start: "Lance fix.", "Fais un retry.", "Run review.".
     let word = word || (about_task && crate::re!(r"\b(?:lance[rsz]?|fais|faire|run|start)\s+(?:un |une |le |la |the |a )?(?:retry|fix|review|finish|tell|approve|delegate)\b").is_match(s));
     // A sentence that points at a command or a key written elsewhere in the message, with the gesture to make.
@@ -92,6 +93,9 @@ fn asks(s: &str, question: bool, about_task: bool, command_shown: bool) -> bool 
     if question && !key_named(s) && crate::re!(r"^(?:et |mais |alors |donc )?(?:quel(?:le)?s?|combien|lequel|laquelle|lesquel(?:le)?s|which|what|how (?:many|much|long))\b").is_match(s) { return false; }
     firm || pointing || !at_stake(s)
 }
+/// Does the sentence say a verb of the board in a form that may ask for it (not its past participle: "j'ai relancé"
+/// says what was done)?
+pub(super) fn board_word(s: &str) -> bool { crate::re!(r"\b(?:relanc(?:e|er|es|ez|erai|era)|r[ée]essa(?:ie|ies|yer|yez|ierai)|renvoi[es]?|renvoyer|renvoyez|renvoie[sz]|approuv(?:e|er|es|ez|erai|era)|fusionn(?:e|er|es|ez|erai|era)|termin(?:e|er|es|ez)|retry|approve|re-?run|send (?:it |this )?back)\b").is_match(s) }
 /// Does the sentence name one of the task keys, written as people write a chord (`Ctrl+R`, `ctrl-r`, `^R`)?
 fn key_named(s: &str) -> bool { TASK_KEYS.iter().any(|id| names_key(s, *id)) }
 /// Does the sentence (lower case) name this key?
@@ -103,7 +107,7 @@ pub fn names_key(s: &str, id: K) -> bool {
 /// Is it said to the human, for them to do: a question, a request to them, or an order.
 fn request(s: &str, question: bool) -> bool {
     question
-        || crate::re!(r"il te fau|il faudra|il faut que tu|de ta part|\bton geste|\bton (?:ctrl|\^)|attend(?:s|ent)? (?:ton|ta|tes) |apr[èe]s (?:ton|ta) |d[èe]s que tu|quand tu|\btu (?:peux|dois|devras)\s+(?:\w+\s+)?(?:faire|lancer|relancer|renvoyer|appuyer|taper|approuver|fusionner|s[ée]lectionner|cliquer)\b|\btu (?:fais|lances|relances|renvoies|approuves|fusionnes|appuies|tapes|termines|r[ée]essaies)\b|peux-tu|pourrais-tu|veux-tu|[àa] toi\b|de ton c[ôo]t[ée]|je te laisse|please|can you|could you|you (?:need|have|must|can|should) (?:to )?(?:run|press|type|approve|retry|hit|merge|send)\b|do you want|your (?:ctrl|\^)").is_match(s)
+        || crate::re!(r"il te fau|il faudra|il faut que tu|de ta part|\bton geste|\bton (?:ctrl|\^)|attend(?:s|ent)? (?:ton|ta|tes) |apr[èe]s (?:ton|ta) |d[èe]s que tu|quand tu|\btu (?:peux|dois|devras)\s+(?:\w+\s+)?(?:faire|lancer|relancer|renvoyer|appuyer|taper|approuver|fusionner|s[ée]lectionner|cliquer)\b|\btu (?:(?:la|le|les) |l')?(?:fais|lances|relances|renvoies|approuves|fusionnes|appuies|tapes|termines|r[ée]essaies)\b|peux-tu|pourrais-tu|veux-tu|[àa] toi\b|de ton c[ôo]t[ée]|je te laisse|please|can you|could you|you (?:need|have|must|can|should) (?:to )?(?:run|press|type|approve|retry|hit|merge|send)\b|do you want|your (?:ctrl|\^)").is_match(s)
         || crate::re!(r"\b(?:approuve|relance|lance|fais|fusionne|tape|appuie|s[ée]lectionne)-(?:la|le|les|moi|z)\b").is_match(s)
         || crate::re!(r"(?:^|[,:;]\s*|\b(?:puis|et|ensuite|alors|then|and|now|maintenant)\s*,?\s*)(?:fais|appuie|tape|s[ée]lectionne|clique|approuve|relance|lance|renvoie|r[ée]essaie|termine|fusionne|press|hit|type|run|select|click|approve|retry)\b").is_match(&others_left_out(s))
         || crate::re!(r"^(?:ctrl|control|ctl|\^)").is_match(s) // a bare "Ctrl+R on DEMO-95"

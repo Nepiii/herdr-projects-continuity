@@ -7,6 +7,7 @@ pub mod announce;
 pub mod ask_guard;
 pub mod brief;
 pub mod co;
+pub mod described;
 pub mod far;
 pub mod held;
 pub mod jeans_own;

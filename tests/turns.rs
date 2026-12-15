@@ -23,6 +23,9 @@ mod coordinator_jeans_own_props;
 mod coordinator_jeans_own_way;
 /// It lets through a report of what was done, and the message after a board command once it held one back.
 mod coordinator_report;
+/// A report that asks nothing passes, whatever words it says about approving.
+mod coordinator_report_rules;
+mod coordinator_report_rules_props;
 /// A turn's end that is not a turn (Claude Code compacting an idle session), and the words of one with no summary.
 mod ended_late;
 /// The fixed rules: a line is left out where the plugin refuses what it forbids.
