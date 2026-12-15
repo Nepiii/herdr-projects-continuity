@@ -47,9 +47,11 @@ pub fn follow(t: &Obj) -> Res<Option<Obj>> {
     Ok(Some(patch))
 }
 /// The board's command that settles a worktree on another branch than the task's: `workspace.branch` set to that
-/// branch, with the task's number as `{n}` when it holds it, then a retry.
-pub fn command_for(t: &Obj, on: &str) -> String {
+/// branch, the task's number in it as `{n}`, then a retry. None for a branch without the task's number: no pattern
+/// names it (one needs `{n}` or `{key}`).
+pub fn command_for(t: &Obj, on: &str) -> Option<String> {
     let n = t.t("n");
-    let pattern = match on.rfind(n.as_str()).filter(|_| !n.is_empty()) { Some(i) => format!("{}{{n}}{}", &on[..i], &on[i + n.len()..]), None => format!("{on}-{{n}}") };
-    format!("herdr-projects set workspace.branch '{pattern}' --task {0}, then herdr-projects retry {0}", crate::store::keys::task_ref(t.s("id"), &crate::store::keys::repo_keys()))
+    let i = on.rfind(n.as_str()).filter(|_| !n.is_empty())?;
+    let pattern = format!("{}{{n}}{}", &on[..i], &on[i + n.len()..]);
+    Some(format!("herdr-projects set workspace.branch '{pattern}' --task {0}, then herdr-projects retry {0}", crate::store::keys::say_id(t.s("id"), &crate::store::keys::repo_keys())))
 }

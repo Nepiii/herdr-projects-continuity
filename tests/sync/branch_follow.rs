@@ -57,7 +57,6 @@ fn a_worktree_on_the_old_branch_has_it_renamed_with_its_commits_and_an_old_push_
     git(tree(&t), &["update-ref", &format!("refs/remotes/origin/{old}"), &start]); // pushed under its old name
     // changed while the agent works: the branch follows when it finishes
     sw::store::settings::change::set_value("workspace.branch", &json!("prop-{n}"), &sw::store::settings::lookup::Scope::task(&t)).unwrap();
-    sw::store::tasks::set(&id, json!({ "branchSet": true })).unwrap(); // as `set … --task` leaves it while a runner holds the task
     talk::tell(&id, "The first one.", false).unwrap();
     let t = settle(&id);
     let new = format!("prop-{}", t.t("n"));
@@ -84,9 +83,37 @@ fn with_the_setting_unchanged_a_worktree_on_another_branch_is_refused_as_before(
     assert_eq!(t.s("stage"), "failed"); assert_eq!(t.at("failure").s("title"), "Task is on the wrong branch");
     assert_eq!(t.s("branch"), old); assert!(!t.b("branchFollowed"));
     assert!(sw::branch_follow::plan(&t).is_none());
-    // the setting changed elsewhere than on the task (another pattern for the repo): the task's branch is left as it is
-    sw::store::settings::change::set_value("workspace.branch", &json!("stray-{n}"), &sw::store::settings::lookup::Scope::task(&t)).unwrap();
-    assert!(sw::branch_follow::plan(&task(&id)).is_none(), "no set … --task, nothing followed");
-    assert!(t.at("failure").s("next").contains("herdr-projects set workspace.branch 'stray-{n}' --task"), "{}", t.at("failure").s("next"));
-    assert!(t.at("failure").s("next").contains("herdr-projects retry"));
+    let next = t.at("failure").t("next");
+    assert!(next.contains("herdr-projects set workspace.branch 'stray-{n}' --task"), "{next}");
+    // pasteable: the task's short reference alone, no folder in brackets
+    let short = sw::store::keys::say_id(&id, &sw::store::keys::repo_keys());
+    assert!(next.contains(&format!("--task {short}, then herdr-projects retry {short}.")), "{next}");
+}
+
+#[test]
+fn a_branch_changed_from_the_boards_settings_page_is_followed_too() {
+    let w = world();
+    let id = asking(&w, "From the panel");
+    let t = task(&id);
+    let new = format!("prop-{}", t.t("n"));
+    git(tree(&t), &["checkout", "-q", "-b", &new]);
+    talk::tell(&id, "The first one.", false).unwrap();
+    assert_eq!(settle(&id).at("failure").s("title"), "Task is on the wrong branch");
+    sw::board::job_far::set(&id, "workspace.branch", Some("prop-{n}".into()), &sw::board::state::Whose::Task).unwrap();
+    finish_line::send_error(&id).unwrap();
+    let t = settle(&id);
+    assert_eq!(t.s("stage"), "approval", "{}", t.at("failure"));
+    assert_eq!(t.s("branch"), new); assert_eq!(t.at("branchFollowed").s("how"), "adopted");
+}
+
+#[test]
+fn a_worktree_on_a_branch_without_the_tasks_number_is_given_no_command_that_would_settle_nothing() {
+    let w = world();
+    let id = asking(&w, "No number");
+    git(tree(&task(&id)), &["checkout", "-q", "-b", "feature-proposition"]);
+    talk::tell(&id, "The first one.", false).unwrap();
+    let t = settle(&id);
+    assert_eq!(t.at("failure").s("title"), "Task is on the wrong branch");
+    assert!(!t.at("failure").s("next").contains("set workspace.branch"), "{}", t.at("failure").s("next"));
+    assert!(t.at("failure").s("next").contains("git switch"));
 }

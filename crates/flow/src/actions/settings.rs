@@ -61,8 +61,6 @@ pub fn settings_command(cmd: &str, pos: &[String], w: &Where, value: Option<Valu
 }
 /// A task's `workspace.branch` changed: its branch follows now when nothing runs on it, else at its next finish or retry.
 fn follow_now(t: &crate::store::tasks::Task) -> Res<Option<String>> {
-    crate::store::tasks::update(t.s("id"), |t| { t.put("branchSet", true); Ok(crate::store::tasks::Change::Write) })?;
-    let Some(t) = &get(t.s("id")) else { return Ok(None) };
     if crate::branch_follow::plan(t).is_none() { return Ok(None); }
     if crate::runner::runner_alive(t) { return Ok(Some("Its branch follows at its next finish or retry.".into())); }
     let Some(p) = crate::branch_follow::follow(t)? else { return Ok(None) };
