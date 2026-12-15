@@ -61,10 +61,11 @@ fn after_yours_left_out(s: &str) -> String {
     crate::re!(r"(\b(?:apr[èe]s|une fois|d[èe]s|after|once)\s+(?:ton|ta|tes|your)\s+[\w'-]+)\s*,\s*(?:(?:la |l'autre |cette |une |sa |son |le |the |its |their )?(?:session|agent|bloc|coordinateur|worker)\b|(?:il|elle|ils|elles|he|she|it|they)\s|[a-z][a-z0-9]{1,5}-\d+\b)[^;:]*")
         .replace_all(s, |c: &regex::Captures| if still_yours(&c[0][c[1].len()..]) { c[0].to_string() } else { c[1].to_string() }).to_string()
 }
-/// What follows the human's step still asks them: it names them, a key, an order with its object ("approuve-le") or a
-/// thing still to do ("DEMO-12 est à approuver").
+/// What follows the human's step still asks them: it names them, a key, an order after a comma ("…, approuve
+/// maintenant") or with its object ("approuve-le"), or a thing still to do ("DEMO-12 est à approuver").
 fn still_yours(rest: &str) -> bool {
-    key_named(rest) || crate::re!(r"\btu\b|\btoi\b|\byou\b|\b\w+-(?:la|le|les|moi|z)\b|\b[àa] (?:approuver|valider|relancer|renvoyer|fusionner|terminer|r[ée]essayer)\b|il te fau|de ta part|[àa] toi\b").is_match(rest)
+    // An order after a comma is the human's: the first part only is said of the one named ("la session … lance …").
+    key_named(rest) || rest.split(',').skip(1).any(board_order) || crate::re!(r"\btu\b|\btoi\b|\byou\b|\b\w+-(?:la|le|les|moi|z)\b|\b[àa] (?:approuver|valider|relancer|renvoyer|fusionner|terminer|r[ée]essayer)\b|il te fau|de ta part|[àa] toi\b").is_match(rest)
 }
 /// What is at stake beyond the board: a real decision of the human's.
 fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/message|factur|devis|€|euros?\b|secret|\broot\b|r[èe]gle(?:s)? m[ée]tier|business rule|third part|undone|money|co[ûu]t").is_match(s) }

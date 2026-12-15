@@ -85,7 +85,10 @@ fn demo_172_an_ask_for_what_the_coordinator_can_do_itself_is_still_held_back() {
     let (id, build) = (at_approval(&w, false), at_approval(&w, false));
     let m = said(&id, &build);
     // What follows Jean's own step is someone else's only when it asks nothing of Jean (review round 1).
-    for m in [format!("Après ton accord, {id} est à approuver sur le board, approuve-le."), format!("Après ton accord, {id} attend : approuve-le."), format!("Après ton accord, la session approuve {id}, et toi approuve {build}.")] {
+    for m in [format!("Après ton accord, {id} est à approuver sur le board, approuve-le."), format!("Après ton accord, {id} attend : approuve-le."), format!("Après ton accord, la session approuve {id}, et toi approuve {build}."),
+        // Review round 2: an order after a comma, with no pronoun on it.
+        format!("Après ton accord, {id} est prête, approuve maintenant."), format!("Après ton accord, {id} est prête, puis approuve."),
+        format!("Après ton accord, {id} sera fusionnée, approuve sur le board."), format!("Après ton accord, l'agent part, relance aussi la revue de {id}.")] {
         assert!(held_back(&m).is_some(), "{m}");
     }
     for m in &m[..2] {
