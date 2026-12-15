@@ -47,7 +47,10 @@ from before the categories). One of his categories with no proof is not his.
 - **With a point of Jean's**: the task waits for Jean's yes. The approval message says « Point pour Jean (…) : … », and
   `board.notify`'s command gets it in `HERDR_PROJECTS_TITLE` with how Jean approves (the key of the board, or
   `herdr-projects approve <id>` in a terminal of Jean's own). Nothing goes back to the agent by itself.
-- **With none**: it is a failed review. It goes back to the agent by itself with its points, at most `review.rounds`
+- **With no point at all**: the board refuses the verdict and asks the risk review once more, telling it why. A second
+  verdict with no point leaves no verdict: the task waits for Jean's yes, as for a point of his. A verdict with no point
+  kept from before is Jean's too: its text alone says what is wrong (« Point pour Jean (point non classé) »).
+- **With none of Jean's**: it is a failed review. It goes back to the agent by itself with its points, at most `review.rounds`
   times (`riskRounds` on the task), within `review.total`; each new commit is judged again. After that it waits at
   its yes, saying « Aucun point réservé à Jean ».
 

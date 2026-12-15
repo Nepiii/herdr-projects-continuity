@@ -32,6 +32,8 @@ fn demo_172() -> Value {
 fn prod_write() -> Value {
     verdict("Le script de reprise supprime des lignes en production.", json!({ "severity": "critical", "subject": "Le script de reprise supprime des lignes en production sans la commande migration.", "where": "scripts/reprise.mjs", "category": "production", "proof": { "ran": "lu scripts/reprise.mjs", "saw": "DELETE FROM regularisations" } }))
 }
+/// Risks not handled, said in its text only: no point listed.
+fn no_point() -> Value { json!({ "verdict": { "meets": false, "text": "Le script de reprise supprime des lignes en production.", "findings": [] } }) }
 /// `board.notify`'s commands for the task's last event, told again.
 fn told(id: &str) -> Vec<Vec<String>> {
     sw::store::tasks::set(id, json!({ "notice": null })).unwrap();
@@ -112,4 +114,42 @@ fn a_point_is_jeans_with_his_category_and_its_proof_or_with_none_the_board_knows
     assert!(jeans_point(&json!({ "category": "autre chose", "proof": proof })));
     let v = read(&json!({ "commit": "abc1234def", "meets": false, "text": "Non.", "findings": [{ "severity": "major", "subject": "x", "category": " Tiers ", "proof": proof }] }).to_string(), "abc1234def").unwrap().unwrap();
     assert_eq!(v.at("findings")[0].s("category"), "tiers");
+}
+#[test]
+fn a_negative_risk_review_with_no_point_is_asked_once_more_then_stays_jeans_and_is_told_off_the_board() {
+    let (w, id) = waits(json!({ "review.rounds": 1 }), &[no_point(), no_point()]);
+    let t = task(&id);
+    // Refused, reviewed once more by one told why, refused again: no verdict, and nothing went back to the agent.
+    let risk_starts = calls(&w).into_iter().filter(|c| regex::Regex::new(r"^agent start \S+-k(-\d+)? ").unwrap().is_match(c)).count();
+    assert_eq!(risk_starts, 2, "{:?}", calls(&w));
+    assert!(t.at("riskReview").s("error").contains("findings is empty"), "{}", t.at("riskReview"));
+    assert_eq!(t.i("riskRounds"), 0, "{}", json!(t));
+    assert_eq!(sw::coordinator::jeans_own::why(&t), Some("risk"));
+    let e = as_coordinator(|| approve_with(&id, None, true, "raison")).err().expect("Jean's own").msg;
+    assert!(e.contains("gave no verdict") && e.contains(&format!("herdr-projects approve {id}")), "{e}");
+    let said = title(told(&id).iter().find(|e| e.contains(&format!("HERDR_PROJECTS_ID={id}"))).expect("told"));
+    assert!(said.contains("Jean approuve"), "{said}");
+}
+#[test]
+fn a_negative_risk_review_with_no_point_asked_once_more_is_judged_on_its_second_verdict() {
+    let (_w, id) = waits(json!({ "review.rounds": 0 }), &[no_point(), demo_172()]);
+    let t = task(&id);
+    assert!(t.at("riskReview").s("error").is_empty() && t.at("riskReview").arr("findings").len() == 1, "{}", t.at("riskReview"));
+    assert!(t.s("msg").contains("Aucun point réservé à Jean"), "{}", t.s("msg"));
+    as_coordinator(|| approve_with(&id, None, true, "Migration sûre.")).unwrap();
+}
+#[test]
+fn a_negative_risk_review_kept_with_no_point_blocks_the_coordinator_as_a_point_with_no_category() {
+    let (_w, id) = waits(json!({ "review.rounds": 0 }), &[demo_172()]);
+    // A verdict kept before the board refused one with no point: its text alone says what is wrong.
+    let mut v = task(&id).at("riskReview").clone();
+    v["findings"] = json!([]);
+    v["text"] = json!("Le script de reprise supprime des lignes en production.");
+    sw::store::tasks::set(&id, json!({ "riskReview": v })).unwrap();
+    let t = task(&id);
+    assert_eq!(sw::coordinator::jeans_own::why(&t), Some("risk"));
+    let e = as_coordinator(|| approve_with(&id, None, true, "raison")).err().expect("Jean's own").msg;
+    assert!(e.contains("only Jean lets pass") && e.contains("supprime des lignes en production"), "{e}");
+    assert!(sw::finish::risk_review::said(&t).contains("Point pour Jean (point non classé)"), "{}", sw::finish::risk_review::said(&t));
+    assert!(read(&json!({ "commit": "abc1234def", "meets": false, "text": "Non.", "findings": [] }).to_string(), "abc1234def").is_err(), "refused when read");
 }

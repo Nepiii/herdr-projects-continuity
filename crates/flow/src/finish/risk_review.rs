@@ -52,7 +52,7 @@ pub fn brief(t: &Obj, dir: &Path, head: &str, range: &str, criteria: &[String], 
         "Change, commit, push or merge nothing in the repository. Never write to a production system, never send anything to anyone: whatever you alter is put back.".into(),
         reviewer_board_rule(), crate::temp::rule(t),
         format!("Task: {}", t.s("title")),
-        format!("Last of all, save your verdict as JSON in {}/verdict.json, then stop. The board keeps it on the task and shows it to whoever says yes. Its shape: {{\"commit\": \"{head}\", \"meets\": <true when these risks are handled and proven, false otherwise>, \"text\": \"<two or three plain sentences in French: your judgement of the risks>\", \"findings\": [{{\"severity\": \"<critical, major or minor>\", \"subject\": \"<one sentence: what is wrong or unproven>\", \"where\": \"<the file or place>\", \"category\": \"<one word, below>\", \"proof\": {{\"ran\": \"<the command or action>\", \"saw\": \"<the result>\"}}}}, ...]}}. Do not invent findings. Each finding's category says whether only Jean may let it pass: {}; for any other point (a test, a fingerprint to pin again, an order of work, a reversible step), \"{OTHER}\". One of Jean's own needs its proof, a command you ran and what it showed.", dir.display(), JEANS.iter().map(|(k, l)| format!("\"{k}\" ({l})")).collect::<Vec<_>>().join(", ")),
+        format!("Last of all, save your verdict as JSON in {}/verdict.json, then stop. The board keeps it on the task and shows it to whoever says yes. Its shape: {{\"commit\": \"{head}\", \"meets\": <true when these risks are handled and proven, false otherwise>, \"text\": \"<two or three plain sentences in French: your judgement of the risks>\", \"findings\": [{{\"severity\": \"<critical, major or minor>\", \"subject\": \"<one sentence: what is wrong or unproven>\", \"where\": \"<the file or place>\", \"category\": \"<one word, below>\", \"proof\": {{\"ran\": \"<the command or action>\", \"saw\": \"<the result>\"}}}}, ...]}}. Do not invent findings, and never conclude meets false without one: a verdict false with no finding is refused. Each finding's category says whether only Jean may let it pass: {}; for any other point (a test, a fingerprint to pin again, an order of work, a reversible step), \"{OTHER}\". One of Jean's own needs its proof, a command you ran and what it showed.", dir.display(), JEANS.iter().map(|(k, l)| format!("\"{k}\" ({l})")).collect::<Vec<_>>().join(", ")),
     ].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
 /// Its verdict, for `head`: None for another commit, an error for one that cannot be read.
@@ -61,6 +61,8 @@ pub fn read(raw: &str, head: &str) -> Res<Option<Obj>> {
     if !j.at("meets").is_boolean() || j.s("text").trim().is_empty() || (j.has("findings") && !j.at("findings").is_array()) { crate::fail!("no valid verdict: it needs meets (true or false), text and findings"); }
     let c = j.t("commit").trim().to_lowercase();
     if c.len() < 7 || !head.to_lowercase().starts_with(&c) { return Ok(None); }
+    // Risks not handled are said by their points: a verdict with none is refused, and the review asked once more.
+    if j.at("meets") == &json!(false) && j.arr("findings").is_empty() { crate::refuse!("meets is false and findings is empty: list each risk not handled as a finding, with its category and its proof, or set meets to true"); }
     let findings: Vec<Value> = j.arr("findings").iter().map(|f| json!({ "severity": f.t("severity"), "subject": crate::text::squash(f.s("subject")), "where": f.t("where"), "category": f.t("category").trim().to_lowercase(), "proof": f.at("proof").clone() })).collect();
     Ok(Some(obj(json!({ "meets": j.at("meets"), "text": crate::text::squash(j.s("text")), "findings": findings }))))
 }
@@ -126,10 +128,12 @@ pub fn jeans_point(f: &Value) -> bool {
     if c == OTHER { return false; }
     if JEANS.iter().any(|(k, _)| *k == c) { proven(f.at("proof")) } else { true }
 }
-/// The first point only Jean lets pass, of a verdict that found the risks not handled.
+/// The first point only Jean lets pass, of a verdict that found the risks not handled. One that lists no point at all
+/// is unclassed as a whole: Jean's, as a point with no category is.
 pub fn for_jean(t: &Obj) -> Option<Value> {
     let v = t.at(KEY);
     if v.at("meets") != &json!(false) || v.b("error") { return None; }
+    if v.arr("findings").is_empty() { return Some(json!({ "subject": format!("risques non maîtrisés sans aucun point listé : {}", v.s("text")) })); }
     v.arr("findings").iter().find(|f| jeans_point(f)).cloned()
 }
 /// A verdict on the reviewed commit that found the risks not handled, with no point of Jean's, goes back to the agent
