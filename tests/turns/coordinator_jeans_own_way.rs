@@ -77,12 +77,17 @@ fn demo_172_the_answer_to_jeans_request_passes_after_the_board_held_a_message_ba
     use sw::coordinator::jeans_own::tried;
     assert_eq!(tried(&format!("herdr-projects approve {id}\n{id} merged.")), None);
     assert_eq!(tried("ls: command not found"), None);
+    for p in [format!("sudo -u agent -i /home/me/bin/herdr-projects approve {id}\nsudo: unknown user agent"), format!("j'ai tapé herdr-projects approve {id} et ça marche pas")] { assert_eq!(tried(&p), Some("approve"), "{p}"); }
 }
 #[test]
 fn demo_172_an_ask_for_what_the_coordinator_can_do_itself_is_still_held_back() {
     let w = world();
     let (id, build) = (at_approval(&w, false), at_approval(&w, false));
     let m = said(&id, &build);
+    // What follows Jean's own step is someone else's only when it asks nothing of Jean (review round 1).
+    for m in [format!("Après ton accord, {id} est à approuver sur le board, approuve-le."), format!("Après ton accord, {id} attend : approuve-le."), format!("Après ton accord, la session approuve {id}, et toi approuve {build}.")] {
+        assert!(held_back(&m).is_some(), "{m}");
+    }
     for m in &m[..2] {
         assert!(held_back(m).is_some(), "an ordinary task: the coordinator approves it itself: {m}");
         let file = conversation(&w, &[("user", json!(format!("Où en est {id} ?"))), ("assistant", text(m))]);

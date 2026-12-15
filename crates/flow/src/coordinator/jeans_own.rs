@@ -111,7 +111,7 @@ fn held_word(p: &str) -> bool {
 pub fn tried(prompt: &str) -> Option<&'static str> {
     let p = prompt.to_lowercase();
     let c = crate::re!(r"herdr-projects(?:\s+--?[\w.-]+)*\s+(approve|retry|review|finish|pick|tell)\s+\S").captures(&p)?;
-    if !crate::re!(r"not found|introuvable|no such file|permission denied|not allowed|n'est pas autoris|refus|was not|error|erreur|[ée]chou|failed|sorry").is_match(&p) { return None; }
+    if !crate::re!(r"not found|introuvable|no such file|permission denied|not allowed|n'est pas autoris|refus|was not|error|erreur|[ée]chou|failed|sorry|unknown user|marche pas|fonctionne pas|passe pas|does(?:n't| not) work|did(?:n't| not) work").is_match(&p) { return None; }
     actions(&c[1]).first().copied()
 }
 /// The actions of the board a text names: approve, retry, send back, finish, pick, tell.
