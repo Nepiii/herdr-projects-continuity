@@ -15,7 +15,7 @@ fn at_approval(w: &World, risky: bool) -> String {
     update(&id, |t| {
         t.put("stage", "approval"); t.put("state", "blocked"); t.put("reviewedHead", "3a2725fabc");
         t.put("risk", json!({ "class": if risky { "risqué" } else { "ordinaire" } }));
-        if risky { t.put("riskReview", json!({ "head": "3a2725fabc", "effort": "high", "meets": false, "text": "La migration elle-même est sûre ; elle demande d'appliquer d'abord le script de la veille.", "findings": [] })); }
+        if risky { t.put("riskReview", json!({ "head": "3a2725fabc", "effort": "high", "meets": false, "text": "La migration elle-même est sûre ; elle demande d'appliquer d'abord le script de la veille.", "findings": [{ "severity": "major", "subject": "Le script de la veille doit être appliqué en production avant la migration.", "category": "production", "proof": { "ran": "lu la migration", "saw": "ordre requis" } }] })); }
         Ok(Change::Write)
     }).unwrap();
     short(&id)
@@ -101,7 +101,7 @@ fn demo_172_an_ask_for_what_the_coordinator_can_do_itself_is_still_held_back() {
 fn demo_172_the_refusal_gives_a_command_root_can_run() {
     let w = world();
     let id = at_approval(&w, true);
-    let why = sw::finish::risk_review::refusal(&sw::store::tasks::find(&id).unwrap()).expect("refused");
+    let why = sw::finish::risk_review::jeans(&sw::store::tasks::find(&id).unwrap()).expect("refused");
     let full = sw::flow::send::launcher_file().display().to_string();
     assert!(why.contains(&format!("sudo -u ")) && why.contains(&format!("-i {full} approve ")), "{why}");
     assert!(sw::coordinator::ask_guard::words(None).contains("sudo -u "), "the guard's own words name it too");
