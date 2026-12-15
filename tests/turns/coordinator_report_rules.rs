@@ -78,5 +78,17 @@ fn the_way_to_act_named_beside_a_real_request_is_still_held_back() {
         "Si c'est à toi, tu relances DEMO-24.",
         "Quand c'est à toi, tu approuves DEMO-24.",
         "Approuve DEMO-24, qui n'appartient qu'à toi.",
+        // Review 4: ordinary requests in the present, and "attend ton accord" in a clause of cause.
+        "Tu approuves maintenant DEMO-24.",
+        "Tu relances vite DEMO-24.",
+        "DEMO-24 est prête : tu approuves.",
+        "Tu approuves toi-même DEMO-24.",
+        "Tu fusionnes aujourd'hui DEMO-24.",
+        "Tu approuves directement DEMO-24 depuis le board.",
+        "Quand c'est à toi, tu approuves maintenant DEMO-24.",
+        "DEMO-24 : tu approuves, puis je fusionne.",
+        "Tu relances une dernière fois DEMO-24.",
+        "DEMO-24 est en pause car elle attend ton accord pour approuver.",
+        "Je bloque sur DEMO-24 parce qu'elle attend ton accord pour la relancer.",
     ] { assert!(!asks_all(m).is_empty(), "should be held back: {m}"); }
 }

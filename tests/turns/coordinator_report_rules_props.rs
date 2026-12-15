@@ -17,6 +17,13 @@ const HOW: [&str; 5] = ["depuis la notification hors du board", "par une notific
 /// What says it is a description of the fix or the rule.
 const SAYS: [&str; 5] = ["Avec DEMO-24, {}.", "Le correctif fait que {}.", "Avec DEMO-24, quand c'est vraiment à toi, {}.", "Désormais, avec DEMO-24, {}.", "DEMO-24 change une chose : {}."];
 
+/// Words that may stand between "tu <verbe>" and the task, or nothing.
+const BETWEEN: [&str; 8] = ["", "maintenant ", "vite ", "toi-même ", "aujourd'hui ", "directement ", "une dernière fois ", "donc "];
+/// Ordinary requests said in the present, with any word before the task or no task at all, and "attend ton accord" in a
+/// clause of cause: held back before this task, held back still (review 4).
+const PLAIN: [&str; 8] = ["Tu {v} {b}DEMO-24.", "Quand c'est à toi, tu {v} {b}DEMO-24.", "DEMO-24 est prête : tu {v}.", "DEMO-24 : tu {v}, puis je fusionne.", "Tu {v} {b}DEMO-24 depuis le board.", "DEMO-24 est en pause car elle attend ton accord pour {i}.", "Je bloque sur DEMO-24 parce qu'elle attend ton accord pour {i}.", "DEMO-24 attend ton accord, puisqu'elle doit {i}."];
+const INF: [&str; 5] = ["approuver", "relancer", "renvoyer", "fusionner", "terminer"];
+
 fn runner(cases: u32) -> proptest::test_runner::TestRunner {
     let config = ProptestConfig { cases, failure_persistence: None, max_shrink_iters: 200, ..ProptestConfig::default() };
     proptest::test_runner::TestRunner::new_with_rng(config, proptest::test_runner::TestRng::from_seed(proptest::test_runner::RngAlgorithm::ChaCha, &[26; 32]))
@@ -35,6 +42,17 @@ fn a_real_request_inside_a_frame_that_describes_is_still_held_back() {
         let m = format!("Il ne reste qu'à toi {v} DEMO-24.");
         assert!(!asks_all(&m).is_empty(), "should be held back: {m}");
     }
+}
+
+#[test]
+fn an_ordinary_request_in_the_present_or_in_a_clause_of_cause_is_still_held_back() {
+    let _w = world();
+    let r = runner(400).run(&(prop::sample::select(PLAIN.to_vec()), 0..VERBS.len(), prop::sample::select(BETWEEN.to_vec())), |(form, i, b)| {
+        let m = form.replace("{v}", VERBS[i]).replace("{i}", INF[i]).replace("{b}", b);
+        prop_assert!(!asks_all(&m).is_empty(), "should be held back: {m}");
+        Ok(())
+    });
+    if let Err(e) = r { panic!("{e}"); }
 }
 
 #[test]

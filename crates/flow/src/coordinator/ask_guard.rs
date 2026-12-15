@@ -7,8 +7,8 @@
 //! It judges each sentence: one that names an action of the board and asks the human for it. A sentence that says what
 //! the coordinator did ("j'ai exécuté board retry DEMO-129 après ta validation", "c'est fait") or did not do ("je n'ai pas
 //! forcé la fusion"), what an agent does ("l'agent met sa branche à jour, lance la CI, puis termine pour la revue"), or
-//! that nothing is asked ("n'a pas besoin de ta décision") asks nothing, nor one that only describes the human's part, a
-//! rule or a fix ("la façon dont tu approuves une tâche qui n'appartient qu'à toi", described_left_out); and once the
+//! that nothing is asked ("n'a pas besoin de ta décision") asks nothing, nor what only describes the human's part, a
+//! rule or a fix ("la façon d'approuver qui n'appartient qu'à toi", described.rs); and once the
 //! hook held a message back in a turn, the message it writes after running a board command passes (`let_through`).
 use crate::board::keys::{chord, K};
 use crate::json::*;
@@ -36,7 +36,8 @@ pub fn asks_all(message: &str) -> Vec<String> {
     let whole = all.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join("\n");
     let about_task = crate::re!(r"\b[a-z][a-z0-9]{1,5}-\d+\b|[a-z-]+/\d+\b|\bt[âa]ches?\b|\btasks?\b|\brevue\b|\breview\b|\bboard\b").is_match(&whole);
     let command_shown = all.iter().any(|(s, _)| command(s) || key_named(s));
-    all.iter().filter(|(s, q)| asks(&after_yours_left_out(&own_step_left_out(s, *q)), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
+    // Read without what only describes the human's part, a rule or a fix (described.rs): a closed list of forms.
+    all.iter().filter(|(s, q)| asks(&after_yours_left_out(&own_step_left_out(&super::described::left_out(s), *q)), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
 }
 /// The sentence for which this message is held back: one that asks the human for an action of the board, unless every
 /// task it is about is one only Jean can act on now, by its state (jeans_own.rs): that ask is Jean's to answer. Each
@@ -103,29 +104,13 @@ pub fn names_key(s: &str, id: K) -> bool {
 }
 /// Is it said to the human, for them to do: a question, a request to them, or an order.
 fn request(s: &str, question: bool) -> bool {
-    let s = &described_left_out(s);
     question
-        || crate::re!(r"il te fau|il faudra|il faut que tu|de ta part|\bton geste|\bton (?:ctrl|\^)|attend(?:s|ent)? (?:ton|ta|tes) |apr[èe]s (?:ton|ta) |d[èe]s que tu|quand tu|\btu (?:peux|dois|devras)\s+(?:\w+\s+)?(?:faire|lancer|relancer|renvoyer|appuyer|taper|approuver|fusionner|s[ée]lectionner|cliquer)\b|\btu (?:fais|appuies|tapes)\b|peux-tu|pourrais-tu|veux-tu|[àa] toi\b|de ton c[ôo]t[ée]|je te laisse|please|can you|could you|you (?:need|have|must|can|should) (?:to )?(?:run|press|type|approve|retry|hit|merge|send)\b|do you want|your (?:ctrl|\^)").is_match(s)
+        || crate::re!(r"il te fau|il faudra|il faut que tu|de ta part|\bton geste|\bton (?:ctrl|\^)|attend(?:s|ent)? (?:ton|ta|tes) |apr[èe]s (?:ton|ta) |d[èe]s que tu|quand tu|\btu (?:peux|dois|devras)\s+(?:\w+\s+)?(?:faire|lancer|relancer|renvoyer|appuyer|taper|approuver|fusionner|s[ée]lectionner|cliquer)\b|\btu (?:(?:la|le|les) |l')?(?:fais|lances|relances|renvoies|approuves|fusionnes|appuies|tapes|termines|r[ée]essaies)\b|peux-tu|pourrais-tu|veux-tu|[àa] toi\b|de ton c[ôo]t[ée]|je te laisse|please|can you|could you|you (?:need|have|must|can|should) (?:to )?(?:run|press|type|approve|retry|hit|merge|send)\b|do you want|your (?:ctrl|\^)").is_match(s)
         || crate::re!(r"\b(?:approuve|relance|lance|fais|fusionne|tape|appuie|s[ée]lectionne)-(?:la|le|les|moi|z)\b").is_match(s)
-        // "Tu relances DEMO-24", "tu la relances", "dont tu approuves la revue": said to the human with the task to act
-        // on. Without it ("la façon dont tu approuves", "tu approuves une tâche depuis la notification"), it says how
-        // they act from now on.
-        || crate::re!(r"\btu (?:(?:la|le|les) |l')(?:lances|relances|renvoies|approuves|fusionnes|termines|r[ée]essaies)\b|\btu (?:lances|relances|renvoies|approuves|fusionnes|termines|r[ée]essaies)\s+(?:[a-z][a-z0-9]{1,5}-\d+\b|(?:la|le|les|sa|son|ses|cette|ce|ces)\s|l')").is_match(s)
         || crate::re!(r"(?:^|[,:;]\s*|\b(?:puis|et|ensuite|alors|then|and|now|maintenant)\s*,?\s*)(?:fais|appuie|tape|s[ée]lectionne|clique|approuve|relance|lance|renvoie|r[ée]essaie|termine|fusionne|press|hit|type|run|select|click|approve|retry)\b").is_match(&others_left_out(s))
         || crate::re!(r"^(?:ctrl|control|ctl|\^)").is_match(s) // a bare "Ctrl+R on DEMO-95"
         // An order after a comma, whatever words stand before its verb ("…, maintenant relance la revue").
         || crate::re!(r"[,:;]").split(s).skip(1).any(board_order)
-}
-/// The sentence without what only describes the human's part, so that it asks nothing by itself: what is theirs alone ("qui n'appartient qu'à toi", "réservée à toi"), a clause of
-/// cause or aim said of someone else ("parce qu'il attend ton accord", "pour que la garde ne te demande plus"), and the
-/// rule of when it is theirs ("quand c'est vraiment à toi, …"). What still asks stays: "il ne reste qu'à toi de
-/// relancer", a clause of cause said to them ("parce que tu dois relancer"), and what follows the rule.
-fn described_left_out(s: &str) -> String {
-    let s = crate::re!(r"\bqu'[àa] toi\b(\s*d(?:e\b|'))?|\br[ée]serv[ée]e?s?\s+[àa] toi\b").replace_all(s, |c: &regex::Captures| if c.get(1).is_some() { c[0].to_string() } else { String::new() });
-    let s = crate::re!(r"\b(?:(?:parce |puis|pour |afin )qu(?:e\b|')|car\b)\s*[^,;:]*").replace_all(&s, |c: &regex::Captures| {
-        if crate::re!(r"\btu\b|\btoi\b|te fau|-(?:la|le|les|moi|z)\b").is_match(&c[0]) { c[0].to_string() } else { String::new() }
-    });
-    crate::re!(r"\b(?:quand|lorsque|si|chaque fois que)\s+(?:c'est|ce sera|il est)\s+(?:vraiment |bien |r[ée]ellement )?[àa] toi\b").replace_all(&s, "").to_string()
 }
 /// The sentence without what is said of someone else, an agent or a task, at the start of a clause ("L'agent met sa
 /// branche à jour, lance la CI, puis termine pour la revue", "Il relance la CI"): those verbs are that one's, not orders
