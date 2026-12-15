@@ -50,4 +50,4 @@ fn terminal() -> bool { TERMINAL.with(|t| t.get()).unwrap_or_else(|| std::fs::Fi
 pub fn set_terminal(on: Option<bool>) { TERMINAL.with(|t| t.set(on)); }
 
 /// The counts of a task's own rounds, at 0.
-pub fn start_counts(t: &mut Task) { for k in ["checkFails", "reviewRounds", "prRounds", "syncRepairs"] { t.put(k, 0); } }
+pub fn start_counts(t: &mut Task) { for k in ["checkFails", "reviewRounds", "prRounds", "syncRepairs", crate::finish::risk_review::ROUNDS] { t.put(k, 0); } }

@@ -108,5 +108,8 @@ pub fn words(t: &Obj) -> String {
     if !risky(t) { return String::new(); }
     let said: Vec<String> = t.at("risk").arr("criteria").iter().map(|c| c.t("text")).collect();
     let proofs = strings(t.at("risk").at("proofs"));
-    format!("Risqué : {}.{} {} herdr-projects approve {}", said.join(" ; "), if proofs.is_empty() { String::new() } else { format!(" Preuves : {}.", proofs.join(", ")) }, crate::finish::risk_review::said(t), t.s("id"))
+    // Its yes is Jean's own (finish/risk_review.rs): how Jean gives it, on the board or in a terminal of Jean's own.
+    let id = t.s("id");
+    let how = if crate::finish::risk_review::jeans(t).is_some() { format!("Jean approuve : {} sur {id} dans le board, ou herdr-projects approve {id} dans son propre terminal.", crate::board::keys::key_name("yes")) } else { format!("herdr-projects approve {id}") };
+    format!("Risqué : {}.{} {} {how}", said.join(" ; "), if proofs.is_empty() { String::new() } else { format!(" Preuves : {}.", proofs.join(", ")) }, crate::finish::risk_review::said(t))
 }

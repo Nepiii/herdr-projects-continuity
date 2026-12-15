@@ -71,7 +71,7 @@ fn takes(cmd: &str, sub: &str) -> Option<Takes> {
         "archive" => f(&["done", "repo", "on"]),
         "delegate" => s(&["research", "chat", "after", "now"]),
         "after" => f(&["clear"]),
-        "approve" => f(&["anyway"]),
+        "approve" => f(&["anyway", "why"]),
         "set" | "unset" | "show" => f(WHERE),
         "models" => f(&[]),
         "automations" | "automation" => match sub { "add" | "new" => s(AUTO_ADD), "change" | "edit" => f(AUTO_CHANGE), _ => f(&[]) },

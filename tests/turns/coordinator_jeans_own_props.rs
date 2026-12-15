@@ -20,7 +20,7 @@ fn task(w: &World, how: &str) -> String {
             _ => { t.put("stage", "approval"); t.put("state", "blocked"); t.put("reviewedHead", "abc1234def"); }
         }
         t.put("risk", json!({ "class": if how == "risk" { "risqué" } else { "ordinaire" } }));
-        if how == "risk" { t.put("riskReview", json!({ "head": "abc1234def", "effort": "high", "meets": false, "text": "Colonne supprimée.", "findings": [] })); }
+        if how == "risk" { t.put("riskReview", json!({ "head": "abc1234def", "effort": "high", "meets": false, "text": "Colonne supprimée.", "findings": [{ "severity": "critical", "subject": "Colonne supprimée sans sauvegarde en production.", "category": "production", "proof": { "ran": "lu la migration", "saw": "DROP COLUMN" } }] })); }
         Ok(Change::Write)
     }).unwrap();
     short(&id)

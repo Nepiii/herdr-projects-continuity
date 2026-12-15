@@ -168,7 +168,7 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
         "stop" => { let s = talk::stop(&need(1, "an id")?)?; (shown_of(s.task.s("id")), talk::stopped(&format!("{}: stopped", s.task.s("id")), &s.msg)) }
         "start" => { let t = filing::start_human(&need(1, "an id")?)?; (shown_of(t.s("id")), format!("{}: in progress", t.s("id"))) }
         "pick" => said(crate::attempts::settle::pick(&need(1, "an id")?, &pos.get(2).cloned().unwrap_or_default())?),
-        "approve" => said(finish_line::approve(&need(1, "an id")?, None, flags.at("anyway") == &json!(true))?),
+        "approve" => said(finish_line::approve_with(&need(1, "an id")?, None, flags.at("anyway") == &json!(true), flags.s("why"))?),
         "review" => said(finish_line::send_review(&need(1, "an id")?)?),
         "retry" => said(finish_line::send_error_noted(&need(1, "an id")?, &rest(2))?),
         // A task whose after-merge step failed or waits for your OK: it runs again (land/then/again.rs).
