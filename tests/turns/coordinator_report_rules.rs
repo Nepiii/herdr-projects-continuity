@@ -46,6 +46,9 @@ fn a_sentence_that_describes_the_rule_or_the_fix_asks_nothing() {
         "Avec DEMO-24, quand c'est vraiment à toi, tu approuves depuis la notification hors du board.",
         "Le board l'a réservée à toi, parce qu'il attend ton accord pour approuver toute relecture négative.",
         "J'ai lancé DEMO-23 pour que la garde ne te demande plus d'approuver une tâche qui n'appartient qu'à toi.",
+        // Review 3: the fix said in the present.
+        "Avec DEMO-24, tu approuves depuis la notification hors du board.",
+        "Le correctif fait que tu approuves depuis une notification hors du board.",
     ] { assert_eq!(asks_all(m), Vec::<String>::new(), "should pass: {m}"); }
 }
 
@@ -68,5 +71,12 @@ fn the_way_to_act_named_beside_a_real_request_is_still_held_back() {
         "Quand c'est à toi, relance DEMO-24.",
         "Le board la réserve à toi, parce que tu dois relancer DEMO-24.",
         "La carte de DEMO-24 attend ton accord pour approuver.",
+        // Review 3: what still asks inside a frame that describes.
+        "Il reste DEMO-24, dont tu dois approuver la revue.",
+        "Voici DEMO-24 où tu dois approuver la revue.",
+        "Il ne reste qu'à toi d'approuver DEMO-24.",
+        "Si c'est à toi, tu relances DEMO-24.",
+        "Quand c'est à toi, tu approuves DEMO-24.",
+        "Approuve DEMO-24, qui n'appartient qu'à toi.",
     ] { assert!(!asks_all(m).is_empty(), "should be held back: {m}"); }
 }
