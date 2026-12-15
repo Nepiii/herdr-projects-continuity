@@ -14,15 +14,19 @@ pub fn slug_of(title: &str) -> String {
     for c in title.to_lowercase().chars() { if c.is_ascii_lowercase() || c.is_ascii_digit() { s.push(c); } else if !s.ends_with('-') { s.push('-'); } }
     s.trim_matches('-').chars().take(30).collect()
 }
+/// The name `workspace.branch` gives the task now, before a taken name gets its `-2`.
+pub fn branch_stem(t: &Obj) -> String {
+    let slug = slug_of(t.s("title"));
+    let key = repo_keys().get(t.s("repo")).cloned().unwrap_or_default();
+    let named = |pattern: &str| branch_of(pattern, &t.t("n"), &slug, &key);
+    let stem = named(&setting_text("workspace.branch", Some(t)));
+    if git_takes(&stem) { stem } else { named(&text(&entry_of("workspace.branch").map(|e| e.builtin.clone()).unwrap_or_default())) }
+}
 /// The task's branch, named by `workspace.branch` (store/settings/branch.rs), and free: herdr checks out an existing
 /// branch of that name and ignores --base, so a name already taken gets `-2`, `-3` after it. A name git would not take
 /// (a pattern saved before it was checked) is the built-in one's.
 pub fn free_branch(root: &Path, t: &Obj) -> String {
-    let slug = slug_of(t.s("title"));
-    let key = repo_keys().get(t.s("repo")).cloned().unwrap_or_default();
-    let named = |pattern: &str| branch_of(pattern, &t.t("n"), &slug, &key);
-    let mut stem = named(&setting_text("workspace.branch", Some(t)));
-    if !git_takes(&stem) { stem = named(&text(&entry_of("workspace.branch").map(|e| e.builtin.clone()).unwrap_or_default())); }
+    let stem = branch_stem(t);
     let mut branch = stem.clone();
     let mut i = 2;
     while git_out(root, &["rev-parse", "--verify", &format!("refs/heads/{branch}")]).is_ok() { branch = format!("{stem}-{i}"); i += 1; }

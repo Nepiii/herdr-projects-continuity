@@ -3,6 +3,7 @@
 //! task's own files; a worktree off its own branch is never checked or put up for approval. Under `merge.sync approve`
 //! a waiting task is only test-merged: a conflict still goes to its agent, and main is merged after your yes. One sync
 //! at a time: one on its way is not asked for again.
+mod branch_follow;
 use crate::common;
 use common::*;
 use serde_json::json;

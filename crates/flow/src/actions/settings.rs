@@ -53,10 +53,22 @@ pub fn settings_command(cmd: &str, pos: &[String], w: &Where, value: Option<Valu
         note = if r.place == "file" { format!("A repo always has a key: {r2} is back to the one its own file says.") }
             else { format!("A repo always has a key: {r2} is back to the one the board made from its name. Another: herdr-projects set repo.key <KEY> --repo {r2}") };
     }
+    if r.name == "workspace.branch" { if let Some(t) = &fresh { if let Some(said) = follow_now(t)? { note = [note, said].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n"); } } }
     let text = format!("{}{place}: {}  ({}){}", r.name, say(&r.value), r.from, if note.is_empty() { String::new() } else { format!("\n{note}") });
     let mut j = obj(json!({ "name": r.name, "value": r.value, "from": r.from }));
     if !note.is_empty() { j.put("note", note); }
     Ok((Value::Object(j), text))
+}
+/// A task's `workspace.branch` changed: its branch follows now when nothing runs on it, else at its next finish or retry.
+fn follow_now(t: &crate::store::tasks::Task) -> Res<Option<String>> {
+    crate::store::tasks::update(t.s("id"), |t| { t.put("branchSet", true); Ok(crate::store::tasks::Change::Write) })?;
+    let Some(t) = &get(t.s("id")) else { return Ok(None) };
+    if crate::branch_follow::plan(t).is_none() { return Ok(None); }
+    if crate::runner::runner_alive(t) { return Ok(Some("Its branch follows at its next finish or retry.".into())); }
+    let Some(p) = crate::branch_follow::follow(t)? else { return Ok(None) };
+    let said = p.at("branchFollowed").t("note");
+    crate::store::tasks::update(t.s("id"), |t| { for (k, v) in p { t.insert(k, v); } Ok(crate::store::tasks::Change::Write) })?;
+    Ok(Some(said))
 }
 /// The coordinator a settings command names, by its key: a project coordinator's repo must be one the board knows.
 fn coordinator_of(key: &str) -> Res<crate::coordinator::co::Co> {

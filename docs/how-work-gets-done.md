@@ -24,6 +24,11 @@ All of this runs with the board open or closed.
   task, never in the repo's own file. `{n}` is the task's number (`7`, or `7b` for an attempt), `{slug}` its title
   (`fix-the-login`), `{key}` its repo's key and number (`KIC-7`). So `feat/{key}-{slug}` makes `feat/KIC-7-fix-the-login`.
   A name git would not take is refused, with the nearest one it does. A name already taken gets `-2` after it.
+  Changed on a task not yet merged (`set workspace.branch … --task 7`), its branch follows, right away when nothing runs
+  on it, else at its next finish or retry: the branch its worktree is already on is adopted, or its own branch is
+  renamed (`git branch -m`) before the push. No commit is lost; a branch already pushed under the old name stays at
+  origin, and its details (`branchFollowed`) say so. A worktree on another branch is refused as "Task is on the wrong
+  branch", whose next step gives that command.
 - **Started from a named branch** (`workspace.from develop`, for a long branch with small tasks on top), the task lands
   there too. The branch is fetched from origin on every start (10 seconds at most, never asking for a password); one
   origin does not have is refused with the reason, and the task waits as failed. If origin cannot be reached, the copy it
