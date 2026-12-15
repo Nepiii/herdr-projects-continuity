@@ -143,7 +143,7 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
                         break;
                     }
                     Ok(None) => { let _ = std::fs::remove_file(&verdict_file); }
-                    Err(e) => { turned_down = !qa && e.kind == crate::err::Kind::Refused; error = crate::text::squash(&e.msg).chars().take(400).collect(); if error.is_empty() { error = "no valid verdict".into(); } ended = qa; break; } // a QA that left something out is asked once more
+                    Err(e) => { turned_down = (!qa || risk.is_some()) && e.kind == crate::err::Kind::Refused; error = crate::text::squash(&e.msg).chars().take(400).collect(); if error.is_empty() { error = "no valid verdict".into(); } ended = qa && !turned_down; break; } // a QA that left something out is asked once more
                 }
             }
             if until.is_some_and(|u| now() > u) { error = timed_out("review", ch); break; }

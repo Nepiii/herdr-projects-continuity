@@ -53,7 +53,7 @@ pub fn run_review_with(id: &str, g: &mut Guard, text: &str, change: Option<&Valu
         // Its verdict was refused: reviewed once more, as the same review, by one that is told why.
         if r.refused && told.is_empty() {
             told = r.error.clone();
-            match g.set(|t| { t.put("reviewRound", (t.i("reviewRound") - 1).max(0)); t.put("msg", "The verdict was refused: reviewing again"); }) {
+            match g.set(|t| { if plan.is_none() { t.put("reviewRound", (t.i("reviewRound") - 1).max(0)); } t.put("msg", "The verdict was refused: reviewing again"); }) {
                 Ok(_) => continue,
                 Err(e) if is_aborted(&e) => return Ok(Reviewed { aborted: true, ..Default::default() }),
                 Err(e) => return Err(e),
