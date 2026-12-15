@@ -35,7 +35,9 @@ fn about(sentence: &str, message: &str) -> Vec<Task> { let own = named(sentence)
 fn asked(sentence: &str, message: &str, t: &Task) -> Vec<&'static str> {
     let of = |s: &str| {
         let s = s.to_lowercase();
-        let mut a = actions(&s);
+        // The board's own words quoted ("« its risk review (effort high) found the risks not handled »") ask nothing:
+        // only the keys named in them are read, and a command quoted for Jean to type.
+        let mut a = actions(&crate::re!(r#"«[^»]*»|"[^"]*"|“[^”]*”"#).replace_all(&s, |c: &regex::Captures| if c[0].contains("herdr-projects ") { c[0].to_string() } else { " ".into() }));
         if super::ask_guard::names_key(&s, crate::board::keys::K::Yes) { a.push(match t.s("stage") { "approval" | "plan" => "approve", "pick" => "pick", _ if crate::limits::run::stopped_at_limit(t) => "finish", _ => "retry" }); }
         if super::ask_guard::names_key(&s, crate::board::keys::K::SendBack) { a.push(if crate::limits::run::stopped_at_limit(t) { "retry" } else { "review" }); }
         if super::ask_guard::names_key(&s, crate::board::keys::K::NextAttempt) { a.push("pick"); }
@@ -51,7 +53,8 @@ pub fn only_jean(sentence: &str, message: &str) -> bool {
     let tasks = about(sentence, message);
     !tasks.is_empty() && tasks.iter().all(|t| why(t).is_some_and(|w| { let a = asked(sentence, message, t); !a.is_empty() && a.iter().all(|x| reserved(w).contains(x)) }))
 }
-/// How Jean gives it: the key of the board on the task, or the command typed in a terminal of Jean's own.
+/// How Jean gives it: the key of the board on the task, or the command typed in a terminal of Jean's own, written so
+/// that it runs from root's terminal of the machine too, where `herdr-projects` is on no PATH (`run_as`).
 pub fn means(t: &Task, why: &str) -> String {
     let (id, yes, back) = (t.s("id"), key_name("yes"), key_name("sendBack"));
     let (key, command) = match why {
@@ -60,7 +63,22 @@ pub fn means(t: &Task, why: &str) -> String {
         "autopilot" => (format!("{yes} or {back}"), format!("herdr-projects retry {id}")),
         _ => (format!("{yes} (Approve)"), format!("herdr-projects approve {id}")),
     };
-    format!("Jean gives it on the board, {key} on {id}, or by typing {command} in a terminal of Jean's own: one that is no agent's session (not a shell of Claude Code or Codex, nor a command run without a terminal), else the board takes it as a session's and refuses it")
+    let verb = command.split(", or ").next().unwrap_or(&command).trim_start_matches("herdr-projects ");
+    format!("Jean gives it on the board, {key} on {id}, or by typing {command} in a terminal of Jean's own: one that is no agent's session (not a shell of Claude Code or Codex, nor a command run without a terminal), else the board takes it as a session's and refuses it. {}", run_as(verb))
+}
+/// Where the command is for Jean's own terminal: herdr-projects is on no PATH of root's, so from root's terminal of the
+/// machine it runs as the board's user, by its full path. `verb`: what follows `herdr-projects` ("approve DEMO-12").
+pub fn run_as(verb: &str) -> String {
+    let full = crate::flow::send::launcher_file().display().to_string();
+    let user = owner(&crate::store::files::data_dir()).or_else(|| std::env::var("USER").ok()).filter(|u| !u.is_empty() && u != "root").unwrap_or_else(|| "agent".into());
+    format!("From root's terminal of the machine, where herdr-projects is not on the PATH: sudo -u {user} -i {full} {verb}; in {user}'s own terminal: {full} {verb}")
+}
+/// The user who owns this folder: the board's user, whoever runs the command.
+fn owner(dir: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let uid = std::fs::metadata(dir).ok()?.uid();
+    // SAFETY: getpwuid's record is read at once, before any other call could overwrite it.
+    unsafe { let pw = libc::getpwuid(uid); if pw.is_null() { None } else { std::ffi::CStr::from_ptr((*pw).pw_name).to_str().ok().map(String::from) } }
 }
 /// The autopilot of a coordinator that looks after this task used its retries of it: the task is the human's now.
 fn retries_used(t: &Task) -> bool {
@@ -80,8 +98,21 @@ fn prompt(file: &Path) -> Option<String> {
     let p = rows.iter().filter(|e| !e.b("isSidechain") && !e.b("isMeta") && e.s("type") == "user").filter_map(|e| {
         let c = e.at("message").at("content");
         c.as_str().map(String::from).or_else(|| c.as_array().filter(|a| a.iter().any(|b| b.s("type") == "text")).map(|a| a.iter().filter(|b| b.s("type") == "text").map(|b| b.t("text")).collect::<Vec<_>>().join("\n")))
-    }).filter(|p| !p.trim_start().starts_with("Stop hook feedback:")).next_back()?; // the hook's word back is no new turn
+    }).filter(|p| !held_word(p)).next_back()?; // the hook's or the board's word back is no new turn
     (!p.trim_start().to_lowercase().starts_with(&super::task_news::WORDS.to_lowercase())).then_some(p)
+}
+/// The word back of the guard to the coordinator, by its Stop hook or typed by the board (held.rs): no words of Jean's.
+fn held_word(p: &str) -> bool {
+    let p = p.trim_start();
+    (p.starts_with("Stop hook feedback:") || p.starts_with(super::task_news::WORDS)) && p.contains(super::ask_guard::HELD)
+}
+/// The action of the board Jean tried and that failed, pasted in Jean's words: a board command on a task, and what the
+/// terminal answered ("herdr-projects: command not found", "not allowed", "refused"). The answer to it is how to do it.
+pub fn tried(prompt: &str) -> Option<&'static str> {
+    let p = prompt.to_lowercase();
+    let c = crate::re!(r"herdr-projects(?:\s+--?[\w.-]+)*\s+(approve|retry|review|finish|pick|tell)\s+\S").captures(&p)?;
+    if !crate::re!(r"not found|introuvable|no such file|permission denied|not allowed|n'est pas autoris|refus|was not|error|erreur|[ée]chou|failed|sorry").is_match(&p) { return None; }
+    actions(&c[1]).first().copied()
 }
 /// The actions of the board a text names: approve, retry, send back, finish, pick, tell.
 fn actions(text: &str) -> Vec<&'static str> {
@@ -92,11 +123,11 @@ fn actions(text: &str) -> Vec<&'static str> {
         .into_iter().filter(|(_, r)| r.is_match(&t)).map(|(a, _)| a).collect()
 }
 /// This message answers what Jean asked in the turn: Jean asked how to do an action of the board on a task ("donne-moi la
-/// commande pour approuver DEMO-12", "how do I approve it"), and every ask of the message is for that action (by its
+/// commande pour approuver DEMO-12", "how do I approve it"), or pasted the try of one that failed (`tried`), and every ask of the message is for that action (by its
 /// words, or the key it names, or the command of the message it points at) on a task, Jean's named one if any. Never held back.
 pub fn answers(file: &Path, message: &str) -> bool {
     let Some(p) = prompt(file) else { return false };
-    let Some(wanted) = asks_how(&p) else { return false };
+    let Some(wanted) = asks_how(&p).or_else(|| tried(&p)) else { return false };
     let theirs: Vec<String> = named(&p).into_iter().map(|t| t.t("id")).collect();
     let all = super::ask_guard::asks_all(message);
     !all.is_empty() && all.iter().all(|s| {

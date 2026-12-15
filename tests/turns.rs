@@ -20,6 +20,7 @@ mod coordinator_held;
 /// It lets through what only Jean can give, and the answer to Jean's own request.
 mod coordinator_jeans_own;
 mod coordinator_jeans_own_props;
+mod coordinator_jeans_own_way;
 /// It lets through a report of what was done, and the message after a board command once it held one back.
 mod coordinator_report;
 /// A turn's end that is not a turn (Claude Code compacting an idle session), and the words of one with no summary.

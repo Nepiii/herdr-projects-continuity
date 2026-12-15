@@ -35,7 +35,7 @@ pub fn asks_all(message: &str) -> Vec<String> {
     let whole = all.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join("\n");
     let about_task = crate::re!(r"\b[a-z][a-z0-9]{1,5}-\d+\b|[a-z-]+/\d+\b|\bt[âa]ches?\b|\btasks?\b|\brevue\b|\breview\b|\bboard\b").is_match(&whole);
     let command_shown = all.iter().any(|(s, _)| command(s) || key_named(s));
-    all.iter().filter(|(s, q)| asks(&own_step_left_out(s, *q), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
+    all.iter().filter(|(s, q)| asks(&after_yours_left_out(&own_step_left_out(s, *q)), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
 }
 /// The sentence for which this message is held back: one that asks the human for an action of the board, unless every
 /// task it is about is one only Jean can act on now, by its state (jeans_own.rs): that ask is Jean's to answer. Each
@@ -54,6 +54,12 @@ fn own_step_left_out(s: &str, question: bool) -> String {
         && !key_named(s) && !crate::re!(r"\btu\b|\byou\b").is_match(s) { return String::new(); }
     // In brackets or after a joining word ("… before I run board tell DEMO-129"), never "je te laisse" (that one asks).
     crate::re!(r"(?:\(\s*|\b(?:avant que|apr[èe]s que|puis|ensuite|pour que|d[èe]s que|une fois que|then|before|after|once)\s*,?\s*)(?:je (?:te |t')?|j'|i |i'll |i will )[^?;,)]*\)?").replace_all(s, |c: &regex::Captures| if crate::re!(r"je te |je t'").is_match(&c[0]) { c[0].to_string() } else { String::new() }).to_string()
+}
+/// The sentence without what someone else does once the human gave their part ("Après ton approbation, la session du
+/// bloc 2 lance la migration, puis termine le build DEMO-169"): those verbs are that one's. Kept when the human is in it.
+fn after_yours_left_out(s: &str) -> String {
+    crate::re!(r"(\b(?:apr[èe]s|une fois|d[èe]s|after|once)\s+(?:ton|ta|tes|your)\s+[\w'-]+)\s*,\s*(?:(?:la |l'autre |cette |une |sa |son |le |the |its |their )?(?:session|agent|bloc|coordinateur|worker)\b|(?:il|elle|ils|elles|he|she|it|they)\s|[a-z][a-z0-9]{1,5}-\d+\b)[^;:]*")
+        .replace_all(s, |c: &regex::Captures| if crate::re!(r"\btu\b|\btoi\b|\byou\b").is_match(&c[0]) || key_named(&c[0]) { c[0].to_string() } else { c[1].to_string() }).to_string()
 }
 /// What is at stake beyond the board: a real decision of the human's.
 fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/message|factur|devis|€|euros?\b|secret|\broot\b|r[èe]gle(?:s)? m[ée]tier|business rule|third part|undone|money|co[ûu]t").is_match(s) }
@@ -178,7 +184,7 @@ fn sentences(message: &str) -> Vec<(String, bool)> {
 /// that word back, held.rs); by the board in its chat, without it (`None`), as the chat shows the board's words.
 pub fn words(sentence: Option<&str>) -> String {
     let which = sentence.map(|s| format!("this sentence does: \"{s}\"")).unwrap_or_else(|| "your last message did".into());
-    format!("{HELD} Under approve.coordinator yes you never ask the human for an action of the board you can do yourself, and {which}. Do it yourself now (board retry <id> [\"<what to do differently>\"], board review <id>, board fix <id>, board approve <id> [--anyway], board finish <id>, board tell <id> <text>), choosing between them yourself, then write your message again saying what you did and why, in one line. Ask the human only for a real decision: something that cannot be undone or costs a lot (production, a message to someone outside, money, a business rule). If the board refuses the command, say so with its own words, without asking the human to do it instead, unless the refusal says to ask Jean: then give the way it names.")
+    format!("{HELD} Under approve.coordinator yes you never ask the human for an action of the board you can do yourself, and {which}. Do it yourself now (board retry <id> [\"<what to do differently>\"], board review <id>, board fix <id>, board approve <id> [--anyway], board finish <id>, board tell <id> <text>), choosing between them yourself, then write your message again saying what you did and why, in one line. Ask the human only for a real decision: something that cannot be undone or costs a lot (production, a message to someone outside, money, a business rule). If the board refuses the command, say so with its own words, without asking the human to do it instead, unless the refusal says to ask Jean: then give the way it names, with the command written so that root's terminal of the machine runs it too (sudo -u <the board's user> -i <the full path of herdr-projects> …, as the refusal writes it).")
 }
 /// The Stop hook's answer for this input: a block with the reason, or None to let the message through. `yes`: what
 /// `approve.coordinator` says now.
