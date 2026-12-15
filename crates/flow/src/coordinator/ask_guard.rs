@@ -7,7 +7,8 @@
 //! It judges each sentence: one that names an action of the board and asks the human for it. A sentence that says what
 //! the coordinator did ("j'ai exécuté board retry DEMO-129 après ta validation", "c'est fait") or did not do ("je n'ai pas
 //! forcé la fusion"), what an agent does ("l'agent met sa branche à jour, lance la CI, puis termine pour la revue"), or
-//! that nothing is asked ("n'a pas besoin de ta décision") asks nothing; and once the
+//! that nothing is asked ("n'a pas besoin de ta décision") asks nothing, nor one that names the action as a thing to
+//! describe a rule or a fix ("la façon d'approuver qui n'appartient qu'à toi"); and once the
 //! hook held a message back in a turn, the message it writes after running a board command passes (`let_through`).
 use crate::board::keys::{chord, K};
 use crate::json::*;
@@ -67,6 +68,13 @@ fn still_yours(rest: &str) -> bool {
     // An order after a comma is the human's: the first part only is said of the one named ("la session … lance …").
     key_named(rest) || rest.split(',').skip(1).any(board_order) || crate::re!(r"\btu\b|\btoi\b|\byou\b|\b\w+-(?:la|le|les|moi|z)\b|\b[àa] (?:approuver|valider|relancer|renvoyer|fusionner|terminer|r[ée]essayer)\b|il te fau|de ta part|[àa] toi\b").is_match(rest)
 }
+/// The sentence without a verb of the board named as a thing, the complement of a noun ("la façon d'approuver qui
+/// n'appartient qu'à toi", "le droit de relancer", "the way to approve"): it describes that action, a rule or a fix,
+/// and asks nobody to do it. "À toi d'approuver", "ton geste de relancer" or "approuve-la" beside it is still read.
+fn named_left_out(s: &str) -> String {
+    crate::re!(r"\b((?:ton|ta|tes|your)\s+)?(?:fa[çc]on|mani[èe]re|moyen|voie|droit|pouvoir|possibilit[ée]|capacit[ée]|geste|action|fait|way|right|power)\s+(?:de\s+|d'|to\s+)\w+")
+        .replace_all(s, |c: &regex::Captures| if c.get(1).is_some() { c[0].to_string() } else { String::new() }).to_string()
+}
 /// What is at stake beyond the board: a real decision of the human's.
 fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/message|factur|devis|€|euros?\b|secret|\broot\b|r[èe]gle(?:s)? m[ée]tier|business rule|third part|undone|money|co[ûu]t").is_match(s) }
 /// `about_task`: the message names a task (its id, the task, its review, the board); `command_shown`: it writes out a
@@ -74,7 +82,7 @@ fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/messa
 fn asks(s: &str, question: bool, about_task: bool, command_shown: bool) -> bool {
     let firm = key_named(s) || command(s);
     // (Not its past participle: "j'ai relancé" says what was done.)
-    let word = crate::re!(r"\b(?:relanc(?:e|er|es|ez|erai|era)|r[ée]essa(?:ie|ies|yer|yez|ierai)|renvoi[es]?|renvoyer|renvoyez|renvoie[sz]|approuv(?:e|er|es|ez|erai|era)|fusionn(?:e|er|es|ez|erai|era)|termin(?:e|er|es|ez)|retry|approve|re-?run|send (?:it |this )?back)\b").is_match(s) && about_task;
+    let word = crate::re!(r"\b(?:relanc(?:e|er|es|ez|erai|era)|r[ée]essa(?:ie|ies|yer|yez|ierai)|renvoi[es]?|renvoyer|renvoyez|renvoie[sz]|approuv(?:e|er|es|ez|erai|era)|fusionn(?:e|er|es|ez|erai|era)|termin(?:e|er|es|ez)|retry|approve|re-?run|send (?:it |this )?back)\b").is_match(&named_left_out(s)) && about_task;
     // An order that names the board's verb as a thing to start: "Lance fix.", "Fais un retry.", "Run review.".
     let word = word || (about_task && crate::re!(r"\b(?:lance[rsz]?|fais|faire|run|start)\s+(?:un |une |le |la |the |a )?(?:retry|fix|review|finish|tell|approve|delegate)\b").is_match(s));
     // A sentence that points at a command or a key written elsewhere in the message, with the gesture to make.
