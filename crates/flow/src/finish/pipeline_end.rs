@@ -214,6 +214,8 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
     // it would land (your checkout is on another branch, or main could not be fetched): not approvable yet.
     // A risky task is judged at `reviewer.riskEffort` before it waits for a yes (risk_review.rs).
     if let Some(change) = change.as_ref().filter(|_| tokens_over(id, "").is_none()) { if super::risk_review::run(id, g, change, &ch, c.text)? { return Ok(()); } }
+    // Its risks found not handled, with no point of Jean's own: back to the agent as a failed review (risk_review.rs).
+    if super::risk_review::back(id, g, &ch)? { return Ok(()); }
     let behind = c.sync.map(sync::held_why).unwrap_or_default();
     let qa_said = qa::said(&t, &head);
     let note = if qa_said.is_empty() { c.note.clone() } else { format!("{} {qa_said}", c.note) };

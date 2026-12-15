@@ -13,7 +13,7 @@ use std::path::Path;
 /// may do it itself.
 pub fn why(t: &Task) -> Option<&'static str> {
     if t.b("archivedAt") { return None; }
-    if t.s("stage") == "approval" && !crate::risk_class::ordinary(t) && crate::finish::risk_review::refusal(t).is_some() { return Some("risk"); }
+    if t.s("stage") == "approval" && !crate::risk_class::ordinary(t) && crate::finish::risk_review::jeans(t).is_some() { return Some("risk"); }
     if crate::limits::budget::stopped(t) { return Some("limits"); }
     if crate::actions::plan::approvable(t) { return Some("plan"); }
     if t.s("stage") == "pick" { return Some("pick"); }

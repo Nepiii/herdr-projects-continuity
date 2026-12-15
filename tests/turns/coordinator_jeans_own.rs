@@ -14,7 +14,7 @@ fn at_approval(w: &World, risky: bool) -> String {
     update(&id, |t| {
         t.put("stage", "approval"); t.put("state", "blocked"); t.put("reviewedHead", "abc1234def");
         t.put("risk", json!({ "class": if risky { "risqué" } else { "ordinaire" } }));
-        if risky { t.put("riskReview", json!({ "head": "abc1234def", "effort": "high", "meets": false, "text": "La migration supprime une colonne sans sauvegarde.", "findings": [] })); }
+        if risky { t.put("riskReview", json!({ "head": "abc1234def", "effort": "high", "meets": false, "text": "La migration supprime une colonne sans sauvegarde.", "findings": [{ "severity": "critical", "subject": "Colonne supprimée sans sauvegarde en production.", "category": "production", "proof": { "ran": "lu la migration", "saw": "DROP COLUMN" } }] })); }
         Ok(Change::Write)
     }).unwrap();
     id
@@ -38,7 +38,7 @@ fn demo_118_a_message_that_asks_jean_for_a_yes_the_board_refused_the_coordinator
     assert_eq!(decision(&json!({ "last_assistant_message": m }), true), None);
     assert!(!sw::coordinator::held::hidden(&m, true), "the board shows it too");
     // The board's refusal says how Jean gives it: the key of the board, the command, and in which terminal.
-    let why = sw::finish::risk_review::refusal(&sw::store::tasks::find(&id).unwrap()).expect("refused");
+    let why = sw::finish::risk_review::jeans(&sw::store::tasks::find(&id).unwrap()).expect("refused");
     let yes = sw::board::keys::key_name("yes");
     for words in ["ask Jean", yes.as_str(), &format!("herdr-projects approve {id}"), "no agent's session", "Claude Code"] { assert!(why.contains(words), "{words}: {why}"); }
 }
