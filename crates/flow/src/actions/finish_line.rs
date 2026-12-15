@@ -96,6 +96,7 @@ pub fn send_error_noted(id: &str, note: &str) -> Res<Said> {
     if stopped_at_limit(&cur) { return carry_on(&cid, false); }
     if crate::limits::usage::of(&cur).is_some() || gone(&cur) { return retry(&cid); } // a usage limit, a terminal gone
     if cur.s("stage") == "failed" && cur.at("failure").s("stage") == "send" { return retry(&cid); }
+    if wrong_branch_settled(&cur) { return retry(&cid); } // workspace.branch now names the branch: the board follows it, no agent needed
     if awaits_plan(&cur) && cur.at("plan").b("reviewFailed") { return review_again(&cid); } else if review_failed(&cur) && crate::finish::coordinator_yes::delegated() { return send_review_noted(&cid, note); } // a plan whose review could not run; under approve.coordinator yes, a coordinator's retry of a failed review
     if cur.s("stage") == "nosummary" || (cur.s("stage") == "failed" && cur.at("failure").b("auth") && cur.at("failure").s("stage") == "agent") {
         let out = tell(&cid, &flow::send::with_tail(&cur, "You stopped before the work was finished. Continue the task where you left off."), false)?;
@@ -200,6 +201,8 @@ fn busy_to(t: &mut Task, stage: &str, msg: &str, armed: bool) -> Res<Change> {
     if armed { crate::flow::ready::cancel(t); t.put("armedAt", now()); }
     Ok(Change::Write)
 }
+/// Refused for its branch, and `workspace.branch` changed since: the board adopts or renames the branch (branch_follow.rs).
+fn wrong_branch_settled(t: &Task) -> bool { t.at("failure").s("title") == "Task is on the wrong branch" && (crate::branch_follow::plan(t).is_some() || (t.b("branchFollowed") && crate::store::repos::branch_of(std::path::Path::new(t.s("worktree"))) == t.s("branch"))) }
 /// "Retry": do again the step that went wrong, as it stands, with nothing sent to the agent to fix.
 pub fn retry(id: &str) -> Res<Said> {
     let cur = find(id)?;
@@ -261,6 +264,7 @@ pub fn details(id: &str) -> Res<Value> {
         "pr": if t.b("pr") { t.at("pr").clone() } else { Value::Null },
         "worktree": if t.b("worktree") { t.at("worktree").clone() } else { Value::Null },
         "branch": if t.b("branch") { t.at("branch").clone() } else { Value::Null },
+        "branchFollowed": t.at("branchFollowed").clone(), // workspace.branch changed on the way: the branch adopted or renamed (branch_follow.rs)
         "kept": if t.b("kept") { t.at("kept").clone() } else { Value::Null },
         "stillRunning": if t.b("stillRunning") { t.at("stillRunning").clone() } else { Value::Null }, // what its clean-up or archive left for you to end
         "inUse": if t.at("tidy").b("inUse") { t.at("tidy").at("inUse").clone() } else { Value::Null }, // what keeps its space in use, every thing

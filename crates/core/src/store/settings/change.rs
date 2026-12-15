@@ -97,6 +97,8 @@ fn save(values: &[(String, Option<Value>)], scope: &Scope) -> Res<Option<Task>> 
         for (name, v) in &values { match v { None => { s.shift_remove(name); } Some(v) => { s.insert(name.clone(), v.clone()); } } }
         // "This one merges by itself" is your word on this very task: an approval it owed you is not asked for again.
         if values.iter().any(|(n, v)| n == "merge.by" && v.as_ref() == Some(&json!("itself"))) { t.put("requireApproval", false); }
+        // Its branch's name changed on a task under way, from wherever: its branch follows it (flow's branch_follow.rs).
+        if t.b("worktree") && values.iter().any(|(n, _)| n == "workspace.branch") { t.put("branchSet", true); }
         Ok(Change::Write)
     }).map(Some)
 }

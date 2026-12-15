@@ -121,9 +121,12 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
     let direct = sync::pushed_to(&root, &t).filter(|_| !tree.is_empty());
     if !tree.is_empty() {
         let tp = Path::new(&tree);
+        // `workspace.branch` changed since: the task follows it, and what is pushed is checked again (branch_follow.rs).
+        if let Ok(Some(p)) = crate::branch_follow::follow(&t) { let t = g.set(|t| { for (k, v) in p { t.insert(k, v); } })?; return reverify(id, g, &t, "Checking the work on its new branch", None); }
         let pre = (|| -> Res<Option<&'static str>> {
             if !t.b("pr") && direct.is_none() && !flow::git::dirty(&root).is_empty() { fail(g, "Merge needs a clean checkout", &format!("Checkout: {}\n{}", root.display(), flow::git::dirty(&root)), "Commit, stash or move your own unsaved files, then approve again. The agent must not alter your checkout.", no_fix())?; return Ok(Some("done")); }
-            if git_out(tp, &["symbolic-ref", "--short", "HEAD"])? != t.s("branch") { fail(g, "Task is on the wrong branch", &tree, "Restore the task's own branch before retrying.", no_fix())?; return Ok(Some("done")); }
+            let on = git_out(tp, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_default();
+            if on != t.s("branch") { fail(g, "Task is on the wrong branch", &format!("Worktree: {tree}\nIt is on: {}\nThe task's own branch: {}", if on.is_empty() { "no branch" } else { &on }, t.s("branch")), &format!("Restore the task's own branch ({}) before retrying.{}", t.s("branch"), crate::branch_follow::command_for(&t, &on).map(|c| format!(" Or keep the work on {on}: {c}.")).unwrap_or_default()), no_fix())?; return Ok(Some("done")); }
             // Approve refuses unless the worktree is clean and its HEAD is exactly the commit that was checked and reviewed.
             let vh = t.at("mergeIntent").t("verifiedHead");
             if !flow::git::dirty(tp).is_empty() || (!vh.is_empty() && flow::git::head_of(tp) != vh) { return Ok(Some("reverify")); }

@@ -10,6 +10,7 @@ pub mod after;
 pub mod attempts;
 pub mod automations;
 pub mod autopilot;
+pub mod branch_follow;
 pub mod calls;
 pub mod choices_morning;
 pub mod codex_turn;

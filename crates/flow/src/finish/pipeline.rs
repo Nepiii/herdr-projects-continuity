@@ -79,9 +79,11 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
     // will really land. The agent hears nothing unless there is a real conflict.
     let mut own_sync: Option<sync::Synced> = None;
     if synced.is_none() && !sync::tree_of(&t).is_empty() && !research {
+        // `workspace.branch` changed since the worktree was made: the task follows it (branch_follow.rs).
+        if let Ok(Some(p)) = crate::branch_follow::follow(&t) { t = g.set(|t| { for (k, v) in p { t.insert(k, v); } })?; }
         let on = branch_of(Path::new(&tree));
         if on != t.s("branch") {
-            let mut f = failure("merge", "Task is on the wrong branch", &format!("Worktree: {tree}\nIt is on: {}\nThe task's own branch: {}\n\nNothing was checked, reviewed or merged.", if on.is_empty() { "no branch" } else { &on }, t.s("branch")), &format!("In {tree}, bring the work onto {0} and switch back to it (git switch {0}), then finish again. Do not alter the human's checkout.", t.s("branch")));
+            let mut f = failure("merge", "Task is on the wrong branch", &format!("Worktree: {tree}\nIt is on: {}\nThe task's own branch: {}\n\nNothing was checked, reviewed or merged.", if on.is_empty() { "no branch" } else { &on }, t.s("branch")), &format!("In {tree}, bring the work onto {0} and switch back to it (git switch {0}), then finish again. Do not alter the human's checkout.{1}", t.s("branch"), crate::branch_follow::command_for(&t, &on).map(|c| format!(" Or, to keep the work on {on}: {c}.")).unwrap_or_default()));
             f.put("phase", "branch"); f.put("agentCanFix", true); f.put("auth", false);
             fail(g, f, FailHow { keep_intent: true, ..Default::default() })?;
             return Ok(());
