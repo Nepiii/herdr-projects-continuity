@@ -142,7 +142,8 @@ task panel ends in `Kept:` and says why:
 - **A dev server or an ssh its agent left running** keeps nothing once its agent is at rest (herdr calls it idle, or its last turn has ended): the clean-up ends
   it right before the worktree goes, and the line says so (`Ended what it started: …`), or names what would not end
   (`Still running, end it yourself: …`). A worktree kept for its unsaved files ends nothing: its space closes all the
-  same, and its line names what still runs from it, as archive does.
+  same (never while a turn of its agent starts: then it is tried again), and its line names what still runs from it
+  and what its agent launched that outlived the space, wherever it runs, as archive does.
 - **What `<why>` means**: a process in the agent's own process group is one of its helpers (an MCP server) only when
   its input and output are wired to the agent and its errors go to no terminal. Otherwise it `streams to the terminal`,
   `is not wired to its agent` (a file, `/dev/null`, a pipe nobody in the agent's group holds), `has its input or output

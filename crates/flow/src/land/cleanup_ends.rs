@@ -19,24 +19,25 @@ pub fn before_removal(t: &Obj) -> Ended {
     out
 }
 
-/// What runs from the worktree an archive keeps, sorted while its panes are still there. None: nothing runs from it.
+/// What runs from the worktree an archive keeps, and what its agent launched in its terminal, sorted while its panes
+/// are still there. None: it has no worktree.
 pub fn before_archive(t: &Obj) -> Option<Sorted> {
     let wt = worktree(t).filter(|d| d.is_dir())?;
-    if in_folder(&wt).is_empty() { return None; }
     let api = crate::flow::task::h(t);
     Some(sort(t, &api, agent_of(&api, t).as_deref().unwrap_or(""), &[wt]))
 }
-/// What still runs from it, in words, once its space is `closed` (or not): what ran in none of its panes, and what ran
-/// in them beside their shells and its agent if it outlives its space by a moment. Nothing where herdr did not say.
+/// What still runs, in words, once its space is `closed` (or not): what runs from the worktree in none of its panes,
+/// and what ran in them beside their shells and its agent if it outlives its space by a moment, wherever it runs now.
+/// Nothing where herdr did not say.
 pub fn still_running(t: &Obj, before: Option<Sorted>, closed: bool) -> Vec<String> {
     let (Some(s), Some(wt)) = (before, worktree(t)) else { return vec![] };
     if s.unsaid.is_some() { return vec![]; }
-    let mut watch = s.loose.clone();
+    let now = in_folder(&wt);
+    let mut left: Vec<i32> = s.loose.iter().copied().filter(|p| now.contains(p)).collect();
     if closed {
         let went: Vec<i32> = s.tree.iter().flat_map(|tr| tr.launched.iter().map(|p| *p as i32)).chain(s.theirs.iter().copied()).collect();
         for _ in 0..10 { if !went.iter().any(|p| crate::herdr::procs::running(*p as i64)) { break; } std::thread::sleep(std::time::Duration::from_millis(100)); }
-        watch.extend(went);
+        for p in went { if !left.contains(&p) && crate::herdr::procs::running(p as i64) { left.push(p); } }
     }
-    let now = in_folder(&wt);
-    watch.into_iter().filter(|p| now.contains(p)).map(found_where).collect()
+    left.into_iter().map(found_where).collect()
 }

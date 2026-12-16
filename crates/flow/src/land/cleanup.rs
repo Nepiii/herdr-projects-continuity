@@ -134,10 +134,11 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
         found.is_some()
     };
     // A checkout kept for its work: its space closes all the same, and what still runs from it is named, as archive does.
+    // What runs is looked at first: the last look at its agent comes right before the close, so a turn started meanwhile
+    // keeps it open for the next try.
     let keep = |why: String| -> Cleanup {
-        let busy = in_use();
-        let before = if busy { None } else { super::cleanup_ends::before_archive(t) };
-        let open = busy || !close_space();
+        let before = super::cleanup_ends::before_archive(t);
+        let open = in_use() || !close_space();
         if let Some(api) = &api { flow::spaces::close_repo_space(api, &root); }
         if open { return later(vec![why]); }
         let left = super::cleanup_ends::still_running(t, before, ws.is_some() && link.b("ownsWorkspace"));

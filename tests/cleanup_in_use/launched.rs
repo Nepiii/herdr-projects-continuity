@@ -59,6 +59,8 @@ fn a_worktree_kept_for_its_unsaved_files_closes_its_space_and_names_what_still_r
     assert!(Path::new(t.s("worktree")).join("unsaved.txt").exists(), "the unsaved file stays");
     assert!(!open(&w, t.at("link").s("workspace")), "its space is closed");
     assert!(still, "a kept worktree ends nothing");
-    assert!(c.s("msg").contains(&format!("Still running, end it yourself: {named}.")), "{}", c.s("msg"));
-    assert_eq!(c.at("stillRunning"), &json!([named]));
+    // what runs from it, and the dev server its agent launched, which outlives the space (the fake's pid 2: its words
+    // change once the pane is gone)
+    assert!(c.s("msg").contains(&format!("Still running, end it yourself: {named}; ")) && c.s("msg").ends_with("(pid 2)."), "{}", c.s("msg"));
+    assert!(c.arr("stillRunning").len() == 2 && c.arr("stillRunning")[0] == json!(named) && text(&c.arr("stillRunning")[1]).ends_with("(pid 2)"), "{:?}", c.at("stillRunning"));
 }

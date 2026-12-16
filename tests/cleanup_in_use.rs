@@ -8,6 +8,8 @@ use sw::json::*;
 
 /// What its agent left running in its terminal keeps no space: it is ended, or named, and the space closes.
 mod launched;
+/// A kept worktree: a turn started while what runs from it is looked at, and what its agent launched elsewhere.
+mod scan;
 /// What a clean-up ends before the worktree goes (a dev server handed to init), and what it names for you to end.
 mod procs;
 /// An MCP server the agent reaches over ssh: its own helper, though its output is /dev/null.
