@@ -125,10 +125,12 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
         let pane = |w: Why| in_use::agent(w, api.as_ref(), link.s("pane"));
         let found = (|| {
             if reused || events() > 0 { turn.set(true); return Some(pane(Why::Turn)); }
+            // its other panes first: the look at its agent is the last before anything closes, so a turn that started
+            // meanwhile is seen
+            if let Some(o) = others_busy() { return Some(o); }
             let a = agent_now();
             if let Some(x) = a { if !x.unknown && (x.busy || (o.since.is_none() && agent.is_none()) || base.as_ref().map(|b| comp_now() != *b).unwrap_or(false)) { turn.set(true); return Some(pane(Why::Turn)); } }
-            if let Some(x) = a.filter(|x| x.unknown).or(agent.filter(|x| x.unknown)) { return Some(pane(x.why)); }
-            others_busy()
+            a.filter(|x| x.unknown).or(agent.filter(|x| x.unknown)).map(|x| pane(x.why))
         })();
         if let Some(f) = &found { *held.borrow_mut() = f.clone(); }
         found.is_some()
@@ -170,6 +172,7 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
         if !flow::git::dirty(Path::new(wt)).is_empty() { return keep(format!("{wt_short} (uncommitted changes)")); }
         if moved() { return keep(format!("{wt_short} (new work arrived during clean-up)")); }
         ends = super::cleanup_ends::before_removal(t); // what it left running from its folders goes first
+        if in_use() { return Cleanup { ends, ..used() }; } // a turn started while that was looked at
         let removed = (|| -> crate::err::Res<()> {
             match (&api, link.b("ownsWorkspace")) {
                 (Some(api), true) => {

@@ -10,6 +10,8 @@ use sw::json::*;
 mod launched;
 /// A kept worktree: a turn started while what runs from it is looked at, and what its agent launched elsewhere.
 mod scan;
+/// A turn that starts at whatever call of the clean-up, before its space closes, keeps it open.
+mod turn;
 /// What a clean-up ends before the worktree goes (a dev server handed to init), and what it names for you to end.
 mod procs;
 /// An MCP server the agent reaches over ssh: its own helper, though its output is /dev/null.
