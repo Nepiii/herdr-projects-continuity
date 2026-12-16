@@ -32,7 +32,8 @@ touched.
 Right before the worktree of a done or removed task goes, what still runs from that worktree or from its temporary
 folder is ended, by the rules of `stop` ([roles and commands](roles-and-commands.md)): the dev server or mock gateway
 its agent started for a visual check, also one that left the agent's terminal (handed to init, so nothing showed its
-space in use), and what its agent launched in its terminal. Never what runs in another of its panes (yours, its
+space in use), and what its agent launched in its terminal (a dev server, an ssh): with its agent idle, that keeps its
+space in use no longer. Never what runs in another of its panes (yours, its
 reviewer's), the board's own runs, or anything in your own checkout; and where herdr does not say what runs in its
 panes, nothing from its folders. Its line says what went, and names what still runs for you to end: what is not the
 board's to end, what would not end, what was started for the task and runs elsewhere now, and, where herdr does not

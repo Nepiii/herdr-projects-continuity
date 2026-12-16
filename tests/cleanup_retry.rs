@@ -1,5 +1,5 @@
-//! A clean-up put off because the task's space was in use (a command of yours, a tool the agent started, an agent herdr
-//! cannot place, a turn in its own terminal) is tried again by the housekeeping pass once the space is free. The helpers an
+//! A clean-up put off because the task's space was in use (a command of yours, an agent herdr cannot place, a tool an
+//! agent herdr cannot place started, a turn in its own terminal) is tried again by the housekeeping pass once the space is free. The helpers an
 //! agent keeps in its own process group (an MCP server) are part of it, not a command in use.
 use crate::common;
 use common::*;
@@ -74,17 +74,14 @@ fn a_clean_up_put_off_because_the_space_was_in_use_is_tried_again_by_itself_once
     let c = task(&u);
     assert!(!c.b("tidy") && !open(&w, &c)); assert!(kept(&c).contains("unmerged work"), "{}", kept(&c)); assert!(Path::new(c.s("worktree")).exists());
     sw::actions::archive::clear(&u).unwrap();
-    // the agent is idle, but a command it started in the background still runs under it: nothing is closed until it ends
-    let t = merged(&w, 6, |t| pane(&w, t.at("link").s("pane"), |p| p["tool"] = json!(true)));
-    let (id, p) = (t.t("id"), t.at("link").t("pane"));
-    assert_eq!(pass(&w, &id), 1);
-    assert!(open_and_kept(&w, &t));
-    pane(&w, &p, |p| { p["tool"] = json!(false); p["job"] = json!(true); });
-    assert_eq!(pass(&w, &id), 1, "nothing under the agent any more, but a background job of the pane's shell beside it");
-    assert!(open_and_kept(&w, &t));
-    pane(&w, &p, |p| p["job"] = json!(false));
-    assert_eq!(pass(&w, &id), 1);
-    assert!(gone(&w, &t));
+    // the agent is idle, and a command it started in the background, or a job of its pane's shell, still runs beside
+    // it: that keeps nothing, it is ended and the space closes at once (cleanup_in_use/launched.rs)
+    for flag in ["tool", "job"] {
+        let t = merged_with(&w, flag);
+        w.patch(|s| for p in s["panes"].as_array_mut().unwrap() { p[flag] = json!(false); });
+        assert!(gone(&w, &t) && !task(t.s("id")).b("tidy"), "{flag}: {}", kept(&task(t.s("id"))));
+        assert_eq!(pass(&w, t.s("id")), 0, "{flag}: nothing left to try again");
+    }
     // herdr cannot tell whether the agent works (status "unknown"): not closed; cleaned up as soon as herdr calls it idle
     let t = merged(&w, 4, |t| status(&w, t, "unknown", false));
     let id = t.t("id");
@@ -165,13 +162,10 @@ fn a_helper_the_agent_keeps_in_its_own_process_group_does_not_keep_a_merged_task
     // the agent's own program under an npm wrapper uses the terminal, and is the agent all the same
     let t = merged_with(&w, "wrapped");
     assert!(!task(t.s("id")).b("kept") && gone(&w, &t), "{}", kept(&task(t.s("id"))));
-    // a command on the terminal in the agent's own group is at work: kept until it ends
+    // a command on the terminal in the agent's own group, the agent idle: one it left running, ended, and the space closes
     let t = merged_with(&w, "child");
-    let (id, p) = (t.t("id"), t.at("link").t("pane"));
-    assert!(kept(&task(&id)).contains("its space is in use"), "{}", kept(&task(&id))); assert!(open_and_kept(&w, &t));
-    pane(&w, &p, |p| p["child"] = json!(false));
-    assert_eq!(pass(&w, &id), 1);
-    assert!(gone(&w, &t));
+    w.patch(|s| for p in s["panes"].as_array_mut().unwrap() { p["child"] = json!(false); });
+    assert!(!task(t.s("id")).b("kept") && gone(&w, &t), "{}", kept(&task(t.s("id"))));
 }
 /// A task approved and merged while its agent's pane has `flag` set.
 fn merged_with(w: &World, flag: &str) -> Obj {

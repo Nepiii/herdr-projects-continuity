@@ -1,11 +1,13 @@
 //! A clean-up put off because its space is in use says what keeps it: a turn in its agent's terminal, an agent herdr
-//! does not answer for, a process beside the agent that is not its helper (by name, and why), or another of its panes.
-//! A helper wired to the agent keeps nothing, nor does what it runs; `details` lists every thing.
+//! does not answer for, or another of its panes. What its agent left running beside it keeps nothing (launched.rs), nor
+//! does a helper wired to the agent; `details` lists every thing.
 use crate::common;
 use common::*;
 use serde_json::{json, Value};
 use sw::json::*;
 
+/// What its agent left running in its terminal keeps no space: it is ended, or named, and the space closes.
+mod launched;
 /// What a clean-up ends before the worktree goes (a dev server handed to init), and what it names for you to end.
 mod procs;
 /// An MCP server the agent reaches over ssh: its own helper, though its output is /dev/null.
@@ -26,26 +28,23 @@ fn merged(w: &World, n: &str, before: impl FnOnce(&Obj)) -> Obj {
     assert_eq!(c.s("stage"), "done", "{}", c.at("failure"));
     c
 }
-/// The words a flag of the agent's pane gives (`child`, `tool`, `job`); the flag is taken off again afterwards, as the
-/// fake's processes are one set for every pane.
-fn with(w: &World, flag: &str, value: Value) -> String {
+/// The task merged with a flag on the agent's pane (`child`, `tool`, `job`); the flag is taken off again afterwards,
+/// as the fake's processes are one set for every pane.
+fn with(w: &World, flag: &str, value: Value) -> Obj {
     let t = merged(w, &format!("{flag}-{}", text(&value)), |t| pane(w, t.at("link").s("pane"), |p| p[flag] = value));
-    pane(w, t.at("link").s("pane"), |p| p[flag] = json!(false));
-    kept(&t)
+    w.patch(|s| for p in s["panes"].as_array_mut().unwrap() { p[flag] = json!(false); });
+    t
 }
 
 #[test]
-fn a_process_beside_the_agent_is_named_with_why_it_keeps_the_space_and_a_helper_wired_to_the_agent_keeps_nothing() {
+fn a_process_its_agent_left_beside_it_keeps_no_space_and_a_helper_wired_to_the_agent_keeps_nothing_either() {
     let w = world_with(Opts { repo: true, settings: json!({ "review.when": "never" }), ..Default::default() });
-    let ends = |s: &str, words: &str| assert!(s.ends_with(&format!("(its space is in use beside its agent: {words})")), "{s}");
-    // in the agent's own process group, but not wired to it: what its streams are wired to instead
-    ends(&with(&w, "child", json!(true)), "sleep (pid 3) streams to the terminal");
-    ends(&with(&w, "child", json!("file")), "sleep (pid 3) is not wired to its agent");
-    ends(&with(&w, "child", json!("closed")), "sleep (pid 3) has its input or output closed");
-    ends(&with(&w, "child", json!("unknown")), "sleep (pid 3) cannot be looked at");
-    // a dev server it started in a group of its own, and a job of the pane's shell: by their command lines
-    ends(&with(&w, "tool", json!(true)), "node …/dev-server.js (pid 2) runs in a group of its own");
-    ends(&with(&w, "job", json!(true)), "node …/server.js (pid 2) runs in the background of its shell");
+    let cleaned = |t: Obj, what: &str| assert!(t.b("cleaned") && !t.b("kept") && !t.b("tidy"), "{what}: {}", kept(&t));
+    // in the agent's own process group, but not wired to it: a streaming command, one wired to a file, closed, unreadable
+    for c in ["true", "file", "closed", "unknown"] { cleaned(with(&w, "child", if c == "true" { json!(true) } else { json!(c) }), c); }
+    // a dev server it started in a group of its own, and a job of the pane's shell
+    cleaned(with(&w, "tool", json!(true)), "tool");
+    cleaned(with(&w, "job", json!(true)), "job");
     // an MCP server wired to the agent is part of it: nothing is kept
     let t = merged(&w, "helper", |t| pane(&w, t.at("link").s("pane"), |p| p["helper"] = json!(true)));
     assert!(!t.b("kept") && t.b("cleaned"), "{}", kept(&t));
@@ -86,9 +85,9 @@ fn a_turn_an_agent_herdr_cannot_place_and_another_pane_each_give_their_words_and
 #[test]
 fn the_line_names_the_first_thing_and_how_many_more_details_has_them_all() {
     use sw::land::in_use::InUse;
-    let u = InUse { ctx: "beside its agent", what: vec!["node …/a.js (pid 5) streams to the terminal".into(), "tsserver (pid 6) is not wired to its agent".into(), "x (pid 7) runs in a group of its own".into()] };
-    assert_eq!(u.line("p/7"), "its space is in use beside its agent: node …/a.js (pid 5) streams to the terminal; and 2 more (herdr-projects details p/7)");
-    assert_eq!(u.all()[1], "beside its agent: tsserver (pid 6) is not wired to its agent");
+    let u = InUse { ctx: "in another of its panes", what: vec!["node …/a.js (pid 5) runs in it".into(), "tsserver (pid 6) runs in it".into(), "x (pid 7) runs in the background of its shell".into()] };
+    assert_eq!(u.line("p/7"), "its space is in use in another of its panes: node …/a.js (pid 5) runs in it; and 2 more (herdr-projects details p/7)");
+    assert_eq!(u.all()[1], "in another of its panes: tsserver (pid 6) runs in it");
     assert_eq!(sw::herdr::busy::short(&["/usr/local/bin/node".into(), "--max-old-space-size=4096".into(), "/Users/me/.npm/_npx/1/node_modules/tsserver/lib/server.js".into()]), "node …/server.js");
     assert_eq!(sw::herdr::busy::short(&["uv".into(), "tool".into(), "uvx".into()]), "uv tool");
 }

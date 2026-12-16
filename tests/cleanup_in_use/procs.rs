@@ -1,7 +1,7 @@
 //! A clean-up ends what a task left running from its worktree right before the worktree goes (a dev server handed to
 //! init), by a stop's rules: never what runs in another of its panes, which is named on its line for you to end, as is
-//! what would not end. Clear does the same; a worktree kept for its work ends nothing; archive ends nothing and names
-//! what still runs from the worktree it keeps.
+//! what would not end. Clear does the same; a worktree kept for its work ends nothing and names what still runs from
+//! it, as archive does.
 use crate::common;
 use common::*;
 use serde_json::json;
@@ -65,10 +65,11 @@ fn a_worktree_kept_for_its_uncommitted_changes_ends_nothing_and_archive_names_wh
     filing::report(&id, filing::Report { state: "done".into(), ..Default::default() }).unwrap();
     let c = settle(&id);
     assert!(c.arr("kept").iter().any(|k| text(k).contains("uncommitted changes")), "{:?}", c.at("kept"));
-    assert!(running(&mut server) && !c.s("msg").contains("Ended") && !c.s("msg").contains("Still running"), "{}", c.s("msg"));
+    // its space closes all the same, and its line names what still runs from the worktree it keeps
+    let wt = real(t.s("worktree"));
+    assert!(running(&mut server) && !c.s("msg").contains("Ended") && c.s("msg").contains(&format!("Still running, end it yourself: sleep 60 (pid {}), in {wt}.", server.id())), "{}", c.s("msg"));
     // archive keeps everything: it ends nothing, and its line names what still runs from the worktree
     let a = archive::archive(&id).unwrap();
-    let wt = real(t.s("worktree"));
     assert!(running(&mut server), "{}", a.s("msg"));
     assert!(a.s("msg").contains(&format!("Still running, end it yourself: sleep 60 (pid {}), in {wt}.", server.id())) && !a.s("msg").contains("Ended"), "{}", a.s("msg"));
     assert_eq!(a.at("stillRunning"), &json!([format!("sleep 60 (pid {}), in {wt}", server.id())]));
