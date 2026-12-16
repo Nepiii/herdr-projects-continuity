@@ -1,6 +1,6 @@
 //! An MCP server the agent reaches over ssh (`ssh -o BatchMode=yes … mcp <project>`) is its own helper, though its output
 //! is `/dev/null`: a socket in, its errors to the agent, the agent its parent. A done task with one is cleaned up. Take
-//! any one of the four away and it is a command that keeps the space in use.
+//! any one of the four away and it is a command its agent left running: ended, and the space closes all the same.
 use crate::common;
 use common::*;
 use serde_json::{json, Value};
@@ -32,11 +32,11 @@ fn an_mcp_server_over_ssh_is_the_agent_s_own_and_its_task_is_cleaned_up() {
 }
 
 #[test]
-fn the_same_process_started_by_a_shell_or_wired_otherwise_keeps_the_space_in_use() {
+fn the_same_process_started_by_a_shell_or_wired_otherwise_is_ended_and_its_task_is_cleaned_up() {
     let w = world_with(Opts { repo: true, settings: json!({ "review.when": "never" }), ..Default::default() });
     for child in ["ssh-shell", "ssh-pipe", "ssh-out", "ssh-null"] {
         let t = merged_with(&w, child);
-        assert!(kept(&t).ends_with("(its space is in use beside its agent: ssh (pid 3) is not wired to its agent)"), "{child}: {}", kept(&t));
+        assert!(!t.b("kept") && t.b("cleaned") && t.s("msg").contains("Ended what it started: sleep 600 (pid 3)."), "{child}: {} {}", kept(&t), t.s("msg"));
     }
 }
 

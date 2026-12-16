@@ -61,7 +61,8 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
     let held: RefCell<InUse> = RefCell::default(); // what kept it in use at the last look
     let later = |kept: Vec<String>| Cleanup { kept, ends: Ended::default(), in_use: held.borrow().all(), retry: true, turn: turn.get(), comp: seen.borrow().clone(), tip: tip.clone(), still: quiet.borrow().clone(), event_seq: get(t.s("id")).map(|c| c.i("eventSeq")).unwrap_or(0) };
     // An agent herdr cannot place (status "unknown"): its screen must have stood still from one attempt to a later
-    // one, its saved conversation end in a finished turn, and nothing run under it.
+    // one, and its saved conversation end in a finished turn. Where that cannot be read, nothing may run under it: a tool
+    // call may still be at work. Once its turn has ended, what it left running keeps nothing, as for an idle agent.
     let at_rest = |a: &Value| -> Result<(), Why> {
         let Some(api) = &api else { return Err(Why::Unsure) };
         let screen = read_screen(api, link.s("pane"), Some(a.s("agent_status")), 120);
@@ -70,11 +71,16 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
         let at = { let q = quiet.borrow(); if q.s("sig") == sig { q.i("at") } else { now() } };
         *quiet.borrow_mut() = json!({ "sig": sig, "at": at });
         if o.since.as_ref().map(|s| s.at("still").s("sig") != sig).unwrap_or(true) || now() - at < still_ms() { return Err(Why::Moving); }
-        if let Some(turn) = read_turn_of(t.s("agent"), t.so("transcript").map(Path::new), t.s("session"), &cwd_of(t), false) { if !(turn.finished || !turn.error.is_empty() || turn.interrupted) { return Err(Why::TurnOpen); } }
-        if api.pane_childless(link.s("pane"), a.s("agent")) { Ok(()) } else { Err(Why::Beside) } // a command it left running in the background would go down with the space
+        match read_turn_of(t.s("agent"), t.so("transcript").map(Path::new), t.s("session"), &cwd_of(t), false) {
+            Some(turn) if !(turn.finished || !turn.error.is_empty() || turn.interrupted) => Err(Why::TurnOpen),
+            Some(_) => Ok(()),
+            None => if api.pane_childless(link.s("pane"), a.s("agent")) { Ok(()) } else { Err(Why::Beside) },
+        }
     };
     // After a task ended (`still`): herdr is asked directly: an agent at work in the pane, or a turn of it that ended
-    // since, is a turn you started in its terminal. What herdr cannot tell counts as busy.
+    // since, is a turn you started in its terminal. What herdr cannot tell counts as busy. An agent herdr calls idle is
+    // at rest: what it left running beside it (a dev server, an ssh) keeps nothing, it is ended right before the
+    // worktree goes, or named (cleanup_ends.rs).
     let agent_now = || -> Option<AgentNow> {
         let (true, Some(api), true) = (still, &api, own_pane) else { return None };
         match api.agent_get(link.s("pane")) {
@@ -82,7 +88,7 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
                 *seen.borrow_mut() = crate::herdr::turns::completion(&a);
                 let st = a.s("agent_status");
                 let busy = st == "working" || st == "blocked";
-                let (unknown, why) = if st == "idle" || st == "done" { (!api.pane_childless(link.s("pane"), a.s("agent")), Why::Beside) } else if busy { (false, Why::Turn) } else { at_rest(&a).err().map(|w| (true, w)).unwrap_or((false, Why::Turn)) };
+                let (unknown, why) = if st == "idle" || st == "done" || busy { (false, Why::Turn) } else { at_rest(&a).err().map(|w| (true, w)).unwrap_or((false, Why::Turn)) };
                 Some(AgentNow { busy, unknown, why })
             }
             Ok(None) => { *seen.borrow_mut() = Value::Null; None }
@@ -119,15 +125,27 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
         let pane = |w: Why| in_use::agent(w, api.as_ref(), link.s("pane"));
         let found = (|| {
             if reused || events() > 0 { turn.set(true); return Some(pane(Why::Turn)); }
+            // its other panes first: the look at its agent is the last before anything closes, so a turn that started
+            // meanwhile is seen
+            if let Some(o) = others_busy() { return Some(o); }
             let a = agent_now();
             if let Some(x) = a { if !x.unknown && (x.busy || (o.since.is_none() && agent.is_none()) || base.as_ref().map(|b| comp_now() != *b).unwrap_or(false)) { turn.set(true); return Some(pane(Why::Turn)); } }
-            if let Some(x) = a.filter(|x| x.unknown).or(agent.filter(|x| x.unknown)) { return Some(pane(x.why)); }
-            others_busy()
+            a.filter(|x| x.unknown).or(agent.filter(|x| x.unknown)).map(|x| pane(x.why))
         })();
         if let Some(f) = &found { *held.borrow_mut() = f.clone(); }
         found.is_some()
     };
-    let keep = |why: String| -> Cleanup { let open = in_use() || !close_space(); if let Some(api) = &api { flow::spaces::close_repo_space(api, &root); } if open { later(vec![why]) } else { Cleanup { kept: vec![why], ..Default::default() } } };
+    // A checkout kept for its work: its space closes all the same, and what still runs from it is named, as archive does.
+    // What runs is looked at first: the last look at its agent comes right before the close, so a turn started meanwhile
+    // keeps it open for the next try.
+    let keep = |why: String| -> Cleanup {
+        let before = super::cleanup_ends::before_archive(t);
+        let open = in_use() || !close_space();
+        if let Some(api) = &api { flow::spaces::close_repo_space(api, &root); }
+        if open { return later(vec![why]); }
+        let left = super::cleanup_ends::still_running(t, before, ws.is_some() && link.b("ownsWorkspace"));
+        Cleanup { kept: vec![why], ends: Ended { ended: vec![], left }, ..Default::default() }
+    };
     let used = || later(vec![format!("{} ({})", tilde(&cwd_of(t).display().to_string()), held.borrow().line(t.s("id")))]);
     let stuck = || later(vec![format!("{} (herdr did not close its space)", tilde(&cwd_of(t).display().to_string()))]);
     // Its session is not there to ask (herdr is down, or gone): whether its agent works is unknown: nothing is touched.
@@ -154,6 +172,7 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
         if !flow::git::dirty(Path::new(wt)).is_empty() { return keep(format!("{wt_short} (uncommitted changes)")); }
         if moved() { return keep(format!("{wt_short} (new work arrived during clean-up)")); }
         ends = super::cleanup_ends::before_removal(t); // what it left running from its folders goes first
+        if in_use() { return Cleanup { ends, ..used() }; } // a turn started while that was looked at
         let removed = (|| -> crate::err::Res<()> {
             match (&api, link.b("ownsWorkspace")) {
                 (Some(api), true) => {
