@@ -61,7 +61,8 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
     let held: RefCell<InUse> = RefCell::default(); // what kept it in use at the last look
     let later = |kept: Vec<String>| Cleanup { kept, ends: Ended::default(), in_use: held.borrow().all(), retry: true, turn: turn.get(), comp: seen.borrow().clone(), tip: tip.clone(), still: quiet.borrow().clone(), event_seq: get(t.s("id")).map(|c| c.i("eventSeq")).unwrap_or(0) };
     // An agent herdr cannot place (status "unknown"): its screen must have stood still from one attempt to a later
-    // one, its saved conversation end in a finished turn, and nothing run under it (a tool call may still be at work).
+    // one, and its saved conversation end in a finished turn. Where that cannot be read, nothing may run under it: a tool
+    // call may still be at work. Once its turn has ended, what it left running keeps nothing, as for an idle agent.
     let at_rest = |a: &Value| -> Result<(), Why> {
         let Some(api) = &api else { return Err(Why::Unsure) };
         let screen = read_screen(api, link.s("pane"), Some(a.s("agent_status")), 120);
@@ -70,8 +71,11 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
         let at = { let q = quiet.borrow(); if q.s("sig") == sig { q.i("at") } else { now() } };
         *quiet.borrow_mut() = json!({ "sig": sig, "at": at });
         if o.since.as_ref().map(|s| s.at("still").s("sig") != sig).unwrap_or(true) || now() - at < still_ms() { return Err(Why::Moving); }
-        if let Some(turn) = read_turn_of(t.s("agent"), t.so("transcript").map(Path::new), t.s("session"), &cwd_of(t), false) { if !(turn.finished || !turn.error.is_empty() || turn.interrupted) { return Err(Why::TurnOpen); } }
-        if api.pane_childless(link.s("pane"), a.s("agent")) { Ok(()) } else { Err(Why::Beside) } // a command it left running in the background would go down with the space
+        match read_turn_of(t.s("agent"), t.so("transcript").map(Path::new), t.s("session"), &cwd_of(t), false) {
+            Some(turn) if !(turn.finished || !turn.error.is_empty() || turn.interrupted) => Err(Why::TurnOpen),
+            Some(_) => Ok(()),
+            None => if api.pane_childless(link.s("pane"), a.s("agent")) { Ok(()) } else { Err(Why::Beside) },
+        }
     };
     // After a task ended (`still`): herdr is asked directly: an agent at work in the pane, or a turn of it that ended
     // since, is a turn you started in its terminal. What herdr cannot tell counts as busy. An agent herdr calls idle is

@@ -72,6 +72,7 @@ fn a_worktree_kept_for_its_uncommitted_changes_ends_nothing_and_archive_names_wh
     let a = archive::archive(&id).unwrap();
     assert!(running(&mut server), "{}", a.s("msg"));
     assert!(a.s("msg").contains(&format!("Still running, end it yourself: sleep 60 (pid {}), in {wt}.", server.id())) && !a.s("msg").contains("Ended"), "{}", a.s("msg"));
+    assert_eq!(a.s("msg").matches("Still running").count(), 1, "said once, not again by archive: {}", a.s("msg"));
     assert_eq!(a.at("stillRunning"), &json!([format!("sleep 60 (pid {}), in {wt}", server.id())]));
     assert_eq!(finish_line::details(&id).unwrap().at("stillRunning"), a.at("stillRunning"));
     done_with(&mut server);

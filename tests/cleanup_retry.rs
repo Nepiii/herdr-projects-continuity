@@ -108,24 +108,25 @@ fn a_clean_up_put_off_because_the_space_was_in_use_is_tried_again_by_itself_once
     long_ago(&t);
     assert_eq!(pass(&w, &id), 1);
     assert!(open(&w, &task(&id)) && Path::new(t.s("worktree")).exists());
-    // its saved conversation ends in a finished turn, yet a command it started in the background still runs: at work
+    // a conversation that does not end in a finished turn keeps it open by itself, with nothing running under the agent
+    pane(&w, &p, |p| p["tool"] = json!(false));
     let said = w.base.join("said.jsonl");
     let line = |v: Value| { use std::io::Write; std::fs::OpenOptions::new().create(true).append(true).open(&said).unwrap().write_all(format!("{v}\n").as_bytes()).unwrap(); };
     let iso = sw::clock::iso(sw::clock::now());
-    line(json!({ "type": "assistant", "uuid": "u1", "timestamp": iso, "message": { "id": "m1", "stop_reason": "end_turn", "content": [{ "type": "text", "text": "All done." }] } }));
+    line(json!({ "type": "user", "uuid": "u1", "timestamp": iso, "message": { "content": "one more" } }));
     let sp = said.display().to_string();
     update(&id, |c| { c.put("transcript", sp); Ok(Change::Write) }).unwrap();
+    assert_eq!(pass(&w, &id), 1);
+    assert!(open(&w, &task(&id)) && Path::new(t.s("worktree")).exists());
+    // its saved conversation ends in a finished turn: what it left running (the tool) keeps nothing, and is ended
+    pane(&w, &p, |p| p["tool"] = json!(true));
+    line(json!({ "type": "assistant", "uuid": "u2", "timestamp": iso, "message": { "id": "m2", "stop_reason": "end_turn", "content": [{ "type": "text", "text": "Done." }] } }));
     assert!(sw::agents::installed::read_turn_of("claude", Some(&said), "", &w.root, false).unwrap().finished);
-    assert_eq!(pass(&w, &id), 1);
-    assert!(open(&w, &task(&id)) && Path::new(t.s("worktree")).exists());
-    // a conversation that does not end in a finished turn keeps it open by itself, with nothing running under the agent
-    pane(&w, &p, |p| p["tool"] = json!(false));
-    line(json!({ "type": "user", "uuid": "u2", "timestamp": iso, "message": { "content": "one more" } }));
-    assert_eq!(pass(&w, &id), 1);
-    assert!(open(&w, &task(&id)) && Path::new(t.s("worktree")).exists());
-    line(json!({ "type": "assistant", "uuid": "u3", "timestamp": iso, "message": { "id": "m2", "stop_reason": "end_turn", "content": [{ "type": "text", "text": "Done again." }] } }));
-    assert_eq!(pass(&w, &id), 1, "a finished turn, a still screen, nothing running");
-    assert!(task(&id).b("cleaned") && !task(&id).b("tidy")); assert_eq!(w.state().arr("workspaces").len(), 0);
+    assert_eq!(pass(&w, &id), 1, "a finished turn, a still screen");
+    w.patch(|s| for p in s["panes"].as_array_mut().unwrap() { p["tool"] = json!(false); });
+    let c = task(&id);
+    assert!(c.b("cleaned") && !c.b("tidy"), "{}", kept(&c)); assert_eq!(w.state().arr("workspaces").len(), 0);
+    assert!(w.state().arr("killed").contains(&json!(2)) && c.s("msg").contains("Ended what it started: node …/dev-server.js (pid 2)."), "{}", c.s("msg"));
     // a turn in the agent's own terminal: left alone until it has been quiet for a while; what it committed is kept
     let t = merged(&w, 3, |t| status(&w, t, "working", false));
     let id = t.t("id");

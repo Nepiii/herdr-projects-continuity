@@ -133,13 +133,13 @@ task panel ends in `Kept:` and says why:
 | `(uncommitted changes)` | its checkout has files that were never committed | look at them; reply to the task, or remove the worktree yourself |
 | `(unmerged work on <branch>)` | its branch holds commits that were not merged | merge them, or reply to the task to go on with them |
 | `(its space is in use: a turn in its agent's terminal)` | you talked to its agent in its own terminal | nothing: it is tried again about every half minute, and closes once the agent has been quiet a while |
-| `(its space is in use beside its agent: <process> (pid <n>) <why>)` | herdr cannot tell whether its agent works, and a process runs in the agent's pane that is not one of its helpers (a tool call may be at work); `<why>` says what is wrong with it (below) | end it if it is yours, and the space closes on the next try |
+| `(its space is in use beside its agent: <process> (pid <n>) <why>)` | herdr cannot tell whether its agent works nor its last turn be read, and a process runs in the agent's pane that is not one of its helpers (a tool call may be at work); `<why>` says what is wrong with it (below) | end it if it is yours, and the space closes on the next try |
 | `(its space is in use in another of its panes: <process> (pid <n>) runs in it)` | a command runs in another pane of its space | end it, or close that pane |
 | `(its space is in use: herdr cannot tell whether its agent works, …)` | Herdr calls the agent's status unknown, and the rest of the line says what is not settled yet (its screen still moves, its last turn has not ended) | nothing: it closes once the agent has been still a while |
 | `(its space is in use: herdr does not answer for its agent)` (or `for its space`) | Herdr did not answer | nothing: it is tried again |
 | `(its herdr session cannot be reached)` | the Herdr session it ran in is not running | start that session; it is tried again |
 
-- **A dev server or an ssh its agent left running** keeps nothing once herdr calls the agent idle: the clean-up ends
+- **A dev server or an ssh its agent left running** keeps nothing once its agent is at rest (herdr calls it idle, or its last turn has ended): the clean-up ends
   it right before the worktree goes, and the line says so (`Ended what it started: …`), or names what would not end
   (`Still running, end it yourself: …`). A worktree kept for its unsaved files ends nothing: its space closes all the
   same, and its line names what still runs from it, as archive does.
