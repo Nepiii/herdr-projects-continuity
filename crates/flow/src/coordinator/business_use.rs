@@ -18,8 +18,8 @@ pub fn left_out(s: &str) -> String {
     out
 }
 /// Is the word between `before` and `after` used for a business behaviour: no task or board target beside it, and
-/// either denied as a thing that happens ("sans relance", "aucune relance") or acting on or done by a business thing, right
-/// beside it ("relance d'un client", "le camion termine").
+/// either denied as a thing that happens ("sans relance", "aucune relance"), done by a business thing ("le camion
+/// termine"), or acting on one when a third party does it ("qui relance le client", "la relance d'un client").
 fn business(before: &str, after: &str) -> bool {
     // "relance-la", "approuve-le": it points at what was named before, a task as often as not.
     if after.starts_with('-') { return false; }
@@ -29,7 +29,14 @@ fn business(before: &str, after: &str) -> bool {
     let behind = clause.split_whitespace().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" ");
     if target(&ahead) || target(&behind) { return false; }
     let noun = crate::re!(r"(?:^|\s)(?:sans|aucune?|pas de|ni|without|no)\s*$").is_match(before);
-    noun || object(after) || subject(&behind)
+    if noun || subject(&behind) { return true; }
+    // A business object alone is not enough: "Approuve les messages ?", "Tu relances le dossier ?" may still aim at a
+    // task named before ("on relance", "il faut relancer" may too). It is a business behaviour when a third party does
+    // it ("une alerte qui relance le client", "il relance"), or as a noun no one is told to do ("la relance d'une facture").
+    let other = crate::re!(r"(?:^|\s)(?:il|elle|ils|elles|qui|it|they|which|that)(?:\s+(?:ne|n'|le|la|les|l'|lui|leur|se|s'))*\s*$").is_match(clause);
+    let named = crate::re!(r"(?:^|\s)(?:la|une|les|des|chaque|cette|seule)\s*$").is_match(before) && crate::re!(r"^\s*(?:de|d'|du|des)\b").is_match(after)
+        && !crate::re!(r"\btu\b|\btoi\b|\bvous\b|\byou\b|-tu\b|\b(?:fais|faites|faire|lance|lancer|lances|do|run)\b").is_match(clause);
+    (other || named) && object(after)
 }
 /// The business thing is what the verb acts on, right after it ("relance le client", "la relance d'une facture"): one
 /// in a later part ("pour le client", "avec un message") says why or how, and the verb may still aim at a task.

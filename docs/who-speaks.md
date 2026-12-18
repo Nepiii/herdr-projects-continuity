@@ -77,7 +77,8 @@ lot, a business question, an open question such as "which retention do you want?
 says what was done. The whole message is read: the task or the command may stand in another sentence or block than
 the request. A question where the coordinator announces its own next step ("… before I run board tell DEMO-129") passes.
 A verb of the board counts only when it aims at a task or the board (its id, PR, review, check, agent, a merge): said
-of a product's behaviour ("une seule alerte, sans relance", "on relance le client ?") it asks nothing, and a question
+of a product's behaviour ("une seule alerte, sans relance", "une alerte qui relance le client") it asks nothing; asked of
+you ("Tu relances le dossier ?", "Approuve les messages ?") it still counts, the task may be named before. A question
 about a business rule, a commitment, money, production or someone outside always passes.
 
 Two asks always pass, whatever their words:

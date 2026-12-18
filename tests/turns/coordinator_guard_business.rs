@@ -25,7 +25,7 @@ fn a_question_on_a_business_rule_passes_even_with_a_verb_of_the_board_in_it() {
         DEMO_192,
         // The agent's own words, as a question.
         "Pour DEMO-192 : 5. Une seule alerte par service, sans relance, et aucun message quand le camion finit par partir ? Je recommande oui.",
-        "Sur DEMO-192, on relance le client par mail après 3 jours sans réponse ?",
+        "Sur DEMO-192, une alerte qui relance le client par mail après 3 jours sans réponse ?",
         "DEMO-192 : la relance d'une facture impayée part au bout de 30 jours, tu confirmes ?",
         "DEMO-192 : quand le camion termine sa tournée, on envoie un message au conducteur ?",
         "Sur DEMO-192, cet engagement de délai, on le relance auprès du client ?",
@@ -40,7 +40,13 @@ fn the_same_verb_aimed_at_a_task_or_its_review_is_still_held_back() {
         // A business word near the verb, the task named a sentence before or by a pronoun (review round 1).
         "DEMO-192 : la revue est passée. Tu fusionnes pour livrer le client ?", "DEMO-192 a échoué. Tu relances avec un message plus clair ?",
         "DEMO-192 est prête. Tu l'approuves pour que le client l'ait vite ?", "DEMO-192 est prête. Approuve pour que le client l'ait ?",
-        "DEMO-192 est bloquée. Relance pour le client ?", "DEMO-192 : la revue a échoué. Je relance le fix pour le client ?"] {
+        "DEMO-192 est bloquée. Relance pour le client ?", "DEMO-192 : la revue a échoué. Je relance le fix pour le client ?",
+        // A business word as the verb's object, asked of the human, the task named a sentence before (review round 2).
+        "DEMO-192 est prête. Approuve les messages ?", "DEMO-192 is stuck. Retry the invoice change?", "DEMO-192 is ready. Approve the user flow?",
+        "DEMO-192 a échoué. Tu relances le dossier ?", "DEMO-192 a échoué. Relance la commande ?", "DEMO-192 est prête. Tu termines les rappels ?",
+        "DEMO-192 : la revue est passée. Tu approuves la livraison au client ?",
+        // The same, asked as "we" or "it must be done", or as a noun with an order.
+        "DEMO-192 a échoué. On relance la commande ?", "DEMO-192 est prête. Il faut approuver les messages ?", "DEMO-192 a échoué. Fais la relance des messages."] {
         assert!(asks_board_action(m).is_some(), "should be held back: {m}");
     }
 }
