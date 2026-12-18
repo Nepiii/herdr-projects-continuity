@@ -42,6 +42,8 @@ pub fn sentence(r: &Obj) -> Inked {
     let said = match crate::sleep::since(r) { 0 => said, at => { let z = Inked::of(format!("asleep since {}", crate::after::far::clock(at)), Ink::Soft); if said.is_empty() { z } else { said.add(Inked::of(" · ", Ink::Soft)).add(z) } } };
     // Its machine does not answer now (board/update/mute.rs): said first, so a short line never cuts it off.
     let said = match r.i("seenAt") { 0 => said, at => { let z = Inked::of(format!("last seen {}", crate::remote::outages::when(at, crate::clock::now())), Ink::Yellow); if said.is_empty() { z } else { z.add(Inked::of(" · ", Ink::Soft)).add(said) } } };
+    // Its coordinator's wake for it ended with nothing done (autopilot/stuck_once.rs): said after its own words.
+    let said = match crate::autopilot::stuck_once::row_words(r) { None => said, Some(w) => { let z = Inked::of(w, Ink::Soft); if said.is_empty() { z } else { said.add(Inked::of(" · ", Ink::Soft)).add(z) } } };
     let held = crate::after::holds::line(r);
     if held.is_empty() || !(needs_you(r) || limited(r)) { return said; }
     let head = Inked::of(format!("{}{}", held[..1].to_uppercase(), &held[1..]), Ink::Peach);

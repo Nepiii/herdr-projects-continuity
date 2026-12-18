@@ -1,5 +1,5 @@
 //! The board events that wake a coordinator on autopilot (`autopilot.when`), in its area: `done` (a task was merged or
-//! done), `stuck` (a task it may look after starts to need looking after: once, not again while it stays so) and
+//! done), `stuck` (a task it may look after starts to need looking after: once for each state, stuck_once.rs) and
 //! `added` (a task was added by anyone but this coordinator), `approval` (a task began to wait for approval: approval.rs,
 //! said once and in its stead of `stuck`). Each is read off the tasks as they stand and fired once:
 //! what was seen is kept in its record (`seen`), and the first look after it was turned on only takes note. A task
@@ -43,15 +43,24 @@ pub fn look(co: &Co, ap: &mut Obj, board: &[Obj], when: &str, approve: bool, ret
         let marks = marks_of(co, ap, t, approve);
         let had: Vec<String> = seen.get(&id).map(strings).unwrap_or_default();
         next.put(&id, marks.clone());
+        // Once for each state (stuck_once.rs): a need seen before any was kept (an older version, the first look) is
+        // taken note of; one in the state its last wake said wakes nothing, however often it left it and came back.
+        let need = marks.iter().find_map(|m| m.strip_prefix("stuck:")).map(str::to_string);
+        let state = need.as_deref().map(|w| super::stuck_once::state_of(w, t)).unwrap_or_default();
+        if need.is_none() { super::stuck_once::went_on(ap, t); }
+        else if !super::stuck_once::known(ap, &id) && (first || had.iter().any(|m| m.starts_with("stuck:"))) { super::stuck_once::keep(ap, &id, &state); }
+        let again = need.is_some() && super::stuck_once::fresh(ap, &id, &state);
         // Never seen and from before it was turned on (another machine's, heard only now): nothing new happened.
         if first || t.b("archivedAt") || (had.is_empty() && t.i("created") < ap.i("since")) { continue; }
-        for m in marks.iter().filter(|m| !had.contains(m)) {
+        for m in marks.iter().filter(|m| !had.contains(m) || (again && m.starts_with("stuck:"))) {
             let count = out.len();
             match m.split(':').next().unwrap_or("") {
                 "added" if !added_by(co, t) && wants("added") => out.push(reason("added", &id, &format!("{} was added", tag(&id)))),
                 "done" if wants("done") => out.push(reason("done", &id, &format!("{} finished", tag(&id)))),
                 "stuck" => {
                     let w = m.split(':').nth(1).unwrap_or("");
+                    if !again { continue; }
+                    super::stuck_once::keep(ap, &id, &state);
                     if waiting(&id) { continue; }
                     // Failing or asking again once its retries are used: yours from now on. Under `approve.coordinator
                     // yes` that wakes it once more, said so.
@@ -78,6 +87,7 @@ pub fn look(co: &Co, ap: &mut Obj, board: &[Obj], when: &str, approve: bool, ret
             out.push(r);
         }
     }
+    super::stuck_once::prune(ap, &next);
     ap.put("seen", next);
     // Its board still looks (all.rs): said again once a minute, well inside STALE_MS, not at each tick (a write a second).
     if crate::clock::now() - ap.i("lookedAt") >= 60_000 { ap.put("lookedAt", crate::clock::now()); }
