@@ -36,8 +36,9 @@ pub fn asks_all(message: &str) -> Vec<String> {
     let whole = all.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join("\n");
     let about_task = crate::re!(r"\b[a-z][a-z0-9]{1,5}-\d+\b|[a-z-]+/\d+\b|\bt[âa]ches?\b|\btasks?\b|\brevue\b|\breview\b|\bboard\b").is_match(&whole);
     let command_shown = all.iter().any(|(s, _)| command(s) || key_named(s));
-    // Read without what only describes the human's part, a rule or a fix (described.rs): a closed list of forms.
-    all.iter().filter(|(s, q)| asks(&after_yours_left_out(&own_step_left_out(&super::described::left_out(s), *q)), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
+    // Read without what only describes the human's part, a rule or a fix (described.rs): a closed list of forms; and
+    // without a verb of the board said of a business behaviour, not of a task (business_use.rs).
+    all.iter().filter(|(s, q)| asks(&after_yours_left_out(&own_step_left_out(&super::described::left_out(&super::business_use::left_out(s)), *q)), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
 }
 /// The sentence for which this message is held back: one that asks the human for an action of the board, unless every
 /// task it is about is one only Jean can act on now, by its state (jeans_own.rs): that ask is Jean's to answer. Each
@@ -70,7 +71,7 @@ fn still_yours(rest: &str) -> bool {
     key_named(rest) || rest.split(',').skip(1).any(board_order) || crate::re!(r"\btu\b|\btoi\b|\byou\b|\b\w+-(?:la|le|les|moi|z)\b|\b[àa] (?:approuver|valider|relancer|renvoyer|fusionner|terminer|r[ée]essayer)\b|il te fau|de ta part|[àa] toi\b").is_match(rest)
 }
 /// What is at stake beyond the board: a real decision of the human's.
-fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/message|factur|devis|€|euros?\b|secret|\broot\b|r[èe]gle(?:s)? m[ée]tier|business rule|third part|undone|money|co[ûu]t").is_match(s) }
+fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/message|factur|devis|€|euros?\b|secret|\broot\b|r[èe]gle(?:s)? m[ée]tier|business rule|engagement|commitment|third part|undone|money|co[ûu]t").is_match(s) }
 /// `about_task`: the message names a task (its id, the task, its review, the board); `command_shown`: it writes out a
 /// board command, which a sentence may point at ("run this command").
 fn asks(s: &str, question: bool, about_task: bool, command_shown: bool) -> bool {

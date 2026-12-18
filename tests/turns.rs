@@ -15,6 +15,8 @@ mod codex_turn;
 /// A coordinator acts instead of asking the human for an action of the board, under approve.coordinator yes.
 mod coordinator_guard;
 mod coordinator_guard_props;
+/// A verb of the board said of a business rule asks nothing.
+mod coordinator_guard_business;
 /// The board's own half of it: what it shows and what it types in.
 mod coordinator_held;
 /// It lets through what only Jean can give, and the answer to Jean's own request.
