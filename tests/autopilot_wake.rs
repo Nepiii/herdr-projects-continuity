@@ -23,6 +23,8 @@ fn own_task(co: &Co, w: &World, title: &str) -> String {
 }
 
 mod all;
+/// A task that stays stuck wakes it once for each state (DEMO-184).
+mod stuck_once;
 /// A task that waits for approval wakes its repo's coordinator at once, once per wait, autopilot on or off.
 mod approval;
 mod all_more;

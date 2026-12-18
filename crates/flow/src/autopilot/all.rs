@@ -62,6 +62,7 @@ pub fn retries(ap: &Obj, id: &str) -> i64 { task_rec(ap, id).map(|r| r.i("retrie
 /// before the board looks is a new need (events.rs).
 pub fn count_retry(ap: &mut Obj, id: &str) {
     if on() { if let Some(seen) = ap.get_mut("seen").and_then(|s| s.get_mut(id)).and_then(|m| m.as_array_mut()) { seen.retain(|m| !m.as_str().unwrap_or("").starts_with("stuck")); } }
+    super::stuck_once::forget(ap, id); // a retry: the same state after it is a new one
     if task_rec(ap, id).is_some() { return with_task(ap, id, |r| { let n = r.i("retries") + 1; r.put("retries", n); }); }
     let n = retries(ap, id) + 1;
     looked(ap, id, "retries", json!(n));

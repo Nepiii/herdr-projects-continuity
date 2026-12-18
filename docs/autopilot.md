@@ -116,10 +116,20 @@ It has three kinds of reason:
 - **Its timer**, `autopilot.every`, counted from the end of its last wake (or its last look that found nothing new).
   Missed ticks are not caught up.
 - **Board events** in its area, `autopilot.when`: `done` (a task was merged or done), `stuck` (a task it may look after
-  starts to need looking after: once, not again while it stays so), `added` (a task was added by anyone but this
+  starts to need looking after: once for each state, see below), `added` (a task was added by anyone but this
   coordinator), `approval` (a task in its area starts to wait for approval, risky or not). Only what happens after it
   was turned on counts, and each fires once.
 - **Being turned on.**
+
+**A stuck task wakes it once for each state.** What the task was when it woke it is kept: its need, its stage, its
+failure, and the last time someone acted on it. The same again wakes nothing, even when the board started it again in
+between and it failed the same way (a program that ends before it takes its instructions, told again every few
+minutes). It wakes it again when its stage or its error changes, when someone acts on it (a board command or key on that
+task: `tell`, `retry`, `approve`, `finish`, …), or after it went on (checking, review, approval, merge, done).
+A wake for a task that failed, asks or is blocked, whose turn ends with no command on that task, leaves it to you: one
+only you may unblock (its retries used, a risk point of yours, its tokens, a plan or a pick: `who-speaks.md`) is told
+once to `board.notify`'s command (`HERDR_PROJECTS_EVENT` `bloquée sans suite`, with its title and why it is
+held); any other ends its status line with `the … coordinator woke for it and did nothing: yours now`.
 
 **The free look.** Before a timer wake, the board looks for itself, at no cost: no model, no tokens. Only if something
 changed since its last wake ended does the timer wake it: the tasks in its area and their stages, its goal and settings,

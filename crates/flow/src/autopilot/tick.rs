@@ -50,7 +50,9 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
     // A coordinator that asks before it acts would wait at a permission prompt: it shows `needs you`, and sleeps.
     let ask_first = words(co, "coordinator.access") == "ask";
     let mut kick = false;
-    let _ = change(co, |ap, c| {
+    // Tasks its wake's turn left to the human (stuck_once.rs): told once the record is written.
+    let mut left: Vec<String> = vec![];
+    let after_all = change(co, |ap, c| {
         if !ap.b("on") { return false; }
         roll(ap, now);
         // The machine's clock was set back: nothing waits for a time that will not come for hours.
@@ -76,7 +78,7 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
             if *rest && !seq.is_null() && mark.i("run") == c.i("startedAt") && *seq != *mark.at("seq") && c.b("typedId") && c.s("typedId") != ap.s("seenId") {
                 let typed = ap.at("wake").b("typedAt");
                 ended_at(ap, c, typed);
-                if typed { judge(ap, true); ap.put("wake", Value::Null); }
+                if typed { judge(ap, true); let w = ap.at("wake").clone(); left = super::stuck_once::answered(ap, &w); ap.put("wake", Value::Null); }
             }
         }
         // 15 minutes on: a typed wake whose turn has not ended, or one still held in the queue, is unanswered.
@@ -135,4 +137,6 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
         true
     });
     if kick { crate::coordinator::requests::kick(co); }
+    super::stuck_once::tell(co, &left);
+    if let Ok(ap) = after_all { if ap.b("on") { super::stuck_once::keep_marked(co, &ap, board); } }
 }
