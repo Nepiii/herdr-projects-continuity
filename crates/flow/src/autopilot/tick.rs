@@ -52,7 +52,7 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
     let mut kick = false;
     // Tasks its wake's turn left to the human (stuck_once.rs): told once the record is written.
     let mut left: Vec<String> = vec![];
-    let after_all = change(co, |ap, c| {
+    let _ = change(co, |ap, c| {
         if !ap.b("on") { return false; }
         roll(ap, now);
         // The machine's clock was set back: nothing waits for a time that will not come for hours.
@@ -138,5 +138,4 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
     });
     if kick { crate::coordinator::requests::kick(co); }
     super::stuck_once::tell(co, &left);
-    if let Ok(ap) = after_all { if ap.b("on") { super::stuck_once::keep_marked(co, &ap, board); } }
 }

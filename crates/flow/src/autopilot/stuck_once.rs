@@ -4,8 +4,8 @@
 //! instructions, told again every few minutes). It wakes again when its state or its error changes, when someone acts on
 //! it (a board command or key on it writes that time in its folder, a retry counted forgets it: all.rs), or once it went on (checking,
 //! review, approval, merge, done). A wake whose turn ends with no command on the task leaves it there: the human hears of
-//! it once, by `board.notify`, when it is one only they may unblock (coordinator/jeans_own.rs); else its status line says
-//! it is theirs now.
+//! it once, by `board.notify`, when it is one only they may unblock (coordinator/jeans_own.rs); else its row says
+//! it is theirs now, beside its own words.
 use crate::clock::now;
 use crate::coordinator::co::Co;
 use crate::json::*;
@@ -55,6 +55,8 @@ pub fn went_on(ap: &mut Obj, t: &Obj) {
 pub fn acted(id: &str) {
     let dir = crate::store::files::dir_of(id);
     if dir.is_dir() { let _ = std::fs::write(dir.join(ACTED), now().to_string()); }
+    // Its row no longer says it is left to the human.
+    if get(id).is_some_and(|t| t.has(LEFT)) { let _ = update(id, |t| { t.del(LEFT); Ok(Change::Write) }); }
 }
 /// When someone last acted on it (0: never).
 pub fn acted_at(id: &str) -> i64 { crate::store::files::read_text(&crate::store::files::dir_of(id).join(ACTED)).and_then(|s| s.trim().parse().ok()).unwrap_or(0) }
@@ -83,7 +85,7 @@ fn why_held(t: &Obj) -> String { let f = t.at("failure").s("title"); crate::stor
 /// The words its status line ends with once it is left to the human.
 pub fn left_words(co: &Co) -> String { format!("the {} woke for it and did nothing: yours now", co.name()) }
 /// Each task left to the human: one only they may unblock is told by `board.notify`'s command (not the bell, nor
-/// `none`); any other says so on its status line.
+/// `none`); any other says so on its row.
 pub fn tell(co: &Co, ids: &[String]) {
     for id in ids {
         let Some(t) = get(id) else { continue };
@@ -97,24 +99,20 @@ pub fn tell(co: &Co, ids: &[String]) {
         mark(co, id);
     }
 }
-/// Its status line says it is the human's now.
+/// Its row says it is the human's now (`leftToYou`, read by shown/row_says.rs), while it stays at that stage with that
+/// failure: kept beside its own words, which its question and its flows own.
 fn mark(co: &Co, id: &str) {
     let words = left_words(co);
     let _ = update(id, |t| {
-        if t.s("msg").ends_with(&words) { return Ok(Change::Keep); }
-        let msg = if t.s("msg").is_empty() { words.clone() } else { format!("{} · {words}", t.s("msg")) };
-        t.put("msg", msg);
+        let lt = json!({ "words": words, "stage": t.at("stage"), "title": t.at("failure").at("title") });
+        if t.at(LEFT) == &lt { return Ok(Change::Keep); }
+        t.put(LEFT, lt);
         Ok(Change::Write)
     });
 }
-/// A task left to the human whose status line was written again (the board's own start that failed the same way): it
-/// says so again, while it stays in that state.
-pub fn keep_marked(co: &Co, ap: &Obj, board: &[Obj]) {
-    let words = left_words(co);
-    for (id, s) in ap.o("said").cloned().unwrap_or_default().iter().filter(|(_, s)| s.b("left")) {
-        let Some(t) = board.iter().find(|t| t.s("id") == id.as_str()) else { continue };
-        let need = s.s("state").split('|').next().unwrap_or("");
-        if t.s("msg").ends_with(&words) || state_of(need, t) != s.s("state") || crate::coordinator::jeans_own::why(t).is_some() { continue; }
-        mark(co, id);
-    }
+const LEFT: &str = "leftToYou";
+/// What its row adds once it is left to the human: only while it is still where it was left.
+pub fn row_words(r: &Obj) -> Option<String> {
+    let lt = r.at(LEFT);
+    (lt.is_object() && !r.b("archivedAt") && lt.at("stage") == r.at("stage") && lt.at("title") == r.at("failure").at("title")).then(|| lt.t("words"))
 }

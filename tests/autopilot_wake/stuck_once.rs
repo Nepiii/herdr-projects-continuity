@@ -1,7 +1,7 @@
 //! A task that stays stuck wakes its coordinator once for each state (autopilot/stuck_once.rs). DEMO-184 (16/12/2026):
 //! its agent's program ended before it took its instructions; the board told it again every few minutes, it failed the
 //! same way each time, and each time woke the coordinator, 71 times, answered `still stuck, I leave it`. Replayed here:
-//! one wake for that state, none after an answer with nothing done (its status line says it is the human's, or, one only
+//! one wake for that state, none after an answer with nothing done (its row says it is the human's, or, one only
 //! the human may unblock, `board.notify` hears of it once), and a new state or someone acting on it wakes it again.
 use super::{last_prompt, on_and_quiet};
 use crate::common;
@@ -48,9 +48,10 @@ fn demo_184_told_again_and_failing_the_same_way_wakes_it_once_and_its_status_lin
     // A day of the board telling it again, every 15 minutes, failing the same way: no wake.
     for _ in 0..96 { told_again(&w, &id); }
     assert_eq!(prompts_of(&w, &co).len(), n, "{:?}", prompts_of(&w, &co));
-    // Its wake was answered with nothing done on the board: its status line says it is yours, also once written again.
+    // Its wake was answered with nothing done on the board: its row says it is yours, beside its own words.
     let t = task(&id);
-    assert!(t.s("msg").starts_with("Not started") && t.s("msg").ends_with(&sw::autopilot::stuck_once::left_words(&co)), "{}", t.s("msg"));
+    assert!(t.s("msg").starts_with("Not started"), "{}", t.s("msg"));
+    assert!(sw::shown::row_says::sentence(&t).text().ends_with(&sw::autopilot::stuck_once::left_words(&co)), "{}", sw::shown::row_says::sentence(&t).text());
 }
 
 #[test]
@@ -90,7 +91,7 @@ fn a_wake_its_coordinator_acted_on_leaves_nothing_to_you_and_its_next_failure_wa
     minutes(1);
     sw::autopilot::stuck_once::acted(&id);
     tick(&w); tick(&w);
-    assert!(!task(&id).s("msg").contains(&sw::autopilot::stuck_once::left_words(&co)), "{}", task(&id).s("msg"));
+    assert!(!sw::shown::row_says::sentence(&task(&id)).text().contains("did nothing"));
     let n = prompts_of(&w, &co).len();
     told_again(&w, &id);
     assert_eq!(prompts_of(&w, &co).len(), n + 1, "it acted: the same failure after that is a new one");
@@ -103,6 +104,7 @@ fn one_only_you_may_unblock_answered_with_nothing_done_is_told_to_board_notify_o
     let (co, id) = demo_184(&w, "1");
     // Its retry used (autopilot.retries 1), it fails again: the wake says so, and the task is yours now.
     sw::autopilot::record::change(&co, |ap, _| { sw::autopilot::all::count_retry(ap, &id); true }).unwrap();
+    sw::autopilot::stuck_once::acted(&id); // as its retry command does
     sw::store::tasks::set(&id, json!({ "stage": "working", "msg": "", "failure": null })).unwrap(); minutes(11); tick(&w);
     not_started(&id, NOT_STARTED);
     tick(&w);
@@ -123,5 +125,30 @@ fn one_only_you_may_unblock_answered_with_nothing_done_is_told_to_board_notify_o
     let n = prompts_of(&w, &co).len();
     for _ in 0..8 { told_again(&w, &id); minutes(1); assert!(told().is_empty()); }
     assert_eq!(prompts_of(&w, &co).len(), n);
-    assert!(!task(&id).s("msg").contains(&sw::autopilot::stuck_once::left_words(&co)));
+    assert!(!sw::shown::row_says::sentence(&task(&id)).text().contains("did nothing"));
+}
+
+#[test]
+fn a_question_left_to_you_keeps_its_decision_on_the_board_and_its_row_says_it_is_yours() {
+    let w = pilot_world();
+    ok(&["set", "approve.coordinator", "yes"]);
+    let co = proj(&w);
+    let mut a = QUIET.to_vec(); a.extend_from_slice(&["--autopilot.retries", "2"]);
+    on_and_quiet(&w, &co, &a);
+    let id = w.add("Yours");
+    minutes(2); tick(&w);
+    let q = "Which draft should I use?";
+    sw::store::tasks::set(&id, json!({ "stage": "asks", "kind": "question", "msg": q, "question": { "text": q, "msg": q, "motif": "regle-metier", "pourquoi": ["Both are ready."] }, "suggest": { "text": "The second one.", "msg": q } })).unwrap();
+    minutes(2); tick(&w);
+    assert_eq!(last_prompt(&w, &co), format!("Autopilot: {} has a question", short(&id)));
+    // Its turn ends with nothing done on the task.
+    minutes(1); tick(&w); tick(&w);
+    let t = task(&id);
+    assert_eq!(t.s("msg"), q, "its words stay its question's");
+    assert!(sw::actions::blocked::active(&t).is_some(), "its decision still shows");
+    let said = sw::shown::row_says::sentence(&t).text();
+    assert!(said.contains(&sw::autopilot::stuck_once::left_words(&co)), "{said}");
+    // Someone acts on it: its row no longer says so.
+    sw::autopilot::stuck_once::acted(&id);
+    assert!(!sw::shown::row_says::sentence(&task(&id)).text().contains("did nothing"));
 }

@@ -129,7 +129,8 @@ task: `tell`, `retry`, `approve`, `finish`, …), or after it went on (checking,
 A wake for a task that failed, asks or is blocked, whose turn ends with no command on that task, leaves it to you: one
 only you may unblock (its retries used, a risk point of yours, its tokens, a plan or a pick: `who-speaks.md`) is told
 once to `board.notify`'s command (`HERDR_PROJECTS_EVENT` `bloquée sans suite`, with its title and why it is
-held); any other ends its status line with `the … coordinator woke for it and did nothing: yours now`.
+held); any other's row adds `the … coordinator woke for it and did nothing: yours now` after its own words (its question
+and its decision stay as they are), until it changes or someone acts on it.
 
 **The free look.** Before a timer wake, the board looks for itself, at no cost: no model, no tokens. Only if something
 changed since its last wake ended does the timer wake it: the tasks in its area and their stages, its goal and settings,
