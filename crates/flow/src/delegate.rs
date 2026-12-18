@@ -3,6 +3,7 @@
 //! in delegate/: where a worktree starts, the rules and the first prompt, what it may write in the board's folder, starting the program, the jobs, and reopening a finished task in its conversation.
 pub mod codex_guard;
 pub mod config_lock;
+pub mod fresh;
 pub mod from;
 pub mod jobs;
 pub mod launch;

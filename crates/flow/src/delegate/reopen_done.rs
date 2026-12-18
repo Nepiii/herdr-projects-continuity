@@ -22,8 +22,8 @@ use std::path::{Path, PathBuf};
 pub const KEPT_FIRST: [&str; 7] = ["msg", "kind", "summary", "chatRun", "researchRun", "archivedAt", "said"];
 /// What a reopened task had before, put back when the chat ends (its conversation and its folder, `GOES_ON`, only for
 /// one archived before it was through: its work goes on in them).
-pub const KEPT: [&str; 22] = ["worktree", "review", "requireApproval", "stage", "msg", "kind", "since", "summary", "chatRun", "researchRun", "researchOpen", "archivedAt", "tidy", "said", "turnOpen", "turnBy", "armedAt", "expectedWake", "failure", "mergeIntent", "session", "transcript"];
-pub const GOES_ON: [&str; 3] = ["session", "transcript", "worktree"];
+pub const KEPT: [&str; 23] = ["worktree", "review", "requireApproval", "stage", "msg", "kind", "since", "summary", "chatRun", "researchRun", "researchOpen", "archivedAt", "tidy", "said", "turnOpen", "turnBy", "armedAt", "expectedWake", "failure", "mergeIntent", "session", "resumedFrom", "transcript"];
+pub const GOES_ON: [&str; 4] = ["session", "resumedFrom", "transcript", "worktree"];
 /// The row of a reopened task until its agent's first stop.
 pub const WAITS: &str = "Reopened in its conversation: your turn";
 

@@ -20,9 +20,9 @@ use crate::store::tasks::{find, get, Task};
 use std::collections::HashMap;
 
 /// What a delegation says about waiting: the tasks named with `--after` (None: what the task had; an empty list or
-/// `none`: nothing), and `--now`: start it without waiting.
+/// `none`: nothing), and `--now`: start it without waiting. `fresh` (`--fresh`): its agent in a new conversation.
 #[derive(Default, Clone, Debug)]
-pub struct Wait { pub after: Option<Vec<String>>, pub now: bool }
+pub struct Wait { pub after: Option<Vec<String>>, pub now: bool, pub fresh: bool }
 /// The stage of a delegated task that waits for others. It holds no slot and nothing runs for it.
 pub const STAGE: &str = "after";
 

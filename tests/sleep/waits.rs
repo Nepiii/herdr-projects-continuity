@@ -50,7 +50,7 @@ fn a_task_that_goes_on_after_another_sleeps_meanwhile_and_wakes_when_that_one_is
     let (id, _) = super::waiting(&w, "question");
     let first = w.add("Comes first");
     // delegated again to go on once the other is done: its agent from the round before is kept meanwhile
-    sw::actions::start::delegate_with(&id, vec![], sw::after::Wait { after: Some(vec![first.clone()]), now: false }).unwrap();
+    sw::actions::start::delegate_with(&id, vec![], sw::after::Wait { after: Some(vec![first.clone()]), ..Default::default() }).unwrap();
     assert_eq!(task(&id).s("stage"), sw::after::STAGE);
     asleep(&w, &id);
     sw::store::tasks::update(&first, |t| { t.put("stage", "done"); Ok(sw::store::tasks::Change::Write) }).unwrap();

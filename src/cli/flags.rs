@@ -8,7 +8,7 @@ use crate::store::settings_list::SETTINGS;
 
 /// Positional arguments, flags (`--flag value`, `--flag` true, `--no-flag` false), and each flag as it was typed.
 pub struct Args { pub pos: Vec<String>, pub flags: Obj, pub typed: Obj }
-const BOOL: [&str; 20] = ["json", "archived", "all", "done", "delegate", "force", "help", "skill", "research", "chat", "proposition", "choix", "every-repo", "anyway", "now", "clear", "machine", "main-coordinator", "machine-coordinator", "pinned"];
+const BOOL: [&str; 21] = ["json", "archived", "all", "done", "delegate", "force", "help", "skill", "research", "chat", "proposition", "choix", "every-repo", "anyway", "now", "fresh", "clear", "machine", "main-coordinator", "machine-coordinator", "pinned"];
 pub fn parse(argv: &[String]) -> Args {
     let (mut pos, mut flags, mut typed) = (vec![], Obj::new(), Obj::new());
     let mut pourquoi = Vec::new();
@@ -65,11 +65,12 @@ fn takes(cmd: &str, sub: &str) -> Option<Takes> {
         "list" | "ls" => f(LIST),
         "report" => f(&["state", "kind", "motif", "msg", "suggest", "title", "progress", "eta", "desc", "repo", "choix", "question", "option", "pourquoi", "preuve", "commit"]),
         "choix" => f(&[]),
-        "describe" | "rename" | "tell" | "stop" | "start" | "pick" | "review" | "retry" | "fix" | "finish" | "details" | "clear" => f(&[]),
+        "describe" | "rename" | "tell" | "stop" | "start" | "pick" | "review" | "fix" | "finish" | "details" | "clear" => f(&[]),
+        "retry" => f(&["fresh"]),
         "pin" | "unpin" => f(&["on"]),
         "restore" | "unarchive" => f(&["repo", "on"]),
         "archive" => f(&["done", "repo", "on"]),
-        "delegate" => s(&["research", "chat", "after", "now"]),
+        "delegate" => s(&["research", "chat", "after", "now", "fresh"]),
         "after" => f(&["clear"]),
         "approve" => f(&["anyway", "why"]),
         "set" | "unset" | "show" => f(WHERE),

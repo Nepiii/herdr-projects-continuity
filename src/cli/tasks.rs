@@ -152,7 +152,7 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
         "delegate" => {
             let (mut settings, research) = pick_choices(flags);
             if let Some(r) = research { settings.push(("research.only".into(), json!(r))); }
-            let wait = crate::after::Wait { after: flag("after").map(|r| crate::after::refs_of(&r)), now: flags.b("now") };
+            let wait = crate::after::Wait { after: flag("after").map(|r| crate::after::refs_of(&r)), now: flags.b("now"), fresh: flags.b("fresh") };
             let t = start::delegate_with(&need(1, "an id")?, settings, wait)?;
             let how = if let Some(w) = crate::after::waiting_words(&t) { format!("delegated, it {w}") }
                 else if t.s("stage") == "attempts" { format!("started, {} attempts at once ({})", t.arr("attempts").len(), t.arr("attempts").iter().map(|x| format!("{} {}", x.s("letter"), x.s("agent"))).collect::<Vec<_>>().join(", ")) }
@@ -170,6 +170,7 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
         "pick" => said(crate::attempts::settle::pick(&need(1, "an id")?, &pos.get(2).cloned().unwrap_or_default())?),
         "approve" => said(finish_line::approve_with(&need(1, "an id")?, None, flags.at("anyway") == &json!(true), flags.s("why"))?),
         "review" => said(finish_line::send_review(&need(1, "an id")?)?),
+        "retry" if flags.b("fresh") => said(crate::actions::fresh::retry_fresh(&need(1, "an id")?)?), // a new conversation (actions/fresh.rs)
         "retry" => said(finish_line::send_error_noted(&need(1, "an id")?, &rest(2))?),
         // A task whose after-merge step failed or waits for your OK: it runs again (land/then/again.rs).
         "merge-then" => said(crate::land::then::again::merge_then(&need(1, "an id")?)?),
