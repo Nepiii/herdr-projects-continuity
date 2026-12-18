@@ -115,7 +115,7 @@ fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>, settle: b
         if plan::open(t) { t.obj_mut("plan").put("mode", boxed); } // in the mount: started again after the yes (plan/build.rs)
         if t.at("failure").s("stage") == "send" { t.put("failure", Value::Null); }
         // The conversation it resumes, for a resume that ends before its text (delegate/fresh.rs); a new one is fresh.
-        match resume { Some(r) => t.put("resumedFrom", r), None => { t.del("resumedFrom"); t.del("freshPending"); } }
+        match resume { Some(r) => t.put("resumedFrom", r), None => { if !t.b("freshPending") { t.del("freshWaited"); } t.del("resumedFrom"); t.del("freshPending"); } }
         let s = session.clone().map(Value::String).unwrap_or(Value::Null);
         if s != *t.at("session") && !(s.is_null() && t.s("session").is_empty()) {
             t.put("session", s); t.put("transcript", Value::Null);

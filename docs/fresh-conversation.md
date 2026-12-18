@@ -8,7 +8,9 @@ outside it.
 ## Asking for it
 
 - `herdr-projects retry <id> --fresh`: the task's agent is started again in a new conversation. A program still in its
-  pane is ended first. Not for a task that is done, queued or never had an agent (delegate it).
+  pane is ended first. Not for a task that is done, queued or never had an agent (delegate it), nor for one that is
+  merging or waits for GitHub's automatic merge (reply to its agent to cancel that first). An approval to merge given
+  for the old work is taken back: the new work asks for it again.
 - `herdr-projects delegate <id> --fresh`: the same for a task you delegate again (stopped, failed).
 
 The task forgets its conversation (`session`); the next start makes a new one, never `--resume`.
@@ -19,7 +21,8 @@ The task forgets its conversation (`session`); the next start makes a new one, n
 2. Where the work stands: the branch's commits since it started, what is not committed, its pull request, its last
    review, its last failure (not the "not started" one), and the agent's last message.
 3. What waits: the text the old conversation never took, then anything else waiting for it. With nothing waiting, it is
-   told to continue from the state of the branch.
+   told to continue from the state of the branch. When a new conversation's own first message is never taken either,
+   what it handed on goes to the next one, never the old first message itself.
 
 ## By itself
 

@@ -18,6 +18,8 @@ pub fn retry_fresh(id: &str) -> Res<Said> {
     if !flow::task::is_agent_task(&cur) { crate::fail!("{cid} has no agent to start in a new conversation."); }
     if !cur.b("startedAgentAt") { crate::fail!("No agent has been on {cid} yet: delegate it."); }
     if ["done", "queued", "starting", "setup", crate::after::STAGE].contains(&cur.s("stage")) { crate::fail!("{cid} is {}: nothing to start again. Delegate it with --fresh instead.", cur.s("stage")); }
+    // An armed merge is cancelled by a reply first (as delegate asks): the new conversation never runs beside it.
+    if cur.b("autoMerge") || cur.s("stage") == "merging" { crate::fail!("{cid} is merging, or waits for GitHub's automatic merge. Reply to its agent to cancel that first."); }
     flow::live::assert_live(&cur)?;
     let t = update(&cid, |t| {
         if runner_alive(t) { crate::fail!("{cid} is busy. Try again in a moment."); }

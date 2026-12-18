@@ -117,3 +117,57 @@ fn two_resumes_in_a_row_that_end_before_their_text_start_a_new_conversation_by_t
     assert!(f.b("auto") && f.s("session") == old && f.s("why").contains("ended 2 times in a row before it took its text"), "{f}");
     assert!(task(&id).at("resumeEnded").is_null());
 }
+
+#[test]
+fn retry_fresh_refuses_a_task_whose_merge_is_armed_and_takes_back_the_approval_to_merge() {
+    let (_w, id) = at_work("Fresh merge");
+    sw::store::tasks::patch(&id, |t| { t.put("stage", "merging"); t.put("autoMerge", true); t.put("mergeIntent", json!({ "approvedAt": 1 })); }).unwrap();
+    let e = sw::actions::fresh::retry_fresh(&id).err().expect("refused while its merge is armed");
+    assert!(e.msg.contains("merge"), "{}", e.msg);
+    assert_eq!((task(&id).t("stage"), task(&id).b("autoMerge")), ("merging".into(), true));
+    sw::store::tasks::patch(&id, |t| { t.put("stage", "approval"); t.put("autoMerge", false); }).unwrap();
+    sw::actions::fresh::retry_fresh(&id).unwrap();
+    let t = task(&id);
+    assert!(t.at("mergeIntent").is_null() && t.b("requireApproval") && t.s("stage") == "working", "{t:?}");
+}
+
+#[test]
+fn a_second_fresh_start_hands_on_what_the_first_one_never_took() {
+    let (w, id) = at_work("Fresh twice");
+    let old = task(&id).t("session");
+    ends_with_words(&w, &id, "WORDS IT NEVER TOOK");
+    // The new conversation's program ends before it takes its first message: retry --fresh again.
+    w.patch(|s| s["swallow"] = json!(1));
+    sw::actions::fresh::retry_fresh(&id).unwrap();
+    drain();
+    assert!(task(&id).at("sent").b("first"));
+    exits(&w);
+    for _ in 0..3 { pass(&w); }
+    assert_eq!((task(&id).t("stage"), task(&id).at("unsent").b("first")), ("failed".into(), true));
+    let mid = task(&id).t("session");
+    sw::actions::fresh::retry_fresh(&id).unwrap();
+    settle(&id);
+    assert_fresh_first_message(&w, &id, &mid, "WORDS IT NEVER TOOK");
+    assert_ne!(task(&id).t("session"), old);
+    let first = the_agent(&w, &id).arr("prompts").last().map(text).unwrap_or_default();
+    assert_eq!(first.matches("could not be resumed").count(), 1, "the old first message is not nested in the new one:\n{first}");
+}
+
+#[test]
+fn a_fresh_start_after_a_first_start_that_never_took_its_text_hands_on_the_messages_that_went_with_it() {
+    let (w, id) = at_work("Fresh after first");
+    // Its program is started anew with a message from its inbox in its first prompt, and ends before it takes it.
+    sw::store::inbox::queue_text(&id, "FROM THE INBOX", Default::default()).unwrap();
+    sw::store::tasks::patch(&id, |t| { t.put("session", serde_json::Value::Null); }).unwrap();
+    w.patch(|s| { s["swallow"] = json!(1); for p in s["panes"].as_array_mut().unwrap() { p["agent"] = serde_json::Value::Null; } });
+    sw::runner::spawn_runner("restart", &id, &[]);
+    drain();
+    assert!(task(&id).at("sent").b("first"), "{:?}", task(&id).at("sent"));
+    exits(&w);
+    for _ in 0..3 { pass(&w); }
+    assert!(task(&id).at("unsent").b("first"));
+    let mid = task(&id).t("session");
+    sw::actions::fresh::retry_fresh(&id).unwrap();
+    settle(&id);
+    assert_fresh_first_message(&w, &id, &mid, "FROM THE INBOX");
+}

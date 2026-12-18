@@ -27,8 +27,11 @@ pub fn mark(t: &mut Task, why: &str, auto: bool) {
 }
 
 /// Mark it, at work again, for the restart job: retry's and the board's own.
+/// An approval to merge given for the old work is taken back: the new work asks again, as a new delegation does.
 pub fn begin(t: &mut Task, why: &str, auto: bool) {
     mark(t, why, auto);
+    if t.b("mergeIntent") || t.s("stage") == "approval" { t.put("requireApproval", true); }
+    t.put("mergeIntent", Value::Null);
     crate::flow::ready::cancel(t);
     t.put("stage", "working"); t.put("msg", STARTING); t.put("since", now()); t.put("armedAt", now());
     t.put("failure", Value::Null); t.put("expectedWake", Value::Null);
@@ -42,13 +45,24 @@ pub fn prompt(t: &Task, waiting: &[String]) -> String {
         .into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
 
-/// What waits for the new conversation: the text the old one never took (unless it was the first prompt, which the new
-/// one gets anew), then what waited in the inbox.
+/// What waits for the new conversation: the text the old one never took, then what waited in the inbox. Of a first
+/// message never taken, only what went with it: what a new conversation's own first message handed on (`freshWaited`),
+/// or the messages after a first start's prompt. The task's part is in the new first message anyway.
 pub fn pending(t: &Task, waiting: &[String]) -> Vec<String> {
     let u = t.at("unsent");
-    let mut all = if u.is_object() && !u.b("first") { vec![u.t("text")] } else { vec![] };
+    let mut all: Vec<String> = if !u.is_object() { vec![] } else if !u.b("first") { vec![u.t("text")] }
+        else if t.at("freshWaited").is_array() { t.arr("freshWaited").iter().map(|v| v.as_str().unwrap_or("").to_string()).filter(|s| !s.is_empty()).collect() }
+        else { u.s("text").strip_prefix(super::rules::first_prompt(t).as_str()).map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).into_iter().collect() };
     all.extend(waiting.iter().cloned());
     all
+}
+
+/// The first message of a new conversation, what it hands on noted (`freshWaited`) for a next one if it is never taken.
+pub fn first_message(g: &mut crate::runner::Guard, t: &Task, waiting: &[String]) -> crate::err::Res<String> {
+    let all = pending(t, waiting);
+    let p = prompt(t, &all);
+    g.set(|t| { t.put("freshWaited", json!(all)); })?;
+    Ok(p)
 }
 
 /// Where the work stands: the branch's commits, what is not committed, its pull request, its last review or failure,

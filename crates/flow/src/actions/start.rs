@@ -50,6 +50,7 @@ const FRESH: &[&str] = &[
     "session",
     "freshStart",
     "freshPending",
+    "freshWaited",
     "resumedFrom",
     "resumeEnded",
     "said",

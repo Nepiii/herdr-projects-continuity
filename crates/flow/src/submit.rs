@@ -166,7 +166,7 @@ pub fn check_sent(id: &str, a: Option<&Value>, api: &Herdr) {
     let m = t.at("sent").clone();
     if !m.is_object() { return unconfirmed::check(&t, a, api); }
     let mine = |c: &Task| give_up::mine(c, "sent", &m);
-    let clear = || { let _ = update_wait(id, 10000, |c| { if !mine(c) { return Ok(Change::Keep); } c.put("sent", Value::Null); c.del("resumeEnded"); Ok(Change::Write) }); };
+    let clear = || { let _ = update_wait(id, 10000, |c| { if !mine(c) { return Ok(Change::Keep); } c.put("sent", Value::Null); c.del("resumeEnded"); c.del("freshWaited"); Ok(Change::Write) }); };
     if t.s("stage") != "working" { return clear(); } // stopped, or taken over by a step of the finish line
     let said = || said_of(&t, &m);
     // The board says "not started" instead of showing work that is not going on, with what the pane shows; the text is

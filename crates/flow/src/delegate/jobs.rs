@@ -172,7 +172,7 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     if !t.b("startedAgentAt") && !t.at("plan").is_object() { t = plan::build::begin(g, t, &api)?; } // the work starts with a plan, where `plan.approve` says so
     let waiting: Vec<String> = take_text(id)?.iter().map(|m| m.t("text")).collect();
     let turned = if t.b("startedAgentAt") { turned_words(&t) } else { String::new() };
-    let (resume, prompt) = if t.b("freshPending") { (None, super::fresh::prompt(&t, &super::fresh::pending(&t, &waiting))) } else if t.b("startedAgentAt") { again_prompt(&t, &[turned].into_iter().filter(|s| !s.is_empty()).chain(waiting.iter().cloned()).collect::<Vec<_>>()) }
+    let (resume, prompt) = if t.b("freshPending") { (None, super::fresh::first_message(g, &t, &waiting)?) } else if t.b("startedAgentAt") { again_prompt(&t, &[turned].into_iter().filter(|s| !s.is_empty()).chain(waiting.iter().cloned()).collect::<Vec<_>>()) }
         else { (None, std::iter::once(first_prompt(&t)).chain(waiting.iter().cloned()).collect::<Vec<_>>().join("\n\n")) };
     if let Err(e) = start_agent(id, g, &prompt, resume.as_deref()) { if !waiting.is_empty() { untake_text(id, waiting.len())?; } return Err(e); }
     if t.b("researchTurned") || t.b("chatTurned") { g.set(|t| { t.del("researchTurned"); t.del("chatTurned"); })?; }
@@ -219,7 +219,7 @@ fn restart_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     // A start that was asked for and never got as far as its agent (its setup failed): this is that start.
     if t.b("researchOpen") { let mut refusal = None; t = g.set(|t| { if let Err(e) = r::starts_as(t) { refusal = Some(e); } })?; if let Some(e) = refusal { return Err(e); } }
     let waiting: Vec<String> = take_text(id)?.iter().map(|m| m.t("text")).collect();
-    let (resume, prompt) = if t.b("freshPending") { (None, super::fresh::prompt(&t, &super::fresh::pending(&t, &waiting))) } else if t.b("unsent") { unsent_prompt(&t, &waiting) } else { again_prompt(&t, &waiting) };
+    let (resume, prompt) = if t.b("freshPending") { (None, super::fresh::first_message(g, &t, &waiting)?) } else if t.b("unsent") { unsent_prompt(&t, &waiting) } else { again_prompt(&t, &waiting) };
     if let Err(e) = start_agent(id, g, &prompt, resume.as_deref()) { if !waiting.is_empty() { untake_text(id, waiting.len())?; } return Err(e); }
     Ok(())
 }
