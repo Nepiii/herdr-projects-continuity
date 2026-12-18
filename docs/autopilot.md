@@ -122,7 +122,7 @@ It has three kinds of reason:
 - **Being turned on.**
 
 **A stuck task wakes it once for each state.** What the task was when it woke it is kept: its need, its stage, its
-failure, and the last time someone acted on it. The same again wakes nothing, even when the board started it again in
+failure, and the last time someone acted on it (a file `acted` in its folder). The same again wakes nothing, even when the board started it again in
 between and it failed the same way (a program that ends before it takes its instructions, told again every few
 minutes). It wakes it again when its stage or its error changes, when someone acts on it (a board command or key on that
 task: `tell`, `retry`, `approve`, `finish`, …), or after it went on (checking, review, approval, merge, done).

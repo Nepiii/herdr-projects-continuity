@@ -1,8 +1,8 @@
 //! A task that needs looking after wakes a coordinator once for each state it is in (`said` in its record): what it was
-//! when it woke it (its need, stage, kind, failure and the last time someone acted on it, `actedAt`) is kept, and the same
+//! when it woke it (its need, stage, kind, failure and the last time someone acted on it, its file `acted`) is kept, and the same
 //! again wakes nothing, also after a start of the board's own in between (a program that ends before it takes its
 //! instructions, told again every few minutes). It wakes again when its state or its error changes, when someone acts on
-//! it (a board command or key on it stamps `actedAt`, a retry counted forgets it: all.rs), or once it went on (checking,
+//! it (a board command or key on it writes that time in its folder, a retry counted forgets it: all.rs), or once it went on (checking,
 //! review, approval, merge, done). A wake whose turn ends with no command on the task leaves it there: the human hears of
 //! it once, by `board.notify`, when it is one only they may unblock (coordinator/jeans_own.rs); else its status line says
 //! it is theirs now.
@@ -22,7 +22,7 @@ const LEFT_WHEN: [&str; 3] = ["failed", "asks", "blocked"];
 /// The task's state as a wake says it: two alike are one state.
 pub fn state_of(need: &str, t: &Obj) -> String {
     let f = t.at("failure");
-    format!("{need}|{}|{}|{}|{}|{}|{}|{}|{}", t.s("stage"), t.s("kind"), f.s("stage"), f.s("title"), t.b("prFailure"), t.b("mergeFailed"), t.b("syncBlocked"), t.i("actedAt"))
+    format!("{need}|{}|{}|{}|{}|{}|{}|{}|{}", t.s("stage"), t.s("kind"), f.s("stage"), f.s("title"), t.b("prFailure"), t.b("mergeFailed"), t.b("syncBlocked"), acted_at(t.s("id")))
 }
 /// Is this state not the one its last wake said?
 pub fn fresh(ap: &Obj, id: &str, state: &str) -> bool { ap.at("said").at(id).s("state") != state }
@@ -50,10 +50,15 @@ pub fn prune(ap: &mut Obj, seen: &Obj) {
 pub fn went_on(ap: &mut Obj, t: &Obj) {
     if t.b("archivedAt") || t.b("mergedAt") || ON.contains(&t.s("stage")) || super::care::over(t) { forget(ap, t.s("id")); }
 }
-/// Someone acted on this task (a board command or key on it): a stuck state of it wakes again.
+/// Someone acted on this task (a board command or key on it): a stuck state of it wakes again. Kept beside the task, in
+/// its folder, not on it: what the task is stays as its own flows wrote it.
 pub fn acted(id: &str) {
-    let _ = update(id, |t| { if t.b("archivedAt") { return Ok(Change::Keep); } t.put("actedAt", now()); Ok(Change::Write) });
+    let dir = crate::store::files::dir_of(id);
+    if dir.is_dir() { let _ = std::fs::write(dir.join(ACTED), now().to_string()); }
 }
+/// When someone last acted on it (0: never).
+pub fn acted_at(id: &str) -> i64 { crate::store::files::read_text(&crate::store::files::dir_of(id).join(ACTED)).and_then(|s| s.trim().parse().ok()).unwrap_or(0) }
+const ACTED: &str = "acted";
 /// Its wake's turn ended (`wake`: the wake as it was typed in): the tasks it woke for that nobody acted on since, still in
 /// the state it said, are left to the human, each once. Given back: those, told after the record is written (`tell`).
 pub fn answered(ap: &mut Obj, wake: &Value) -> Vec<String> {
@@ -63,7 +68,7 @@ pub fn answered(ap: &mut Obj, wake: &Value) -> Vec<String> {
         let id = r.t("task");
         let Some(t) = get(&id) else { continue };
         let said = ap.at("said").at(&id).clone();
-        if out.contains(&id) || said.b("left") || t.i("actedAt") >= at || said.s("state") != state_of(r.s("need"), &t) { continue; }
+        if out.contains(&id) || said.b("left") || acted_at(&id) >= at || said.s("state") != state_of(r.s("need"), &t) { continue; }
         let mut all = ap.o("said").cloned().unwrap_or_default();
         let mut one = said.as_object().cloned().unwrap_or_default();
         one.put("left", true);

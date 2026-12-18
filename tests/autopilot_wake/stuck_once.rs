@@ -68,7 +68,7 @@ fn a_new_error_wakes_it_again_and_so_does_someone_acting_on_it() {
     // Someone acts on it (a command of yours on it), and it fails the same way again: a new state too.
     in_pane(&w, "");
     let said = cli(&["retry", &id]).map(|r| r.1).unwrap_or_else(|e| e.msg);
-    assert!(task(&id).i("actedAt") > 0, "the command marks it acted on: {said}");
+    assert!(sw::autopilot::stuck_once::acted_at(&id) > 0, "the command marks it acted on: {said}");
     told_again(&w, &id);
     assert_eq!(prompts_of(&w, &co).len(), n + 2, "{:?}", prompts_of(&w, &co));
 }
