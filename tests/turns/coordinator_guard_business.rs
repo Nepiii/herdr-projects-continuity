@@ -36,7 +36,11 @@ fn a_question_on_a_business_rule_passes_even_with_a_verb_of_the_board_in_it() {
 #[test]
 fn the_same_verb_aimed_at_a_task_or_its_review_is_still_held_back() {
     let _w = world();
-    for m in ["Relance DEMO-192 ?", "Tu relances la revue d'DEMO-192 ?", "DEMO-192 est bloquée. Tu la relances ?", "Une seule chose : relance la revue d'DEMO-192."] {
+    for m in ["Relance DEMO-192 ?", "Tu relances la revue d'DEMO-192 ?", "DEMO-192 est bloquée. Tu la relances ?", "Une seule chose : relance la revue d'DEMO-192.",
+        // A business word near the verb, the task named a sentence before or by a pronoun (review round 1).
+        "DEMO-192 : la revue est passée. Tu fusionnes pour livrer le client ?", "DEMO-192 a échoué. Tu relances avec un message plus clair ?",
+        "DEMO-192 est prête. Tu l'approuves pour que le client l'ait vite ?", "DEMO-192 est prête. Approuve pour que le client l'ait ?",
+        "DEMO-192 est bloquée. Relance pour le client ?", "DEMO-192 : la revue a échoué. Je relance le fix pour le client ?"] {
         assert!(asks_board_action(m).is_some(), "should be held back: {m}");
     }
 }

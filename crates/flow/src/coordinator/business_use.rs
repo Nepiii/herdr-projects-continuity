@@ -18,7 +18,8 @@ pub fn left_out(s: &str) -> String {
     out
 }
 /// Is the word between `before` and `after` used for a business behaviour: no task or board target beside it, and
-/// either denied as a thing that happens ("sans relance", "aucune relance") or said of a business thing ("relance d'un client", "le camion termine").
+/// either denied as a thing that happens ("sans relance", "aucune relance") or acting on or done by a business thing, right
+/// beside it ("relance d'un client", "le camion termine").
 fn business(before: &str, after: &str) -> bool {
     // "relance-la", "approuve-le": it points at what was named before, a task as often as not.
     if after.starts_with('-') { return false; }
@@ -28,11 +29,21 @@ fn business(before: &str, after: &str) -> bool {
     let behind = clause.split_whitespace().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" ");
     if target(&ahead) || target(&behind) { return false; }
     let noun = crate::re!(r"(?:^|\s)(?:sans|aucune?|pas de|ni|without|no)\s*$").is_match(before);
-    noun || thing(&ahead) || thing(&behind)
+    noun || object(after) || subject(&behind)
 }
+/// The business thing is what the verb acts on, right after it ("relance le client", "la relance d'une facture"): one
+/// in a later part ("pour le client", "avec un message") says why or how, and the verb may still aim at a task.
+fn object(after: &str) -> bool {
+    let det = r"(?:de|d'|du|des|le|la|les|l'|un|une|au|aux|ce|cette|ces|cet|son|sa|ses|leur|leurs|the|a|an|its|their|chaque|tout|tous|toutes)";
+    let Some(c) = regex::Regex::new(&format!(r"^\s*(?:{det}\s*){{1,2}}([\w-]+)(?:\s+([\w-]+))?")).ok().and_then(|r| r.captures(after)) else { return false };
+    // The noun, or the word after an adjective before it ("le même client"), never past a word that starts a new part.
+    thing(&c[1]) || c.get(2).is_some_and(|w| !crate::re!(r"^(?:pour|avec|par|à|chez|sur|for|with|to|by)$").is_match(&c[1]) && thing(w.as_str()))
+}
+/// The business thing does it, right before the verb ("le camion termine", "le client relance").
+fn subject(behind: &str) -> bool { crate::re!(r"(?:^|\s)(?:le|la|les|l'|un|une|ce|cette|ces|son|sa|the|a|its)\s*[\w-]+\s*$").find(behind).is_some_and(|m| thing(m.as_str())) }
 /// A task or the board: a task's id, its PR, review, check, CI, agent or session, a merge, the board.
 fn target(s: &str) -> bool {
-    crate::re!(r"\b[a-z][a-z0-9]{1,5}-\d+\b|[a-z-]+/\d+\b|\bt[âa]ches?\b|\btasks?\b|\bboard\b|\bpr\b|pull request|\brevues?\b|\breviews?\b|\bchecks?\b|\bci\b|\bagents?\b|\bmerge\b|\bfusion\b|\bworkers?\b|\bsessions?\b|\bbuild\b|\bbranche\b|\bbranch\b|\bcoordinat\w*").is_match(s)
+    crate::re!(r"\b[a-z][a-z0-9]{1,5}-\d+\b|[a-z-]+/\d+\b|\bt[âa]ches?\b|\btasks?\b|\bboard\b|\bpr\b|pull request|\brevues?\b|\breviews?\b|\bchecks?\b|\bci\b|\bagents?\b|\bmerge\b|\bfusion\b|\bfix\b|\bworkers?\b|\bsessions?\b|\bbuild\b|\bbranche\b|\bbranch\b|\bcoordinat\w*").is_match(s)
 }
 /// A business thing a product acts on or about: a customer, an alert, a message, a truck…
 fn thing(s: &str) -> bool {
