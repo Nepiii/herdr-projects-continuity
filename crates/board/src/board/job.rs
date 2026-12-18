@@ -157,6 +157,8 @@ pub fn run(job: Job) -> Done {
     d
 }
 fn run_one(job: Job) -> Done {
+    // A key that acts on a task: a stuck state of it wakes its coordinator again (autopilot/stuck_once.rs).
+    if let Job::Tell { id, .. } | Job::Decision { id, .. } | Job::Delegate { id, .. } | Job::Approve { id, .. } | Job::FinishAnyway { id } | Job::Retry { id } | Job::CarryOn { id } | Job::SendFailure { id } | Job::SendError { id } | Job::SendReview { id } = &job { crate::autopilot::stuck_once::acted(id); }
     let green = |m: String| Done::say(m, Ink::Green);
     let out = (|| -> crate::err::Res<Done> {
         Ok(match job {

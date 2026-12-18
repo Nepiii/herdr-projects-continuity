@@ -233,6 +233,7 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
         "housekeep" => { crate::housekeeping::housekeeping(&current_socket(), if flags.b("pr") { crate::housekeeping::Force::Pr } else { crate::housekeeping::Force::Yes }); (json!({ "ok": true }), "ok".into()) }
         _ => crate::fail!("Unknown command \"{cmd}\". Try: herdr-projects help"),
     };
+    if changes_wait.contains(&cmd) && cmd != "report" { if let Some(t) = pos.get(1).and_then(|i| crate::store::tasks::find(i).ok()) { crate::autopilot::stuck_once::acted(t.s("id")); } } // autopilot/stuck_once.rs
     if let Some(co) = &pilot { crate::autopilot::allow::note(co, cmd, pos); }
     Ok(out)
 }

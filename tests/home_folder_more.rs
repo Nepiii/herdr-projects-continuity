@@ -96,7 +96,10 @@ fn real_programs_the_old_command_runs_at_every_moment_of_a_real_move_and_a_lock_
     let holder = hold(&lock);
     // At each of the two steps in which paths change places, before and after it, the old command is started.
     let ran = std::cell::RefCell::new(vec![]);
-    let old = || ran.borrow_mut().push(String::from_utf8_lossy(&Command::new(&launcher).output().map(|o| o.stdout).unwrap_or_default()).into_owned());
+    // A file just written can be busy for a moment (ETXTBSY: a program another test thread started at that moment
+    // still held it open for writing): started again, as a shell would be told to.
+    let run = || { for _ in 0..50 { match Command::new(&launcher).output() { Err(e) if e.raw_os_error() == Some(26) => std::thread::sleep(std::time::Duration::from_millis(20)), r => return r.map(|o| o.stdout).unwrap_or_default() } } vec![] };
+    let old = || ran.borrow_mut().push(String::from_utf8_lossy(&run()).into_owned());
     let own = h.home.join("own").display().to_string();
     let r = run_with(&h.home, &env(&[("HERDR_PROJECTS_CONFIG_DIR", &own), ("HERDR_PROJECTS_REPORTS_DIR", &own)]), &|a: &Path, b: &Path| { old(); let ok = swap_now(a, b); old(); ok });
     assert_eq!(hows(&r), vec![("data", "moved")]);
