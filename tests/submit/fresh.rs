@@ -85,7 +85,7 @@ fn delegate_fresh_starts_a_stopped_task_in_a_new_conversation() {
     ends_with_words(&w, &id, "LEFT FOR THE NEXT ONE");
     sw::actions::start::delegate_with(&id, vec![], sw::after::Wait { fresh: true, ..Default::default() }).unwrap();
     settle(&id);
-    assert_fresh_first_message(&w, &id, &old, "Work board task");
+    assert_fresh_first_message(&w, &id, &old, "LEFT FOR THE NEXT ONE");
     assert_eq!(task(&id).at("freshStart").s("why"), "asked for with delegate --fresh");
 }
 

@@ -172,7 +172,7 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     if !t.b("startedAgentAt") && !t.at("plan").is_object() { t = plan::build::begin(g, t, &api)?; } // the work starts with a plan, where `plan.approve` says so
     let waiting: Vec<String> = take_text(id)?.iter().map(|m| m.t("text")).collect();
     let turned = if t.b("startedAgentAt") { turned_words(&t) } else { String::new() };
-    let (resume, prompt) = if t.b("freshPending") { (None, super::fresh::prompt(&t, &waiting)) } else if t.b("startedAgentAt") { again_prompt(&t, &[turned].into_iter().filter(|s| !s.is_empty()).chain(waiting.iter().cloned()).collect::<Vec<_>>()) }
+    let (resume, prompt) = if t.b("freshPending") { (None, super::fresh::prompt(&t, &super::fresh::pending(&t, &waiting))) } else if t.b("startedAgentAt") { again_prompt(&t, &[turned].into_iter().filter(|s| !s.is_empty()).chain(waiting.iter().cloned()).collect::<Vec<_>>()) }
         else { (None, std::iter::once(first_prompt(&t)).chain(waiting.iter().cloned()).collect::<Vec<_>>().join("\n\n")) };
     if let Err(e) = start_agent(id, g, &prompt, resume.as_deref()) { if !waiting.is_empty() { untake_text(id, waiting.len())?; } return Err(e); }
     if t.b("researchTurned") || t.b("chatTurned") { g.set(|t| { t.del("researchTurned"); t.del("chatTurned"); })?; }
