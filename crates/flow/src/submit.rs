@@ -166,7 +166,7 @@ pub fn check_sent(id: &str, a: Option<&Value>, api: &Herdr) {
     let m = t.at("sent").clone();
     if !m.is_object() { return unconfirmed::check(&t, a, api); }
     let mine = |c: &Task| give_up::mine(c, "sent", &m);
-    let clear = || { let _ = update_wait(id, 10000, |c| { if !mine(c) { return Ok(Change::Keep); } c.put("sent", Value::Null); Ok(Change::Write) }); };
+    let clear = || { let _ = update_wait(id, 10000, |c| { if !mine(c) { return Ok(Change::Keep); } c.put("sent", Value::Null); c.del("resumeEnded"); c.del("freshWaited"); Ok(Change::Write) }); };
     if t.s("stage") != "working" { return clear(); } // stopped, or taken over by a step of the finish line
     let said = || said_of(&t, &m);
     // The board says "not started" instead of showing work that is not going on, with what the pane shows; the text is
@@ -176,7 +176,8 @@ pub fn check_sent(id: &str, a: Option<&Value>, api: &Herdr) {
     if a.is_none() && marker_alive(t.at("runner")) { return; } // a job of the board's own is starting its program again
     let Some(a) = a else {
         if said() == Some(true) { return clear(); }
-        return lost(format!("The board typed the text into the agent's box {secs} seconds ago. The agent's program ended before it started on it: nothing was submitted."), format!("Retry ({}) starts the agent's program again and hands it the text once more.", key_name("yes")));
+        lost(format!("The board typed the text into the agent's box {secs} seconds ago. The agent's program ended before it started on it: nothing was submitted."), format!("Retry ({}) starts the agent's program again and hands it the text once more; retry --fresh starts it in a new conversation.", key_name("yes")));
+        return crate::delegate::fresh::after_ended(id, &m); // the second resume in a row that ended so: a new conversation
     };
     if m.b("busy") { // typed into a running turn: looked at from the moment the agent is at rest
         let last = LOOKED.lock().unwrap().get(id).copied().unwrap_or(0);

@@ -48,6 +48,11 @@ const FRESH: &[&str] = &[
     "syncBlocked",
     "handled",
     "session",
+    "freshStart",
+    "freshPending",
+    "freshWaited",
+    "resumedFrom",
+    "resumeEnded",
     "said",
     "summary",
     "dropped",
@@ -107,6 +112,8 @@ fn record(id: &str, asked: Vec<(String, Value)>, w: Wait, again: bool) -> Res<Ta
         let owns = |t: &Task| (t.at("link").b("workspace") && t.at("link").b("ownsWorkspace")).then(|| (t.at("link").t("socket"), t.at("link").t("workspace")));
         // Work that already landed and was cleaned up starts a new round in a fresh worktree, never in your checkout.
         if flow::git::cleaned_up(t) { old = owns(t); for k in FRESH { t.del(k); } t.put("link", json!({})); }
+        // `--fresh`: its agent starts in a new conversation, told where the work stands (delegate/fresh.rs).
+        if w.fresh && t.b("startedAgentAt") { crate::delegate::fresh::mark(t, "asked for with delegate --fresh", false); }
         crate::limits::run::granted(t, crate::who_speaks::you()); // stopped at a limit: delegated again by you, once more
         t.put("on", Value::Null);
         fresh_list(t); // a new start is `worker.agent` again, with its whole fallback list before it

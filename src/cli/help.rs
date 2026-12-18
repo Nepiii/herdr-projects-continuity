@@ -38,12 +38,13 @@ pub const HELP: &str = r#"herdr-projects: a work board for herdr
   (a title is at most 60 characters: a longer one is shortened at a word, its full text kept in the description)
   (an <id> is repo/134; every repo has a short key, made from its name, and HSW-134 names the same task, in any
    letter case. Another key: herdr-projects set repo.key HSW --repo NAME; the old one still names its tasks)
-  herdr-projects delegate <id> [--after ID[,ID…]|--now] [--<setting> VALUE ...] [--research|--no-research] [--chat|--no-chat]
+  herdr-projects delegate <id> [--after ID[,ID…]|--now] [--fresh] [--<setting> VALUE ...] [--research|--no-research] [--chat|--no-chat]
                                       any work setting, for this task only: --reviewer.agent claude --merge.by itself
                                       (a refused option changes nothing on the task)
                                       --after: start only once those tasks (of any repo here, or of another machine:
                                        vm-yew:ELA-3) are done, by itself;
-                                      --now: start a task that waits without waiting
+                                      --now: start a task that waits without waiting;
+                                      --fresh: its agent in a new conversation, told where the work stands
   herdr-projects after <id> [ID[,ID…] | --clear]   what a task waits for: shown, changed, or dropped (it starts then)
   herdr-projects tell <id> <text>              send a message to the task's agent
   herdr-projects stop <id>                     stop its agent
@@ -55,6 +56,8 @@ pub const HELP: &str = r#"herdr-projects: a work board for herdr
   herdr-projects pick <id> <letter>            keep one of a task's several attempts (attempts.by); the others' tabs close
   herdr-projects review <id>                   send the reviewer's findings back to the agent
   herdr-projects retry <id>                    send the saved error back to the agent; on a task a limit stopped: continue
+  herdr-projects retry <id> --fresh            its agent started again in a new conversation (same worktree, branch and
+                                                settings), told the task, where the work stands and what waited
   herdr-projects fix <id>                      send failure details to the agent (never approves a merge)
   herdr-projects finish <id>                   finish anyway, when the agent stopped without a summary or at a limit,
                                                 or when its agent stopped with no report (its row "At rest, no report");

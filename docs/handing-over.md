@@ -28,6 +28,9 @@ While it waits, the row never says `working` or `finishing`.
   both: if that does not start either, retry hands over all of it, in order.
 - **A program that ended** with typed text it never took shows the same error at once: the text went with the program.
   A late report of a turn it finished before that changes nothing. Retry starts it again with the text.
+- **A conversation that ends at once on every resume**: `herdr-projects retry <id> --fresh` starts the agent in a new
+  one, told the task, where the work stands and the text. After two such ends in a row the board does it by itself
+  ([a new conversation](fresh-conversation.md)).
 - **Retry never ends a program that is alive and has the text.** If the words turn out to be in the agent's saved
   conversation after all, retry just clears the error: same program, same conversation, and a turn that ended
   meanwhile goes to the finish line. This holds for tasks an older board marked too. That version noted when the agent
