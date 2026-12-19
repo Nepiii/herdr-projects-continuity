@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 /// idle: a tick with nothing changed reads no conversation again and asks herdr nothing pane by pane.
 mod idle;
+/// The update program that can no longer read its repo's newest release tells the coordinator.
+mod releases_unread;
 
 /// A copy of the program in the world's own folder: the one the test updates.
 fn copy(w: &World) -> PathBuf {

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-pub(super) const ASSET: &str = "herdr-projects-linux-aarch64";
+pub(crate) const ASSET: &str = "herdr-projects-linux-aarch64";
 
 fn exec(p: &Path, text: &str) {
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -17,15 +17,16 @@ fn exec(p: &Path, text: &str) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
-pub(super) fn read(p: &Path) -> String { std::fs::read_to_string(p).unwrap_or_default() }
+pub(crate) fn read(p: &Path) -> String { std::fs::read_to_string(p).unwrap_or_default() }
 /// A fake program of version `v`: `version`, `update <v>` from $HERDR_PROJECTS_RELEASES, `list` (which fails when
 /// `list_ok` is false), and `install-note` and `coordinator`, written down in $CALLS.
 fn prog(v: &str, said: &str, list_ok: bool) -> String {
     format!("#!/bin/sh\n# {v}\ncase \"$1\" in\n  install-note|coordinator) echo \"$*\" >> \"$CALLS\" ;;\n  version) echo \"herdr-projects {said} ($0)\" ;;\n  update) s=\"${{HERDR_PROJECTS_RELEASES#file://}}/download/v$2/$(basename \"$0\")\"; cp \"$s\" \"$0.new\" && chmod +x \"$0.new\" && mv \"$0.new\" \"$0\" && {{ [ ! -e \"$0.version\" ] || echo \"$2\" > \"$0.version\"; }} ;;\n  list) {} ;;\nesac\n", if list_ok { "echo '[]'" } else { "exit 1" })
 }
-pub(super) struct Bench { pub base: PathBuf, pub exe: PathBuf, pub log: PathBuf }
+pub(crate) struct Bench { pub base: PathBuf, pub exe: PathBuf, pub log: PathBuf }
 /// A fake `gh`: every call written in `asked`; `release view` says the file `latest`; `api` (the releases) serves
 /// releases.json, or else each tag of the file `tags` holding this machine's file (fails when `api-down` is there);
+/// `api repos/o/r` (the repo itself) serves repo.json, or else a repo in order, and fails with what `repo-error` says;
 /// `run list` serves runs.json and `run view <id>` run-<id>.json; each through the real `jq` with the script's own
 /// `-q`. `release download` copies a release's folder, and fails when the file `offline` is there.
 const GH: &str = r#"#!/bin/sh
@@ -38,6 +39,8 @@ releases() {
 }
 case "$1 $2" in
   'release view') cat "$B/latest" ;;
+  'api repos/o/r') [ -e "$B/repo-error" ] && { cat "$B/repo-error" >&2; exit 1; }
+    { cat "$B/repo.json" 2>/dev/null || echo '{"archived":false,"full_name":"o/r"}'; } | jq -r "$q" ;;
   'api '*) [ -e "$B/api-down" ] && exit 1; releases | jq -r "$q" ;;
   'run list') { cat "$B/runs.json" 2>/dev/null || echo '[]'; } | jq -r "$q" ;;
   'run view') jq -r "$q" "$B/run-$3.json" ;;
@@ -49,7 +52,7 @@ esac
 "#;
 /// Version 1.2.45 installed, its `.version` beside it; releases 1.2.46 (good), 1.2.47 (says 1.2.40), 1.2.48 (its
 /// board does not start) and 1.2.49 (its checksum wrong) in a folder `gh` serves; `latest` names the newest.
-pub(super) fn bench() -> Bench {
+pub(crate) fn bench() -> Bench {
     let base = std::env::temp_dir().join(format!("sw-install-release-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
     let _ = std::fs::remove_dir_all(&base);
     let exe = base.join("plugin/bin").join(ASSET);
@@ -69,9 +72,9 @@ pub(super) fn bench() -> Bench {
     Bench { base, exe, log }
 }
 /// Runs the script with `args`: its exit code and what it said.
-pub(super) fn run(b: &Bench, args: &[&str]) -> (i32, String) { run_telling(b, args, "tools") }
+pub(crate) fn run(b: &Bench, args: &[&str]) -> (i32, String) { run_telling(b, args, "tools") }
 /// The same, with TELL_PROJECT naming the project whose coordinator is told ("": none).
-pub(super) fn run_telling(b: &Bench, args: &[&str], project: &str) -> (i32, String) {
+pub(crate) fn run_telling(b: &Bench, args: &[&str], project: &str) -> (i32, String) {
     let _one = crate::common::one_at_a_time(); // other tests of install.rs change PATH and HOME
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/install-release.sh");
     let path = format!("{}:{}", b.base.join("bin").display(), std::env::var("PATH").unwrap_or_default());
@@ -81,8 +84,8 @@ pub(super) fn run_telling(b: &Bench, args: &[&str], project: &str) -> (i32, Stri
 }
 /// Makes `v` the newest release, holding this machine's file, as GitHub's newest and in the list of releases.
 fn newest(b: &Bench, v: &str) { for f in ["latest", "tags"] { std::fs::write(b.base.join(f), format!("{v}\n")).unwrap(); } }
-pub(super) fn calls(b: &Bench) -> String { read(&b.base.join("calls")) }
-pub(super) fn says(b: &Bench) -> String { read(&b.exe).lines().nth(1).unwrap_or_default().trim_start_matches("# ").to_string() }
+pub(crate) fn calls(b: &Bench) -> String { read(&b.base.join("calls")) }
+pub(crate) fn says(b: &Bench) -> String { read(&b.exe).lines().nth(1).unwrap_or_default().trim_start_matches("# ").to_string() }
 fn kept(b: &Bench, v: &str) -> PathBuf { PathBuf::from(format!("{}.avant-v{v}", b.exe.display())) }
 fn version_file(b: &Bench) -> String { read(&PathBuf::from(format!("{}.version", b.exe.display()))).trim().to_string() }
 

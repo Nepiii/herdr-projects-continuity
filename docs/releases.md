@@ -73,6 +73,12 @@ installed 1.2.46 (was 1.2.45)`, `… install failed: … put back 1.2.45`) and a
 newest, it tells the coordinator of the project `TELL_PROJECT` names (`herdr-projects coordinator --project <project>
 tell "Outillage : …"`), once for each newest release; with no project named, nobody is told and `keeper.log` says so, once; a project named later is told then. What each run printed is in `install-release.log` in the data folder.
 
+**A repo whose newest release can no longer be read** is never "nothing to do": the run fails, and the same
+coordinator is told once (`Outillage : le board de … ne sait plus lire la dernière release de o/r (dépôt archivé)`),
+again only if it happens after the repo was in order. Archived, renamed or gone (404): at the first run, since GitHub
+still serves an archived repo's old releases. No answer (network down, `gh` logged out): after 12 runs in a row.
+The way out: run `install-updater.sh` again, below, which writes the right repo in the timer.
+
 **Each release without this machine's file**, of the 30 newest (a platform is published on its own; every one is
 seen to, not only the newest):
 
@@ -94,7 +100,7 @@ gh api -H 'Accept: application/vnd.github.raw' repos/Nepiii/herdr-projects-conti
 
 It puts `install-release.sh` in the data folder's `bin/`, sets the timer, and runs it once at once: the release
 waiting is installed. Run it again to take a newer `install-release.sh`. `TELL_PROJECT=<project>` in front of it names
-the project whose coordinator hears what goes wrong (a machine behind, a release without its file); the timer keeps it,
+the project whose coordinator hears what goes wrong (a machine behind, a repo that cannot be read, a release without its file); the timer keeps it,
 and a run again without `TELL_PROJECT` keeps the project the timer has (`TELL_PROJECT=` empty takes it away).
 
 ### By hand

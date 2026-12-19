@@ -22,6 +22,8 @@
 # line in keeper.log and the coordinator told, once for that release; no run left waiting and none failed (one that
 # waited past GitHub's 24 hours in the queue while the machine was off) starts release.yml again for this platform
 # alone, at most 3 times for a release, and then the coordinator is told.
+# A repo whose newest release can no longer be read (archived, renamed, gone: at once; no answer: after 12 runs in a
+# row) is never "nothing to do": the run fails, and the coordinator is told once, until it is read again.
 # A release put in place and taken out again is written in install-taken-out and not tried again as the newest (a
 # download or a checksum that failed is tried again at the next run). Each try is also a job on
 # GitHub, install-report.yml, started with the board user's gh: it fails when the install failed.
@@ -31,6 +33,7 @@ set -eu
 REPO=${REPO:-Nepiii/herdr-projects-continuity}
 # The project whose coordinator hears what goes wrong with the releases of this machine: none by default.
 TELL_PROJECT=${TELL_PROJECT:-}
+lost="" # why the newest release of $REPO can no longer be read: empty while it can
 data=${HERDR_PROJECTS_HOME:-$HOME/.herdr-projects}/data
 launcher=${LAUNCHER:-$data/bin/herdr-projects}
 
@@ -52,7 +55,7 @@ fail() {
   if [ -n "${taken_out:-}" ]; then printf '%s\n' "$v" > "$data/install-taken-out"; fi
   afterwards; exit 1
 }
-afterwards() { behind; missing; }
+afterwards() { behind; if [ -n "$lost" ]; then lost_repo; else missing; fi; }
 # Whether $1 was already written in keeper.log as told to nobody (TELL_PROJECT unset), in install-untold.
 untold() { [ -z "$TELL_PROJECT" ] && grep -qxF "$1" "$data/install-untold" 2>/dev/null; }
 # Tells $TELL_PROJECT's coordinator $1, with a line in keeper.log; fails when it is not told. With no project named,
@@ -73,6 +76,33 @@ behind() {
   msg="Outillage : le board de $(hostname) est en $now, $n releases de retard sur $newest ; voir keeper.log (lignes install)"
   untold "$msg" && return 0
   if tell "$msg"; then printf '%s\n' "$newest" > "$data/install-behind"; fi
+}
+# Sets $lost when $REPO is archived, renamed or gone (GitHub still serves an archived repo's old releases, and a renamed
+# one's under its old name); fails when GitHub does not say.
+look_at_repo() {
+  if said=$(gh api "repos/$REPO" -q '"\(.archived) \(.full_name)"' 2>&1); then
+    said=$(printf '%s\n' "$said" | grep -E '^(true|false) ' | head -n 1) # not a notice gh prints beside it
+    [ -n "$said" ] || return 1
+    name=${said#* }
+    case "$said" in
+      true\ *) lost="dépôt archivé" ;;
+      *) [ "$(printf '%s' "$name" | tr A-Z a-z)" = "$(printf '%s' "$REPO" | tr A-Z a-z)" ] || lost="dépôt renommé en $name" ;;
+    esac
+  else case "$said" in *"HTTP 404"*) lost="dépôt introuvable" ;; *) return 1 ;; esac; fi
+}
+# The newest release could not be read, the repo not known to be lost: lost after 12 runs in a row (3 hours awake).
+unread() {
+  [ -z "$lost" ] || return 0
+  times=$(cat "$data/install-unread" 2>/dev/null || true); times=$((${times:-0} + 1))
+  printf '%s\n' "$times" > "$data/install-unread"
+  [ "$times" -lt 12 ] || lost="illisible 12 fois de suite"
+}
+# Tells the coordinator, once for $REPO and why (install-lost, taken away once the repo is in order again).
+lost_repo() {
+  [ "$(cat "$data/install-lost" 2>/dev/null)" != "$REPO $lost" ] || return 0
+  msg="Outillage : le board de $(hostname) est en $now et ne sait plus lire la dernière release de $REPO ($lost) ; relancer scripts/install-updater.sh avec le bon dépôt"
+  untold "$msg" && return 0
+  if tell "$msg"; then printf '%s\n' "$REPO $lost" > "$data/install-lost"; fi
 }
 # The published releases that hold this machine's file, one tag a line.
 with_file() {
@@ -154,11 +184,17 @@ fi
 
 want=${1:-latest}
 if [ "$want" = latest ]; then
+  known=1; look_at_repo || known=""
   want=$(newest_of $(with_file))
-  [ -n "$want" ] || fail "cannot read the newest release of $REPO that holds $asset"
+  [ -n "$want" ] || { unread; fail "cannot read the newest release of $REPO that holds $asset"; }
+  rm -f "$data/install-unread"
+  if [ -n "$known" ] && [ -z "$lost" ]; then rm -f "$data/install-lost"; fi
 fi
 v=${want#v}
 case "$v" in ''|*[!0-9.]*|.*|*.|*..*) fail "not a version: $want" ;; esac
+if [ -n "$lost" ] && ! newer "$v" "$current"; then
+  echo "::error::cannot tell whether $current is the newest: $REPO ($lost)"; afterwards; exit 1
+fi
 if ! newer "$v" "$current"; then echo "$current is there, not older than $v: nothing to do"; afterwards; exit 0; fi
 # A release that failed here is not tried again as the newest (every run would put it in and take it out): only when
 # asked for by its number, or once a newer release is out.

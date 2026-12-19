@@ -8,7 +8,7 @@ use sw::install::*;
 /// The script that tags a new version on main and starts its release.
 mod tag_release;
 /// The script that installs a release for the user who runs it, and puts the old program back when it fails.
-mod install_release;
+pub(crate) mod install_release;
 /// The same script when the newest release has no file for this machine yet: waited for, started again, or told.
 mod install_release_missing;
 /// The repo's own workflows: a pull request waits for the VM's check only, the Mac checks each version after the merge.
