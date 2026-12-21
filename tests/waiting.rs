@@ -33,6 +33,10 @@ mod eta;
 mod typed_answer;
 /// Your answer to a task of another machine, given from this board.
 mod far_answer;
+/// The agent's own window (a question, a permission) is no login: your answer closes it and goes in.
+mod window;
+/// Only the shape of the window says it is a choice of the agent: never the words around it.
+mod window_props;
 
 fn line(file: &Path, o: Value) { use std::io::Write; let mut f = std::fs::OpenOptions::new().create(true).append(true).open(file).unwrap(); writeln!(f, "{o}").unwrap(); }
 fn iso(at: i64) -> String { sw::clock::iso(at) }

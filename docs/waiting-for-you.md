@@ -120,6 +120,14 @@ then waits under Needs you. An unknown motif is refused and the command lists th
 | `outil-en-panne` | A tool failure that needs intervention | |
 | `attente-resultat` | A result the agent is waiting for. The command refuses this motif and gives the ETA command below. | |
 
+An agent that asks you and then opens a window of its own blocks what you send: herdr takes no text while it is open
+("blocked and requires interactive input"). When the wait is a question (not filed as `acces`) and the window is a
+choice or a confirmation of the agent (numbered options, or its program's own permission prompt), your answer, a retry
+or `retry <id> <note>` closes it with Esc first, then goes in. A wait filed as `acces` is never made a question,
+whatever its words, and neither a login screen of the program itself nor a window of no known shape is ever closed:
+they stay a login, for you, as before. A permission it asks for (`irreversible`, `meta-analyse`) is never given by a
+retry or `retry <id> <note>`: only by you.
+
 The board alone sets `limite-budget` ([limits](limits.md)) and `limite-revue` ([the gate](gate.md)). The other existing
 names still work and keep their original marks. Existing `report.motifs` settings still load.
 

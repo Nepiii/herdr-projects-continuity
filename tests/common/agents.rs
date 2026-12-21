@@ -97,7 +97,7 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
             ok(json!({ "type": "agent_info", "agent": F::agent_out(&p) }))
         }
         "prompt" => {
-            if st["panes"][pi]["agent"].s("status") == "blocked" { return fail("agent_blocked", "agent is blocked"); }
+            if st["panes"][pi]["agent"].s("status") == "blocked" { return fail("agent_blocked", &format!("agent {arg2} is blocked and requires interactive input")); }
             let typed = read_named(&argv.get(3).cloned().unwrap_or_default());
             let box_ = st["panes"][pi]["agent"].at("box").clone();
             let text = if box_.is_string() { format!("{}\n{typed}", text_of(&box_)) } else { typed };
@@ -125,7 +125,7 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
                 let t = text_of(st["panes"][pi]["agent"].at("box")); st["panes"][pi]["agent"]["box"] = Value::Null;
                 drop(st); play(f, pi, &t); return ok(json!({ "type": "ok" }));
             }
-            if st["panes"][pi]["agent"].s("status") == "blocked" && enter { F::bump(&mut st, pi, "idle", true); }
+            if st["panes"][pi]["agent"].s("status") == "blocked" && (enter || keys.iter().any(|k| k == "esc")) { F::bump(&mut st, pi, "idle", true); } // chosen, or closed
             else if keys.iter().any(|k| k == "esc") && st["panes"][pi]["agent"].s("status") == "working" { F::bump(&mut st, pi, "idle", true); }
             ok(json!({ "type": "ok" }))
         }
