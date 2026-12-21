@@ -10,13 +10,19 @@ use crate::store::tasks::{update_wait, Change, Task};
 /// The key that closes an agent's window without choosing in it.
 const CLOSE: &str = "esc";
 
-/// The window herdr shows in the task's pane: None (none open), Some(true) a login prompt, Some(false) any other.
+/// Words that ask for a secret or an access (a token, a password, credentials, a login, an access): only you give that.
+pub fn asks_access(text: &str) -> bool {
+    login_screen(text) || crate::re!(r"(?i)\b(?:tokens?|api[ _-]?keys?|passwords?|passphrases?|mots? de passe|identifiants?|credentials?|secrets?|cl[ée]s? d'api|access|acc[eè]s|log ?in|sign ?in|connexion|se connecter|authenticat\w*|authentifi\w*)\b").is_match(text)
+}
+
+/// The window herdr shows in the task's pane: None (none open), Some(true) one that asks for a login, a secret or an
+/// access, Some(false) any other (a choice, a confirmation, an ordinary permission).
 pub fn open(t: &Task) -> Option<bool> {
     let pane = t.at("link").s("pane");
     if pane.is_empty() { return None; }
     let h = super::task::h(t);
     let a = h.agent_get(pane).ok().flatten()?;
-    (a.s("agent_status") == "blocked").then(|| login_screen(&read_screen(&h, pane, Some("blocked"), 40)))
+    (a.s("agent_status") == "blocked").then(|| asks_access(&read_screen(&h, pane, Some("blocked"), 40)))
 }
 
 /// It asks you for a login: only you can give that.
@@ -25,9 +31,11 @@ pub fn login(t: &Task) -> bool { t.s("stage") == "asks" && t.s("kind") == "auth"
 /// It asks you a question: never a permission or an approval, which only you give.
 pub fn question(t: &Task) -> bool { t.s("stage") == "asks" && (!t.b("kind") || t.s("kind") == "question") }
 
-/// A task that says it needs a login while its pane shows a window that is none: it asks you a question.
+/// A task that says it needs a login while its pane shows a window that is none, and whose report asks for no secret
+/// or access either: it asks you a question.
 pub fn settle(t: &Task) -> Task {
-    if !login(t) || open(t) != Some(false) { return t.clone(); }
+    let said = [t.s("msg"), t.at("question").s("text"), t.at("blocked").s("msg")].join("\n");
+    if !login(t) || asks_access(&said) || open(t) != Some(false) { return t.clone(); }
     update_wait(t.s("id"), 10000, |t| Ok(if login(t) { t.put("kind", "question"); Change::Write } else { Change::Keep })).unwrap_or_else(|_| t.clone())
 }
 

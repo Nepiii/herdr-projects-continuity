@@ -8,13 +8,14 @@ use serde_json::json;
 use sw::json::*;
 
 const WINDOW: &str = "Comment lire les dates TRUMSY ?\n❯ 1. Dans un en-tête\n  2. Dans le corps\n  3. Type something.\nEnter to select · Esc to cancel";
+const TOKEN: &str = "Il me faut le token de l'API TRUMSY pour continuer.\n❯ 1. Coller le token\n  2. Type something.\nEnter to select · Esc to cancel";
 const LOGIN: &str = "Select login method:\n❯ 1. Claude account with subscription\n  2. Anthropic Console account\nPlease run /login";
 
 /// The agent asks (`--motif acces`), then a window opens in its pane with `screen` on it.
 fn asks_in_a_window(w: &World, screen: &str, question: bool) -> String { asks_as(w, screen, question, "acces") }
-fn asks_as(w: &World, screen: &str, question: bool, motif: &str) -> String {
+fn asks_as(w: &World, screen: &str, question: bool, motif: &str) -> String { asks_with(w, screen, question, motif, "Passer les dates TRUMSY dans un en-tête ?") }
+fn asks_with(w: &World, screen: &str, question: bool, motif: &str, msg: &str) -> String {
     let (id, _) = at_work(w, false, 3);
-    let msg = "Passer les dates TRUMSY dans un en-tête ?";
     if question {
         let a = ["report", &id, "--state", "blocked", "--motif", motif, "--msg", msg, "--question", msg, "--suggest", "Oui.", "--pourquoi", "Workers retire le corps d'un GET."];
         sw::cli::tasks::command("report", &sw::cli::flags::parse(&a.map(String::from))).unwrap_or_else(|e| panic!("report: {}", e.msg));
@@ -90,5 +91,20 @@ fn a_permission_it_asks_for_is_never_given_by_a_retry_or_a_fix() {
         assert_eq!(prompts(&w, task(&id).at("link").s("pane")).len(), before, "{again}: nothing was sent");
         assert!(!keys(&w, &id).contains(&"esc".to_string()), "{again}: its window stays: {:?}", keys(&w, &id));
         assert_eq!((task(&id).s("stage"), task(&id).s("kind")), ("asks", "permission"));
+    }
+}
+
+/// A token, a password or an access asked for, in its window or in its report, is a secret only you give: never a
+/// question an autopilot may answer by a reply, a retry or a fix.
+#[test]
+fn a_token_asked_in_its_window_or_its_report_stays_yours() {
+    for (screen, msg) in [(TOKEN, "Passer les dates TRUMSY dans un en-tête ?"), (WINDOW, "Il me faut le mot de passe du compte TRUMSY ?")] {
+        let w = world();
+        let id = asks_with(&w, screen, false, "acces", msg);
+        assert_eq!((task(&id).s("stage"), task(&id).s("kind")), ("asks", "auth"), "{msg}: stays a login");
+        let e = sw::actions::finish_line::send_error_noted(&id, "Voici le token.").unwrap_err();
+        assert!(e.msg.contains("Login blockers need the human first"), "{}", e.msg);
+        assert!(!keys(&w, &id).contains(&"esc".to_string()), "{msg}: its window stays: {:?}", keys(&w, &id));
+        assert_eq!(task(&id).s("kind"), "auth");
     }
 }
