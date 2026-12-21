@@ -108,3 +108,18 @@ fn a_token_asked_in_its_window_or_its_report_stays_yours() {
         assert_eq!(task(&id).s("kind"), "auth");
     }
 }
+
+/// The words of the conversation above the window (a real agent's last line) do not make it a login; a jeton asked for
+/// in the window does.
+#[test]
+fn the_conversation_above_the_window_does_not_make_it_a_login_and_a_jeton_asked_for_does() {
+    for (above, window, login) in [("⏺ Refining migration spec and Access requirements\n", WINDOW, false), ("⏺ Le jeton Cloudflare devient un secret GitHub.\n\n", WINDOW, false),
+        ("", "Il me faut le jeton de l'API TRUMSY pour continuer.\n❯ 1. Coller le jeton\n  2. Type something.\nEsc to cancel", true)] {
+        let w = world();
+        let id = asks_in_a_window(&w, &format!("{above}{window}"), true);
+        assert_eq!(task(&id).s("kind"), if login { "auth" } else { "question" }, "{above}{window}");
+        let said = sw::actions::talk::reply(&id, "oui", "you");
+        assert_eq!(said.is_ok(), !login, "{above}: {:?}", said.map(|s| s.msg).map_err(|e| e.msg));
+        assert_eq!(keys(&w, &id).contains(&"esc".to_string()), !login, "{above}{window}");
+    }
+}

@@ -35,6 +35,8 @@ mod typed_answer;
 mod far_answer;
 /// The agent's own window (a question, a permission) is no login: your answer closes it and goes in.
 mod window;
+/// Only the window itself, never the conversation above it, says whether it asks for a secret.
+mod window_props;
 
 fn line(file: &Path, o: Value) { use std::io::Write; let mut f = std::fs::OpenOptions::new().create(true).append(true).open(file).unwrap(); writeln!(f, "{o}").unwrap(); }
 fn iso(at: i64) -> String { sw::clock::iso(at) }

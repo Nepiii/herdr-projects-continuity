@@ -12,7 +12,23 @@ const CLOSE: &str = "esc";
 
 /// Words that ask for a secret or an access (a token, a password, credentials, a login, an access): only you give that.
 pub fn asks_access(text: &str) -> bool {
-    login_screen(text) || crate::re!(r"(?i)\b(?:tokens?|api[ _-]?keys?|passwords?|passphrases?|mots? de passe|identifiants?|credentials?|secrets?|cl[ée]s? d'api|access|acc[eè]s|log ?in|sign ?in|connexion|se connecter|authenticat\w*|authentifi\w*)\b").is_match(text)
+    login_screen(text) || crate::re!(r"(?i)\b(?:tokens?|jetons?|api[ _-]?keys?|passwords?|passphrases?|mots? de passe|identifiants?|credentials?|secrets?|cl[ée]s? d'api|access|acc[eè]s|log ?in|sign ?in|connexion|se connecter|authenticat\w*|authentifi\w*)\b").is_match(text)
+}
+
+/// The window on an agent's screen asks for a login, a secret or an access: the window alone, never the conversation
+/// above it, whose words (a token, an access, a secret it talked of) say nothing of what the window asks.
+pub fn screen_asks_access(screen: &str) -> bool { asks_access(&window_of(screen)) }
+
+/// The bottom of the screen below the conversation's last line: a line the agent or a tool said (⏺ ● ⎿ ✻ … • >) and
+/// the indented lines it wraps onto.
+pub fn window_of(screen: &str) -> String {
+    let clean = crate::store::failures::strip_ansi(screen);
+    let lines: Vec<&str> = clean.lines().collect();
+    let said = |l: &str| { let l = l.trim_start(); ["⏺", "●", "⎿", "✻", "✶", "✳", "✢", "✽", "•", "> "].iter().any(|m| l.starts_with(m)) };
+    let Some(last) = lines.iter().rposition(|l| said(l)) else { return clean };
+    let mut from = last + 1;
+    while from < lines.len() && lines[from].starts_with(char::is_whitespace) && !lines[from].trim().is_empty() && !lines[from].trim_start().starts_with('❯') { from += 1; }
+    lines[from..].join("\n")
 }
 
 /// The window herdr shows in the task's pane: None (none open), Some(true) one that asks for a login, a secret or an
@@ -22,7 +38,7 @@ pub fn open(t: &Task) -> Option<bool> {
     if pane.is_empty() { return None; }
     let h = super::task::h(t);
     let a = h.agent_get(pane).ok().flatten()?;
-    (a.s("agent_status") == "blocked").then(|| asks_access(&read_screen(&h, pane, Some("blocked"), 40)))
+    (a.s("agent_status") == "blocked").then(|| screen_asks_access(&read_screen(&h, pane, Some("blocked"), 40)))
 }
 
 /// It asks you for a login: only you can give that.
