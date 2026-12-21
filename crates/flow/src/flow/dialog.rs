@@ -1,0 +1,47 @@
+//! An agent's own interactive window (a question with choices, a confirmation, a permission), told apart from a real
+//! login prompt. herdr takes no text while one is open ("agent … is blocked and requires interactive input"): a task
+//! that asks you, and whose window is no login, is asking a question (even one it filed as `acces`); your answer
+//! closes that window (Esc) and then goes in. A login prompt stays open for you.
+use crate::agents::start_failed::login_screen;
+use crate::herdr::api::read_screen;
+use crate::json::*;
+use crate::store::tasks::{update_wait, Change, Task};
+
+/// The key that closes an agent's window without choosing in it.
+const CLOSE: &str = "esc";
+
+/// The window herdr shows in the task's pane: None (none open), Some(true) a login prompt, Some(false) any other.
+pub fn open(t: &Task) -> Option<bool> {
+    let pane = t.at("link").s("pane");
+    if pane.is_empty() { return None; }
+    let h = super::task::h(t);
+    let a = h.agent_get(pane).ok().flatten()?;
+    (a.s("agent_status") == "blocked").then(|| login_screen(&read_screen(&h, pane, Some("blocked"), 40)))
+}
+
+/// It asks you for a login: only you can give that.
+pub fn login(t: &Task) -> bool { t.s("stage") == "asks" && t.s("kind") == "auth" }
+
+/// A task that says it needs a login while its pane shows a window that is none: it asks you a question.
+pub fn settle(t: &Task) -> Task {
+    if !login(t) || open(t) != Some(false) { return t.clone(); }
+    update_wait(t.s("id"), 10000, |t| Ok(if login(t) { t.put("kind", "question"); Change::Write } else { Change::Keep })).unwrap_or_else(|_| t.clone())
+}
+
+/// Close the window of an agent that asks you, unless it is a login prompt. True when no window is left open.
+pub fn close(t: &Task) -> bool {
+    match open(t) {
+        None => true,
+        Some(true) => false,
+        Some(false) => {
+            let (h, pane) = (super::task::h(t), t.at("link").s("pane"));
+            if h.agent_keys(pane, &[CLOSE]).is_err() { return false; }
+            // herdr sees the window go a moment later.
+            for _ in 0..20 {
+                if h.agent_get(pane).ok().flatten().map(|a| a.s("agent_status") != "blocked").unwrap_or(true) { return true; }
+                crate::clock::pause(100);
+            }
+            false
+        }
+    }
+}

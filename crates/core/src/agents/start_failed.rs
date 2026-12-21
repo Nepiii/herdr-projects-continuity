@@ -17,7 +17,9 @@ pub struct Start<'a> { pub kind: &'a str, pub setting: &'a str, pub again: &'a s
 
 static MODEL: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)\bmodel\b[^\n]{0,80}\b(not found|does not exist|doesn't exist|unknown|invalid|not supported|unsupported|not available|isn't available|no access|not allowed)\b|\b(unknown|invalid|unsupported) model\b").unwrap());
 static ARG: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)unexpected argument|unknown (option|argument|flag)|unrecognized (option|argument)|invalid (option|argument)").unwrap());
-static LOGIN: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)/login\b|sign in with chatgpt|please (log|sign) ?in|select login method|log ?in to (continue|use)|not (logged|signed) in|run [`']?\w+ login").unwrap());
+static LOGIN: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)/login\b|sign in with chatgpt|please (log|sign) ?in|select login method|log ?in to (continue|use)|not (logged|signed) in|run [`']?\w+ login|\boauth\b|paste (the )?(code|token)|device code").unwrap());
+/// A screen that asks for a login (credentials, OAuth, `/login`, an account logged out), not any other window.
+pub fn login_screen(screen: &str) -> bool { let s = strip_ansi(screen); LOGIN.is_match(&s) || is_auth_failure(&s) }
 
 /// The shell said this program is not there, in its own words: `bash: codex: command not found`, `zsh: command not
 /// found: codex`, `/usr/local/bin/codex: No such file or directory`, fish's `Unknown command: codex`. Not any such line,

@@ -20,6 +20,7 @@ pub(super) fn send(id: &str, text: &str, by: &str, question: &Value) -> Res<Said
             t = resume(&t)?;
             check(&t, question)?;
         }
+        flow::dialog::close(&t); // the agent's own window, if it opened one after it asked: a login prompt stays
         let sent_at = now();
         let link = t.at("link");
         let prompt = crate::submit::hand_late(&flow::task::h(&t), link.s("pane"), || {

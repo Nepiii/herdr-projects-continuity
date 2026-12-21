@@ -92,7 +92,7 @@ pub fn can_send_error(t: &Task) -> bool {
 pub fn send_error(id: &str) -> Res<Said> { send_error_noted(id, "") }
 /// The same, with a note of what to do differently (`retry <id> <note>`, as an autopilot wake retries).
 pub fn send_error_noted(id: &str, note: &str) -> Res<Said> {
-    let cur = find(id)?;
+    let cur = flow::dialog::settle(&find(id)?);
     assert_unarchived(&cur)?;
     let cid = cur.t("id");
     if let Some(s) = crate::finish::review_limit::retry(&cur, note)? { return Ok(s); } // at the review limit, the human's
@@ -105,7 +105,11 @@ pub fn send_error_noted(id: &str, note: &str) -> Res<Said> {
         let out = tell(&cid, &flow::send::with_tail(&cur, "You stopped before the work was finished. Continue the task where you left off."), false)?;
         return Ok(say(out.task, format!("{cid}: told the agent to continue")));
     }
-    if !can_send_error(&cur) { crate::fail!("{cid} has no agent error to send. Login blockers need the human first."); }
+    // It asks you something that is no login (its own window included): your note is its answer, or it carries on.
+    if cur.s("stage") == "asks" && !flow::dialog::login(&cur) && flow::task::is_agent_task(&cur) {
+        if note.trim().is_empty() { return go_on(&cur); } else { return Ok(say(tell(&cid, note.trim(), false)?.task, format!("{cid}: sent to the agent"))); }
+    }
+    if !can_send_error(&cur) { crate::fail!("{cid} has no agent error to send.{}", if flow::dialog::login(&cur) { " Login blockers need the human first." } else { "" }); }
     let why = if cur.at("failure").b("detail") { cur.at("failure").t("detail") } else if cur.b("msg") { cur.t("msg") } else { "No details were saved.".into() };
     let title = if cur.at("failure").b("title") { format!("{}\n\n", cur.at("failure").t("title")) } else { String::new() };
     let out = tell(&cid, &format!("This task ran into an error:\n\n{title}{why}\n\nInvestigate and fix the cause, then finish again. Run the checks before finishing. If a login, permission or human decision is needed, report blocked instead of retrying it yourself.{}", if note.trim().is_empty() { String::new() } else { format!("\n\n{}", note.trim()) }), false)?;
@@ -208,7 +212,7 @@ fn busy_to(t: &mut Task, stage: &str, msg: &str, armed: bool) -> Res<Change> {
 fn wrong_branch_settled(t: &Task) -> bool { t.at("failure").s("title") == "Task is on the wrong branch" && (crate::branch_follow::plan(t).is_some() || (t.b("branchFollowed") && crate::store::repos::branch_of(std::path::Path::new(t.s("worktree"))) == t.s("branch"))) }
 /// "Retry": do again the step that went wrong, as it stands, with nothing sent to the agent to fix.
 pub fn retry(id: &str) -> Res<Said> {
-    let cur = find(id)?;
+    let cur = flow::dialog::settle(&find(id)?);
     assert_unarchived(&cur)?;
     let cid = cur.t("id");
     if let Some(s) = crate::finish::review_limit::retry(&cur, "")? { return Ok(s); }
@@ -220,7 +224,8 @@ pub fn retry(id: &str) -> Res<Said> {
     // Its agent's terminal is gone: the agent is started again in its conversation, nothing sent to it.
     if gone(&cur) { let t = update(&cid, |t| { if runner_alive(t) { crate::fail!("{cid} is busy. Try again in a moment."); } t.put("msg", "Starting the agent again"); Ok(Change::Write) })?; spawn_runner("restart", &cid, &[]); return Ok(say(t, format!("{cid}: starting its agent again"))); }
     // The agent said it needs a login: you have signed in, and it is told to carry on.
-    if cur.s("stage") == "asks" && cur.s("kind") == "auth" { return go_on(&cur); }
+    // It asks you in a window of its own: that window is closed and it is told to carry on.
+    if cur.s("stage") == "asks" && (cur.s("kind") == "auth" || flow::dialog::open(&cur) == Some(false)) { return go_on(&cur); }
     if awaits_plan(&cur) && cur.at("plan").b("reviewFailed") { return review_again(&cid); } // its review could not run: once more
     if cur.s("stage") != "failed" { crate::fail!("{cid} has nothing to retry."); }
     // None of its attempts passed: trying again is starting over, with fresh attempts.

@@ -136,6 +136,7 @@ pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said>
     let t = change_as(&cid, chat, |t| { rearm_from(&cur, t, keep_intent, true, chat)?; if back { sent_back(t); } Ok(Change::Write) })?;
     flow::sidebar::tell_sidebar(&t);
     if co { crate::finish::coordinator_yes::tell(&t); }
+    if cur.s("stage") == "asks" { flow::dialog::close(&cur); } // the window it asks in takes no text: closed, unless a login
     let how = flow::send::deliver(&t, &words, None, false)?;
     let goes_on = flow::chat::during(&t) && ["reviewing", "reviewneeds"].contains(&t.s("stage"));
     let msg = if how == "queued" { "queued: open the agent and answer its dialog first" } else if back { "The plan went back to its writer with your words" } else if goes_on { "Sent to the agent: the review goes on unless the code changes" } else { "Sent to the agent" };

@@ -120,6 +120,11 @@ then waits under Needs you. An unknown motif is refused and the command lists th
 | `outil-en-panne` | A tool failure that needs intervention | |
 | `attente-resultat` | A result the agent is waiting for. The command refuses this motif and gives the ETA command below. | |
 
+An agent that asks you and then opens a window of its own (a question with choices, a confirmation, a permission)
+asks a question, even one filed as `acces`: herdr takes no text while that window is open ("blocked and requires
+interactive input"), so your answer, a retry or `retry <id> <note>` closes it with Esc first, then goes in. Only a
+real login prompt on its screen (credentials, OAuth, `/login`, an account logged out) stays a login, left open for you.
+
 The board alone sets `limite-budget` ([limits](limits.md)) and `limite-revue` ([the gate](gate.md)). The other existing
 names still work and keep their original marks. Existing `report.motifs` settings still load.
 

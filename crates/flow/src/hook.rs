@@ -197,6 +197,7 @@ pub fn apply(id: &str, a: &Value, api: &Herdr) {
         Ok(Change::Write)
     }) else { return };
     drop(yours); // what follows is not your answer's
+    if status == "blocked" { crate::flow::dialog::settle(&t); } // a window that is no login: a question, not a login
     match then {
         Then::Inbox => deliver_inbox(&t, api),
         Then::CancelAuto => {
