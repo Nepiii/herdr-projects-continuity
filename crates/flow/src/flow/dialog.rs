@@ -1,7 +1,7 @@
-//! An agent's own interactive window (a question with choices, a confirmation, a permission), told apart from a real
-//! login prompt. herdr takes no text while one is open ("agent … is blocked and requires interactive input"): a task
-//! that asks you, and whose window is no login, is asking a question (even one it filed as `acces`); your answer
-//! closes that window (Esc) and then goes in. A login prompt stays open for you.
+//! An agent's own interactive window (a question with choices, a confirmation, a permission) while it asks you. herdr
+//! takes no text while one is open ("agent … is blocked and requires interactive input"): your answer, a retry or a fix
+//! closes such a window (Esc), then goes in. Decided by the window's shape alone, never by its words: a task filed as
+//! `acces` and a login screen of the program itself stay a login, for you, as before; so does any window in doubt.
 use crate::agents::start_failed::login_screen;
 use crate::herdr::api::read_screen;
 use crate::json::*;
@@ -10,16 +10,12 @@ use crate::store::tasks::{update_wait, Change, Task};
 /// The key that closes an agent's window without choosing in it.
 const CLOSE: &str = "esc";
 
-/// Words that ask for a secret or an access (a token, a password, credentials, a login, an access): only you give that.
-pub fn asks_access(text: &str) -> bool {
-    login_screen(text) || crate::re!(r"(?i)\b(?:tokens?|jetons?|api[ _-]?keys?|passwords?|passphrases?|mots? de passe|identifiants?|credentials?|secrets?|cl[ée]s? d'api|access|acc[eè]s|log ?in|sign ?in|connexion|se connecter|authenticat\w*|authentifi\w*)\b").is_match(text)
+/// The window at the bottom of the screen is a choice or a confirmation of the agent: numbered options with a
+/// selector, or its program's own permission prompt (whatever command it shows); never a login screen of the program.
+pub fn screen_is_choice(screen: &str) -> bool {
+    let w = window_of(screen);
+    permission(&w) || (!login_screen(&w) && crate::re!(r"(?m)^\s*[❯›]\s*1\.\s").is_match(&w))
 }
-
-/// The window on an agent's screen asks for a login, a secret or an access: the window alone, never the conversation
-/// above it, whose words (a token, an access, a secret it talked of) say nothing of what the window asks.
-/// An ordinary permission of the agent's program (an edit, a command, a read) asks no secret, whatever its own diff,
-/// command or file names say: only the question the agent itself put asks for one.
-pub fn screen_asks_access(screen: &str) -> bool { let w = window_of(screen); !permission(&w) && asks_access(&w) }
 
 /// The program's own permission prompt: "Do you want to proceed?", "… make this edit to x?", "… create x?", Codex's
 /// "Would you like to run the following command?".
@@ -39,36 +35,40 @@ pub fn window_of(screen: &str) -> String {
     lines[from..].join("\n")
 }
 
-/// The window herdr shows in the task's pane: None (none open), Some(true) one that asks for a login, a secret or an
-/// access, Some(false) any other (a choice, a confirmation, an ordinary permission).
+
+/// What herdr shows in the task's pane: None (no window open), Some(true) a choice or a confirmation of the agent,
+/// Some(false) any other window (a login screen, one of no known shape).
 pub fn open(t: &Task) -> Option<bool> {
     let pane = t.at("link").s("pane");
     if pane.is_empty() { return None; }
     let h = super::task::h(t);
     let a = h.agent_get(pane).ok().flatten()?;
-    (a.s("agent_status") == "blocked").then(|| screen_asks_access(&read_screen(&h, pane, Some("blocked"), 40)))
+    (a.s("agent_status") == "blocked").then(|| screen_is_choice(&read_screen(&h, pane, Some("blocked"), 40)))
 }
 
 /// It asks you for a login: only you can give that.
 pub fn login(t: &Task) -> bool { t.s("stage") == "asks" && t.s("kind") == "auth" }
 
+/// Its agent filed this wait as `acces`: a login, a secret or an access, whatever its words.
+pub fn filed_acces(t: &Task) -> bool { [t.at("blocked").s("motif"), t.at("question").s("motif")].contains(&"acces") }
+
 /// It asks you a question: never a permission or an approval, which only you give.
 pub fn question(t: &Task) -> bool { t.s("stage") == "asks" && (!t.b("kind") || t.s("kind") == "question") }
 
-/// A task that says it needs a login while its pane shows a window that is none, and whose report asks for no secret
-/// or access either: it asks you a question.
+/// A login wait not filed as `acces`, whose pane shows a choice or a confirmation of the agent: it asks a question.
 pub fn settle(t: &Task) -> Task {
-    let said = [t.s("msg"), t.at("question").s("text"), t.at("blocked").s("msg")].join("\n");
-    if !login(t) || asks_access(&said) || open(t) != Some(false) { return t.clone(); }
-    update_wait(t.s("id"), 10000, |t| Ok(if login(t) { t.put("kind", "question"); Change::Write } else { Change::Keep })).unwrap_or_else(|_| t.clone())
+    if !login(t) || filed_acces(t) || open(t) != Some(true) { return t.clone(); }
+    update_wait(t.s("id"), 10000, |t| Ok(if login(t) && !filed_acces(t) { t.put("kind", "question"); Change::Write } else { Change::Keep })).unwrap_or_else(|_| t.clone())
 }
 
-/// Close the window of an agent that asks you, unless it is a login prompt. True when no window is left open.
+/// Close the window of an agent that asks you a question, when it is a choice or a confirmation of its own. A login
+/// wait, one filed as `acces`, a login screen and a window in doubt stay open. True when no window is left open.
 pub fn close(t: &Task) -> bool {
     match open(t) {
         None => true,
-        Some(true) => false,
-        Some(false) => {
+        Some(false) => false,
+        Some(true) if login(t) || filed_acces(t) => false,
+        Some(true) => {
             let (h, pane) = (super::task::h(t), t.at("link").s("pane"));
             if h.agent_keys(pane, &[CLOSE]).is_err() { return false; }
             // herdr sees the window go a moment later.

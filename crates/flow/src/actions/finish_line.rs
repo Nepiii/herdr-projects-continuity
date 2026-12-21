@@ -225,7 +225,7 @@ pub fn retry(id: &str) -> Res<Said> {
     if gone(&cur) { let t = update(&cid, |t| { if runner_alive(t) { crate::fail!("{cid} is busy. Try again in a moment."); } t.put("msg", "Starting the agent again"); Ok(Change::Write) })?; spawn_runner("restart", &cid, &[]); return Ok(say(t, format!("{cid}: starting its agent again"))); }
     // The agent said it needs a login: you have signed in, and it is told to carry on.
     // It asks you in a window of its own: that window is closed and it is told to carry on.
-    if cur.s("stage") == "asks" && (cur.s("kind") == "auth" || (flow::dialog::question(&cur) && flow::dialog::open(&cur) == Some(false))) { return go_on(&cur); }
+    if cur.s("stage") == "asks" && (cur.s("kind") == "auth" || (flow::dialog::question(&cur) && flow::dialog::open(&cur) == Some(true))) { return go_on(&cur); }
     if awaits_plan(&cur) && cur.at("plan").b("reviewFailed") { return review_again(&cid); } // its review could not run: once more
     if cur.s("stage") != "failed" { crate::fail!("{cid} has nothing to retry."); }
     // None of its attempts passed: trying again is starting over, with fresh attempts.
