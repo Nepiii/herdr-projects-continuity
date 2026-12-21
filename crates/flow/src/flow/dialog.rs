@@ -22,6 +22,9 @@ pub fn open(t: &Task) -> Option<bool> {
 /// It asks you for a login: only you can give that.
 pub fn login(t: &Task) -> bool { t.s("stage") == "asks" && t.s("kind") == "auth" }
 
+/// It asks you a question: never a permission or an approval, which only you give.
+pub fn question(t: &Task) -> bool { t.s("stage") == "asks" && (!t.b("kind") || t.s("kind") == "question") }
+
 /// A task that says it needs a login while its pane shows a window that is none: it asks you a question.
 pub fn settle(t: &Task) -> Task {
     if !login(t) || open(t) != Some(false) { return t.clone(); }

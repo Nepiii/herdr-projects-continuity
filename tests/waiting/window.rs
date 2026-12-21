@@ -11,16 +11,17 @@ const WINDOW: &str = "Comment lire les dates TRUMSY ?\n❯ 1. Dans un en-tête\n
 const LOGIN: &str = "Select login method:\n❯ 1. Claude account with subscription\n  2. Anthropic Console account\nPlease run /login";
 
 /// The agent asks (`--motif acces`), then a window opens in its pane with `screen` on it.
-fn asks_in_a_window(w: &World, screen: &str, question: bool) -> String {
+fn asks_in_a_window(w: &World, screen: &str, question: bool) -> String { asks_as(w, screen, question, "acces") }
+fn asks_as(w: &World, screen: &str, question: bool, motif: &str) -> String {
     let (id, _) = at_work(w, false, 3);
     let msg = "Passer les dates TRUMSY dans un en-tête ?";
     if question {
-        let a = ["report", &id, "--state", "blocked", "--motif", "acces", "--msg", msg, "--question", msg, "--suggest", "Oui.", "--pourquoi", "Workers retire le corps d'un GET."];
+        let a = ["report", &id, "--state", "blocked", "--motif", motif, "--msg", msg, "--question", msg, "--suggest", "Oui.", "--pourquoi", "Workers retire le corps d'un GET."];
         sw::cli::tasks::command("report", &sw::cli::flags::parse(&a.map(String::from))).unwrap_or_else(|e| panic!("report: {}", e.msg));
     } else {
-        sw::actions::filing::report(&id, sw::actions::filing::Report { state: "blocked".into(), motif: Some("acces".into()), msg: msg.into(), own: "agent", ..Default::default() }).unwrap();
+        sw::actions::filing::report(&id, sw::actions::filing::Report { state: "blocked".into(), motif: Some(motif.into()), msg: msg.into(), own: "agent", ..Default::default() }).unwrap();
     }
-    assert_eq!((task(&id).s("stage"), task(&id).s("kind")), ("asks", "auth"), "filed as acces");
+    assert_eq!(task(&id).s("stage"), "asks");
     let p = task(&id).at("link").t("pane");
     w.patch(|s| for x in s["panes"].as_array_mut().unwrap() { if x.s("pane_id") == p { x["agent"]["screen"] = json!(screen); } });
     pane(w, &id, "blocked", false);
@@ -75,4 +76,19 @@ fn a_real_login_prompt_stays_a_login_for_you() {
     assert!(e.msg.contains("Non envoyé, réessayer") && e.msg.contains("requires interactive input"), "{}", e.msg);
     assert!(!keys(&w, &id).contains(&"esc".to_string()), "nothing closes a login prompt: {:?}", keys(&w, &id));
     assert_eq!((task(&id).s("stage"), task(&id).s("kind")), ("asks", "auth"));
+}
+
+#[test]
+fn a_permission_it_asks_for_is_never_given_by_a_retry_or_a_fix() {
+    for again in [true, false] {
+        let w = world();
+        let id = asks_as(&w, WINDOW, false, "irreversible");
+        assert_eq!((task(&id).s("stage"), task(&id).s("kind")), ("asks", "permission"));
+        let before = prompts(&w, task(&id).at("link").s("pane")).len();
+        let said = if again { sw::actions::finish_line::retry(&id) } else { sw::actions::finish_line::send_error_noted(&id, "Oui, vas-y.") };
+        assert!(said.is_err(), "{again}: a permission is yours: {:?}", said.map(|s| s.msg));
+        assert_eq!(prompts(&w, task(&id).at("link").s("pane")).len(), before, "{again}: nothing was sent");
+        assert!(!keys(&w, &id).contains(&"esc".to_string()), "{again}: its window stays: {:?}", keys(&w, &id));
+        assert_eq!((task(&id).s("stage"), task(&id).s("kind")), ("asks", "permission"));
+    }
 }

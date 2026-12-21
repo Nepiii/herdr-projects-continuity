@@ -124,6 +124,7 @@ An agent that asks you and then opens a window of its own (a question with choic
 asks a question, even one filed as `acces`: herdr takes no text while that window is open ("blocked and requires
 interactive input"), so your answer, a retry or `retry <id> <note>` closes it with Esc first, then goes in. Only a
 real login prompt on its screen (credentials, OAuth, `/login`, an account logged out) stays a login, left open for you.
+A permission it asks for (`irreversible`, `meta-analyse`) is never given by a retry or `retry <id> <note>`: only by you.
 
 The board alone sets `limite-budget` ([limits](limits.md)) and `limite-revue` ([the gate](gate.md)). The other existing
 names still work and keep their original marks. Existing `report.motifs` settings still load.
