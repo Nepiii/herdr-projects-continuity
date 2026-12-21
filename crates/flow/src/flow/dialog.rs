@@ -17,7 +17,15 @@ pub fn asks_access(text: &str) -> bool {
 
 /// The window on an agent's screen asks for a login, a secret or an access: the window alone, never the conversation
 /// above it, whose words (a token, an access, a secret it talked of) say nothing of what the window asks.
-pub fn screen_asks_access(screen: &str) -> bool { asks_access(&window_of(screen)) }
+/// An ordinary permission of the agent's program (an edit, a command, a read) asks no secret, whatever its own diff,
+/// command or file names say: only the question the agent itself put asks for one.
+pub fn screen_asks_access(screen: &str) -> bool { let w = window_of(screen); !permission(&w) && asks_access(&w) }
+
+/// The program's own permission prompt: "Do you want to proceed?", "… make this edit to x?", "… create x?", Codex's
+/// "Would you like to run the following command?".
+pub fn permission(window: &str) -> bool {
+    crate::re!(r"(?im)^\s*(?:do you want to (?:proceed|make (?:this|these) edits?|create|allow|run|delete|overwrite|fetch|write|read|apply)\b.*\?|would you like to (?:run|make|apply|allow|proceed)\b.*\?|allow (?:this )?command\?)\s*$").is_match(window)
+}
 
 /// The bottom of the screen below the conversation's last line: a line the agent or a tool said (⏺ ● ⎿ ✻ … • >) and
 /// the indented lines it wraps onto.

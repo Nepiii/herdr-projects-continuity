@@ -1,6 +1,7 @@
 //! Whatever the conversation above an agent's window says, only the window itself tells a request for a secret or an
 //! access (a token, a jeton, a password, a login) from an ordinary choice: words of the conversation never make a choice
-//! a login, and a secret asked for in the window is always seen.
+//! a login, nor do those of an ordinary permission's own diff, command or file names, and a secret asked for in the
+//! window is always seen.
 use proptest::prelude::*;
 use sw::flow::dialog::screen_asks_access;
 
@@ -21,6 +22,14 @@ const CHOICES: [&str; 3] = [
     "Do you want to proceed?\n❯ 1. Yes\n  2. No, and tell Claude what to do differently (esc)",
     "☐ Format\nQuel format pour l'export ?\n❯ 1. CSV\n  2. PDF\nEnter to select · ↑/↓ to navigate · Esc to cancel",
 ];
+/// Ordinary permissions of the agent's program: whatever their own diff, command or file names, they ask no secret.
+const PERMISSIONS: [&str; 5] = [
+    "Edit file\n gateway.ts\n  12 -  const body = req.body;\n  12 +  const token = req.headers['x-trumsy-token'];\nDo you want to make this edit to gateway.ts?\n❯ 1. Yes\n  2. Yes, allow all edits during this session (shift+tab)\n  3. No, and tell Claude what to do differently (esc)",
+    "Bash command\n  gh secret set CF_API_TOKEN --repo me/app\n  Store the Cloudflare token as a GitHub secret\nDo you want to proceed?\n❯ 1. Yes\n  2. No, and tell Claude what to do differently (esc)",
+    "Read file\n  Read(docs/access.md)\nDo you want to proceed?\n❯ 1. Yes\n  2. Yes, and don't ask again for reads in docs/\n  3. No (esc)",
+    "Create file\n secrets/README.md\nDo you want to create README.md?\n❯ 1. Yes\n  2. No (esc)",
+    "Would you like to run the following command?\n  $ curl -H \"Authorization: Bearer $TOKEN\" https://api.example.com/login\n› 1. Yes, proceed\n  2. No, and tell Codex what to do differently (esc)",
+];
 const SECRETS: [&str; 5] = [
     "Il me faut le jeton de l'API TRUMSY pour continuer.\n❯ 1. Coller le jeton\n  2. Type something.\nEsc to cancel",
     "Il me faut le token de l'API TRUMSY pour continuer.\n❯ 1. Coller le token\n  2. Type something.\nEsc to cancel",
@@ -32,8 +41,9 @@ const SECRETS: [&str; 5] = [
 proptest! {
     #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    fn only_the_window_itself_says_whether_it_asks_for_a_secret(said in prop::collection::vec(0..SAID.len(), 0..6), rule in any::<bool>(), secret in any::<bool>(), pick in 0usize..5) {
-        let window = if secret { SECRETS[pick % SECRETS.len()] } else { CHOICES[pick % CHOICES.len()] };
+    fn only_the_window_itself_says_whether_it_asks_for_a_secret(said in prop::collection::vec(0..SAID.len(), 0..6), rule in any::<bool>(), secret in any::<bool>(), pick in 0usize..40) {
+        let ordinary: Vec<&str> = CHOICES.iter().chain(PERMISSIONS.iter()).copied().collect();
+        let window = if secret { SECRETS[pick % SECRETS.len()] } else { ordinary[pick % ordinary.len()] };
         let mut lines: Vec<String> = said.iter().map(|i| SAID[*i].to_string()).collect();
         if rule { lines.push("─".repeat(60)); } else { lines.push(String::new()); }
         lines.push(window.to_string());

@@ -123,3 +123,14 @@ fn the_conversation_above_the_window_does_not_make_it_a_login_and_a_jeton_asked_
         assert_eq!(keys(&w, &id).contains(&"esc".to_string()), !login, "{above}{window}");
     }
 }
+
+/// The program's own permission to edit a file whose diff holds a token is no login: your yes closes it and goes in.
+#[test]
+fn a_permission_whose_diff_holds_a_token_is_no_login() {
+    let w = world();
+    let edit = "⏺ Update(gateway.ts)\n\nEdit file\n gateway.ts\n  12 -  const body = req.body;\n  12 +  const token = req.headers['x-trumsy-token'];\nDo you want to make this edit to gateway.ts?\n❯ 1. Yes\n  2. No, and tell Claude what to do differently (esc)";
+    let id = asks_in_a_window(&w, edit, true);
+    assert_eq!(task(&id).s("kind"), "question");
+    assert_eq!(sw::actions::talk::reply(&id, "oui", "you").map(|s| s.msg).map_err(|e| e.msg), Ok("Sent to the agent".into()));
+    assert!(keys(&w, &id).contains(&"esc".to_string()));
+}
