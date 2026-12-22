@@ -49,7 +49,7 @@ fn object(after: &str) -> bool {
 /// The business thing does it, right before the verb ("le camion termine", "le client relance").
 fn subject(behind: &str) -> bool { crate::re!(r"(?:^|\s)(?:le|la|les|l'|un|une|ce|cette|ces|son|sa|the|a|its)\s*[\w-]+\s*$").find(behind).is_some_and(|m| thing(m.as_str())) }
 /// A task or the board: a task's id, its PR, review, check, CI, agent or session, a merge, the board.
-fn target(s: &str) -> bool {
+pub(super) fn target(s: &str) -> bool {
     crate::re!(r"\b[a-z][a-z0-9]{1,5}-\d+\b|[a-z-]+/\d+\b|\bt[âa]ches?\b|\btasks?\b|\bboard\b|\bpr\b|pull request|\brevues?\b|\breviews?\b|\bchecks?\b|\bci\b|\bagents?\b|\bmerge\b|\bfusion\b|\bfix\b|\bworkers?\b|\bsessions?\b|\bbuild\b|\bbranche\b|\bbranch\b|\bcoordinat\w*").is_match(s)
 }
 /// A business thing a product acts on or about: a customer, an alert, a message, a truck…

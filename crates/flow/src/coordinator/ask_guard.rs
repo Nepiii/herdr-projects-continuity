@@ -8,7 +8,8 @@
 //! the coordinator did ("j'ai exécuté board retry DEMO-129 après ta validation", "c'est fait") or did not do ("je n'ai pas
 //! forcé la fusion"), what an agent does ("l'agent met sa branche à jour, lance la CI, puis termine pour la revue"), or
 //! that nothing is asked ("n'a pas besoin de ta décision") asks nothing, nor what only describes the human's part, a
-//! rule or a fix ("la façon d'approuver qui n'appartient qu'à toi", described.rs); and once the
+//! rule or a fix ("la façon d'approuver qui n'appartient qu'à toi", described.rs), nor a verb that is said of someone
+//! else, quoted, or aims at a script or a person (aim.rs); and once the
 //! hook held a message back in a turn, the message it writes after running a board command passes (`let_through`).
 use crate::board::keys::{chord, K};
 use crate::json::*;
@@ -31,14 +32,17 @@ pub fn asks_board_action(message: &str) -> Option<String> {
 fn read_asks(message: &str) -> Option<String> { asks_all(message).into_iter().next() }
 /// Every sentence of this message that asks the human for an action of the board, lower case.
 pub fn asks_all(message: &str) -> Vec<String> {
-    let all = sentences(message);
+    let cased = sentences(message);
+    let all: Vec<(String, bool)> = cased.iter().map(|(s, q)| (s.to_lowercase(), *q)).collect();
     // Read on the whole message: the task, or the command, may stand in another sentence or block than the request.
     let whole = all.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join("\n");
     let about_task = crate::re!(r"\b[a-z][a-z0-9]{1,5}-\d+\b|[a-z-]+/\d+\b|\bt[âa]ches?\b|\btasks?\b|\brevue\b|\breview\b|\bboard\b").is_match(&whole);
-    let command_shown = all.iter().any(|(s, _)| command(s) || key_named(s));
+    let command_shown = all.iter().any(|(s, _)| firm(s));
+    // Read first without the verbs that ask nothing of the board: said of someone else, quoted, or on another thing (aim.rs).
+    let read = super::aim::Message::read(&cased.into_iter().map(|(s, _)| s).collect::<Vec<_>>());
     // Read without what only describes the human's part, a rule or a fix (described.rs): a closed list of forms; and
     // without a verb of the board said of a business behaviour, not of a task (business_use.rs).
-    all.iter().filter(|(s, q)| asks(&after_yours_left_out(&own_step_left_out(&super::described::left_out(&super::business_use::left_out(s)), *q)), *q, about_task, command_shown)).map(|(s, _)| s.clone()).collect()
+    all.iter().enumerate().filter(|(i, (_, q))| asks(&after_yours_left_out(&own_step_left_out(&super::described::left_out(&super::business_use::left_out(&read.aimed(*i, *q))), *q)), *q, about_task, command_shown)).map(|(_, (s, _))| s.clone()).collect()
 }
 /// The sentence for which this message is held back: one that asks the human for an action of the board, unless every
 /// task it is about is one only Jean can act on now, by its state (jeans_own.rs): that ask is Jean's to answer. Each
@@ -47,6 +51,8 @@ pub fn held_back(message: &str) -> Option<String> {
     asks_board_action(message)?;
     asks_all(message).into_iter().find(|s| !super::jeans_own::only_jean(s, message))
 }
+/// Does it write out a board command or a key of a task?
+pub(super) fn firm(s: &str) -> bool { command(s) || key_named(s) }
 /// A board command written out, flags before its verb too.
 fn command(s: &str) -> bool { crate::re!(r"(?:herdr-projects|\bboard)(?:\s+--?[\w.-]+)*\s+(?:retry|review|fix|approve|finish|tell|delegate)\b").is_match(s) }
 /// The sentence without the coordinator's own next step, announced after the question ("… before I run board tell
@@ -75,7 +81,7 @@ fn at_stake(s: &str) -> bool { crate::re!(r"producti|irr[ée]versib|tiers|/messa
 /// `about_task`: the message names a task (its id, the task, its review, the board); `command_shown`: it writes out a
 /// board command, which a sentence may point at ("run this command").
 fn asks(s: &str, question: bool, about_task: bool, command_shown: bool) -> bool {
-    let firm = key_named(s) || command(s);
+    let firm = firm(s);
     let word = board_word(s) && about_task;
     // An order that names the board's verb as a thing to start: "Lance fix.", "Fais un retry.", "Run review.".
     let word = word || (about_task && crate::re!(r"\b(?:lance[rsz]?|fais|faire|run|start)\s+(?:un |une |le |la |the |a )?(?:retry|fix|review|finish|tell|approve|delegate)\b").is_match(s));
@@ -108,7 +114,7 @@ pub fn names_key(s: &str, id: K) -> bool {
 /// Is it said to the human, for them to do: a question, a request to them, or an order.
 fn request(s: &str, question: bool) -> bool {
     question
-        || crate::re!(r"il te fau|il faudra|il faut que tu|de ta part|\bton geste|\bton (?:ctrl|\^)|attend(?:s|ent)? (?:ton|ta|tes) |apr[èe]s (?:ton|ta) |d[èe]s que tu|quand tu|\btu (?:peux|dois|devras)\s+(?:\w+\s+)?(?:faire|lancer|relancer|renvoyer|appuyer|taper|approuver|fusionner|s[ée]lectionner|cliquer)\b|\btu (?:(?:la|le|les) |l')?(?:fais|lances|relances|renvoies|approuves|fusionnes|appuies|tapes|termines|r[ée]essaies)\b|peux-tu|pourrais-tu|veux-tu|[àa] toi\b|de ton c[ôo]t[ée]|je te laisse|please|can you|could you|you (?:need|have|must|can|should) (?:to )?(?:run|press|type|approve|retry|hit|merge|send)\b|do you want|your (?:ctrl|\^)").is_match(s)
+        || crate::re!(r"il te (?:fau|suffi)|il faudra|il faut que tu|de ta part|\bton geste|\bton (?:ctrl|\^)|attend(?:s|ent)? (?:ton|ta|tes) |apr[èe]s (?:ton|ta) |d[èe]s que tu|quand tu|\btu (?:peux|dois|devras)\s+(?:\w+\s+)?(?:faire|lancer|relancer|renvoyer|appuyer|taper|approuver|fusionner|s[ée]lectionner|cliquer)\b|\btu (?:(?:la|le|les) |l')?(?:fais|lances|relances|renvoies|approuves|fusionnes|appuies|tapes|termines|r[ée]essaies)\b|peux-tu|pourrais-tu|veux-tu|[àa] toi\b|de ton c[ôo]t[ée]|je te laisse|please|can you|could you|you (?:need|have|must|can|should) (?:to )?(?:run|press|type|approve|retry|hit|merge|send)\b|do you want|your (?:ctrl|\^)").is_match(s)
         || crate::re!(r"\b(?:approuve|relance|lance|fais|fusionne|tape|appuie|s[ée]lectionne)-(?:la|le|les|moi|z)\b").is_match(s)
         || crate::re!(r"(?:^|[,:;]\s*|\b(?:puis|et|ensuite|alors|then|and|now|maintenant)\s*,?\s*)(?:fais|appuie|tape|s[ée]lectionne|clique|approuve|relance|lance|renvoie|r[ée]essaie|termine|fusionne|press|hit|type|run|select|click|approve|retry)\b").is_match(&others_left_out(s))
         || crate::re!(r"^(?:ctrl|control|ctl|\^)").is_match(s) // a bare "Ctrl+R on DEMO-95"
@@ -174,9 +180,9 @@ fn no_longer_left_out(s: &str) -> String {
     let parts: Vec<&str> = crate::re!(r"[,:;]|\b(?:mais|sauf|et|puis|ensuite|donc|sinon|alors|but|except|and|then|so|or else)\b").split(s).collect();
     parts.into_iter().filter(|p| !no_longer(p)).map(str::trim).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ")
 }
-/// The message in sentences, plain: lower case, without Markdown marks; and whether each one asks (ends in `?`).
+/// The message in sentences, plain: with its capitals, without Markdown marks; and whether each one asks (ends in `?`).
 fn sentences(message: &str) -> Vec<(String, bool)> {
-    let text: String = message.to_lowercase().replace(['’', '‘'], "'").chars().filter(|c| !matches!(c, '*' | '`' | '_' | '#')).collect();
+    let text: String = message.replace(['’', '‘'], "'").chars().filter(|c| !matches!(c, '*' | '`' | '_' | '#')).collect();
     let (mut out, mut one) = (vec![], String::new());
     let cs: Vec<char> = text.chars().collect();
     for (i, c) in cs.iter().enumerate() {

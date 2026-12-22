@@ -80,6 +80,12 @@ A verb of the board counts only when it aims at a task or the board (its id, PR,
 of a product's behaviour ("une seule alerte, sans relance", "une alerte qui relance le client") it asks nothing; asked of
 you ("Tu relances le dossier ?", "Approuve les messages ?") it still counts, the task may be named before. A question
 about a business rule, a commitment, money, production or someone outside always passes.
+Many of these verbs are also a present or a noun, and are said of a script or a person too
+(`crates/flow/src/coordinator/aim.rs`). One counts only when it is said to you: not of someone else ("Alice lit le mail et
+renvoie Bob vers Chloé", "le board réessaie"), named ("une relance échouerait") or quoted (« approuve-la »). And it must
+aim at the board: by its own sentence, or by the one it refers to when it acts on another thing or a pronoun ("J'ai relu
+ce script. Tu peux le relancer sans risque" passes). A short order alone ("Relance-la.", "Approuve.") counts as soon as
+the message speaks of a task.
 
 Two asks always pass, whatever their words:
 
