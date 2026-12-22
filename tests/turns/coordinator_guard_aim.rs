@@ -69,6 +69,7 @@ fn a_verb_aimed_at_a_script_a_command_or_a_person_passes() {
         "DEMO-12 est fusionnée. Les nouveaux chiffres sont en ligne. Relance encore une fois les contrôles de mai et de juin.",
         "DEMO-12 attend sa réponse. Tu peux relancer Alice demain.",
         "DEMO-12 attend sa réponse. Relance Alice.",
+        "DEMO-12: it will complete the proof, rerun Vercel, and merge if everything passes.",
         "DEMO-12 attend sa réponse. Je renvoie Bob vers Chloé ?",
     ]);
     held(&[
@@ -115,6 +116,7 @@ fn a_verb_named_as_a_noun_or_a_command_or_quoted_passes() {
         "DEMO-12 attend : tape « herdr-projects retry DEMO-12 » dans ton terminal.",
         "Sur DEMO-12, appuie sur « Ctrl+R ».",
         "DEMO-12 est en attente. Tape « approuve DEMO-12 » dans le board.",
+        "Tape : « approuve DEMO-12 ».", "Tape dans le board « approuve DEMO-12 ».", "Tape simplement « approuve DEMO-12 ».",
         "Approuve « DEMO-12 ».",
         "Le board a dit « its review failed » : relance DEMO-12.",
         "Le board a dit « its review failed. It waits » : relance DEMO-12.",
