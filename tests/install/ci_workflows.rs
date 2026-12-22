@@ -1,6 +1,6 @@
 //! The repo's own workflows, read as the board reads them (sw::land::triggers): a pull request into main runs only
 //! ci.yml's `check`, on Linux, so it never waits for macOS; the macOS check runs in release.yml, on each version's
-//! tag, and only the macOS build and publish jobs wait for it; every release job's name starts with its platform, the
+//! tag, and only the macOS build jobs wait for it, each attaching its own file; every release job's name starts with its platform, the
 //! word install-release.sh looks for; and every job runs on one of GitHub's own runners, never on a machine of ours, so
 //! a pull request from outside reaches none (docs/ci.md).
 use std::path::{Path, PathBuf};
@@ -41,8 +41,11 @@ fn the_mac_checks_each_version_and_holds_back_only_its_own_files() {
     assert!(w.on.iter().any(|(e, f)| e == "push" && f.iter().any(|(k, v)| k == "tags" && v == &["v*"])), "{:?}", w.on);
     for j in &w.jobs { assert!(j.name.starts_with("linux ") || j.name.starts_with("macos "), "{}", j.name); }
     assert!(job(&t, "macos-check").contains("runs-on: macos-latest") && job(&t, "macos-check").contains("npm run check plan-sandbox"));
-    assert!(job(&t, "macos").contains("needs: macos-check"));
-    assert!(job(&t, "macos-publish").contains("needs: macos\n"));
+    // each macOS target attaches its own file, after the check, and no job waits for the two of them
+    let mac = job(&t, "macos");
+    assert!(mac.contains("needs: [macos-missing, macos-check]\n") && mac.contains("fail-fast: false") && !mac.contains("\n    if:"), "{mac}");
+    assert!(mac.contains("uses: ./.github/actions/build") && mac.contains("gh release upload"), "{mac}");
+    assert!(!regex::Regex::new(r"needs: (macos\n|\[.*\bmacos[,\]])").unwrap().is_match(&t), "a job that needs `macos` waits for both targets");
     for linux in ["linux", "linux-publish"] {
         assert!(!job(&t, linux).contains("needs: macos") && !job(&t, linux).contains("macos-"), "{linux} waits for nothing of macOS:\n{}", job(&t, linux));
     }

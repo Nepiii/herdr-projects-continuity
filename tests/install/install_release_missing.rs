@@ -87,6 +87,32 @@ fn real_programs_a_run_that_never_ran_here_is_started_again_three_times_then_tol
 }
 
 #[test]
+fn real_programs_the_other_macos_files_failed_build_is_not_this_macs() {
+    // each macOS file is published on its own: this Mac's never got a runner, the other one's build failed
+    let other: &[(&str, &str, usize)] = &[("macos check", "success", 5), ("macos x86_64-apple-darwin", "failure", 6), ("macos aarch64-apple-darwin", "cancelled", 0)];
+    let own: &[(&str, &str, usize)] = &[("macos x86_64-apple-darwin", "cancelled", 0), ("macos aarch64-apple-darwin", "failure", 6)];
+    let check: &[(&str, &str, usize)] = &[("macos check", "failure", 5)];
+    const MAC: &str = "herdr-projects-macos-aarch64";
+    for (jobs, failed) in [(other, None), (own, Some("macos aarch64-apple-darwin")), (check, Some("macos check"))] {
+        let b = late(&[(9, "completed", "Release v1.2.47", jobs)]);
+        // the same board on an Apple Silicon Mac, the release holding only the other Mac's file
+        std::fs::rename(&b.exe, b.exe.with_file_name(MAC)).unwrap();
+        let launcher = b.base.join("sw/data/bin/herdr-projects");
+        std::fs::write(&launcher, read(&launcher).replace(ASSET, MAC)).unwrap();
+        let rel = |t: &str, f: &str| json!({ "tag_name": t, "draft": false, "prerelease": false, "assets": [{ "name": f }] });
+        std::fs::write(b.base.join("releases.json"), json!([rel("v1.2.47", "herdr-projects-macos-x86_64"), rel("v1.2.45", MAC)]).to_string()).unwrap();
+        let (code, said) = run(&b, &["latest"]);
+        assert_eq!(code, 0, "{said}");
+        let again = asked(&b).contains("workflow run release.yml -R o/r --ref main -f tag=v1.2.47 -f only=macos");
+        let log = read(&b.log);
+        match failed {
+            None => assert!(again && !log.contains("has no macos file"), "{log}"),
+            Some(j) => assert!(!again && log.contains(&format!("v1.2.47 has no macos file: son run de release a échoué ({j})")), "{log}"),
+        }
+    }
+}
+
+#[test]
 fn real_programs_releases_that_cannot_be_read_start_nothing_again() {
     let b = late(&[]);
     std::fs::write(b.base.join("api-down"), "").unwrap();

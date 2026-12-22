@@ -34,9 +34,9 @@ build without attaching). When the tag is made but `release.yml` could not be st
 ## The release
 
 `release.yml` builds the four files and their `.sha256`, each platform on its own: the two Linux files are attached as
-soon as they are built, the two macOS files once the macOS check passed on the tag and they are built
-([ci.md](ci.md)). A new release is made with the files of the first platform done, so it is never seen empty; the
-other's are added to it. A version whose macOS check failed has no macOS file.
+soon as they are built, each macOS file once the macOS check passed on the tag and that file is built, without waiting for the
+other ([ci.md](ci.md)). A new release is made with the first files done, so it is never seen empty; the
+others are added to it. A run again for macOS adds only the files that are missing. A version whose macOS check failed has no macOS file.
 
 ## The install
 
@@ -83,7 +83,7 @@ The way out: run `install-updater.sh` again, below, which writes the right repo 
 seen to, not only the newest):
 
 - its `release.yml` run still waits or runs: nothing, the next run looks again;
-- a job of this machine's platform failed in it (on the Mac: the macOS check or a build): a line in `keeper.log` and
+- a job of this machine's platform failed in it (on the Mac: the macOS check or the build of its own file): a line in `keeper.log` and
   the coordinator told, once for that release (`Outillage : la release v1.2.51 n'a pas de fichier
   macos, …`);
 - no run waits and none failed (a run that waited past GitHub's 24 hours in the queue while the machine was off, or
