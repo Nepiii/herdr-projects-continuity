@@ -2,7 +2,7 @@
 //! run in (`cd`), the variables they set, the words they make (`~`, `{a,b}`, `$x`, `$(…)`) and the commands they run in
 //! turn (`bash -c`, `xargs`, `find -exec`). What cannot be known before it runs (`$(some program)`) is not guessed.
 use super::lex::{bare, lex, Piece, Tok, Word};
-use super::{place, writers, Guard};
+use super::{writers, Guard};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 const UNREAD: char = '\u{E010}';
 /// The characters a quote takes the meaning from, and what stands for each while a word is made.
 const MEANT: &str = "{,}~*?[";
-fn hide(s: &str) -> String { s.chars().map(|c| MEANT.chars().position(|m| m == c).and_then(|k| char::from_u32(0xE000 + k as u32)).unwrap_or(c)).collect() }
+pub(super) fn hide(s: &str) -> String { s.chars().map(|c| MEANT.chars().position(|m| m == c).and_then(|k| char::from_u32(0xE000 + k as u32)).unwrap_or(c)).collect() }
 /// The word as it is.
 pub fn plain(s: &str) -> String { s.chars().map(|c| (c as u32).checked_sub(0xE000).and_then(|k| MEANT.chars().nth(k as usize)).unwrap_or(c)).collect() }
 /// Never more values for a word than this, nor programs inside programs.
@@ -149,14 +149,27 @@ impl Run<'_> {
     pub fn files(&self, word: &str) -> Vec<PathBuf> {
         let Some(p) = self.path(word) else { return vec![] };
         // A pattern is one only in its bare characters: a folder's own `[` (its name was not typed) is hidden.
-        place::glob(&p, &|s| s.contains(['*', '?', '['])).iter().map(|p| PathBuf::from(plain(&p.display().to_string()))).collect()
+        self.guard.places.glob(&p, &|s| s.contains(['*', '?', '['])).iter().map(|p| PathBuf::from(plain(&p.display().to_string()))).collect()
     }
     /// This word names a file that is written.
     pub fn writes(&mut self, word: &str) {
         for p in self.files(word) { if self.hit.is_none() && self.guard.forbidden(&p) { self.hit = Some(p); } }
     }
+    /// This word names a file that is taken away.
+    pub fn takes(&mut self, word: &str) {
+        for p in self.files(word) { if self.hit.is_none() && self.guard.kept(&p) { self.hit = Some(p); } }
+    }
+    pub fn folder(&self, p: &Path) -> bool { self.guard.places.folder(p) }
+    /// The far mount (mounts.rs) this word goes through, but for one that comes back to the board's folder.
+    pub fn far(&self, word: &str) -> Option<usize> { self.files(word).iter().map(|p| self.guard.places.real(p)).filter(|r| !self.guard.holds(&r.path)).find_map(|r| r.through) }
+    /// The command makes this name a way to what is on far mount `k`.
+    pub fn leads_far(&self, word: &str, k: usize) {
+        let Some(p) = self.path(word) else { return };
+        let (Some(dir), Some(name)) = (p.parent(), p.file_name()) else { return };
+        for d in self.files(&dir.display().to_string()) { self.guard.places.leads_far(&d, &name.to_string_lossy(), k); }
+    }
     /// The words that name something in the board's folder.
-    fn inside(&self, words: &[String]) -> Vec<String> { words.iter().filter(|w| self.files(w).iter().any(|p| self.guard.holds(&place::real(p)))).cloned().collect() }
+    fn inside(&self, words: &[String]) -> Vec<String> { words.iter().filter(|w| self.files(w).iter().any(|p| self.guard.may_hold(p))).cloned().collect() }
     /// One command: what it writes, what it sets, and what it prints as far as that is known.
     fn command(&mut self, c: Cmd, given: Vec<String>) -> Vec<String> {
         for o in &c.outs { self.writes(o); }

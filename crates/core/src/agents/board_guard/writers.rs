@@ -18,14 +18,27 @@ pub fn written(run: &mut Run, name: &str, args: &[Vec<String>]) {
     if ALL.contains(&name) && !["mv", "ln"].contains(&name) {
         // Exactly `mkdir -p <its own task's folder>`, that folder there: it makes nothing.
         if let [p, dir] = args { if name == "mkdir" && p[..] == ["-p"] && dir.len() == 1 && run.guard.own_task_folder(&plain(&dir[0])) { return; } }
-        for w in operands(args).iter().flatten() { run.writes(w); }
+        let gone = ["rm", "rmdir", "unlink"].contains(&name);
+        for w in operands(args).iter().flatten() { if gone { run.takes(w) } else { run.writes(w) } }
     } else if ["mv", "ln"].contains(&name) || LAST.contains(&name) {
         // A file moved out is taken away; a link to one is a way to write it.
         let (from, to) = copied(name, args);
-        if !LAST.contains(&name) { for w in from.iter().flatten() { run.writes(w); } }
+        // Where a link to what is on a far mount leads is not known: what is written through it later in the line is refused.
+        let mut far = None;
+        if !LAST.contains(&name) {
+            for w in from.iter().flatten() {
+                let k = run.far(w);
+                if name == "mv" { run.takes(w); } else if k.is_none() { run.writes(w); }
+                far = far.or(k);
+            }
+        }
         // The copy kept of a file that is there (`cp -b`) is a file beside it.
         let kept = args.iter().take_while(|a| a[0] != "--").any(|a| a[0].starts_with("--backup") || (is_flag(&a[0]) && !a[0].starts_with("--") && a[0].contains('b')));
-        for t in &to { into(run, t, &from, if kept { "~" } else { "" }); }
+        let itself = args.iter().take_while(|a| a[0] != "--").any(|a| replaces(name, a));
+        for t in &to {
+            let made = into(run, t, &from, if kept { "~" } else { "" }, itself);
+            if let Some(k) = far { for f in made { run.leads_far(&f, k); } }
+        }
     } else if name == "dd" {
         for w in args.iter().flatten() { if let Some(f) = w.strip_prefix("of=") { run.writes(f); } }
     } else if EDITORS.contains(&name) {
@@ -57,16 +70,25 @@ fn copied(name: &str, args: &[Vec<String>]) -> (Vec<Vec<String>>, Vec<String>) {
     (from, to)
 }
 /// Into a folder that is there, a file keeps its name; else the word is the file.
-fn into(run: &mut Run, to: &str, from: &[Vec<String>], kept: &str) {
-    let write = |run: &mut Run, f: &str| { run.writes(f); if !kept.is_empty() { run.writes(&beside(f, kept)); } };
-    if !run.files(to).iter().any(|p| p.is_dir()) { return write(run, to); }
-    let mut whole = from.is_empty();
+/// `itself`: a link there is replaced, not followed. What it names is returned.
+fn into(run: &mut Run, to: &str, from: &[Vec<String>], kept: &str, itself: bool) -> Vec<String> {
+    let mut made = vec![];
+    let mut write = |run: &mut Run, f: &str| { if itself { run.takes(f) } else { run.writes(f) }; if !kept.is_empty() { run.writes(&beside(f, kept)); } made.push(f.to_string()); };
+    if !run.files(to).iter().any(|p| run.folder(p)) { write(run, to); return made; }
+    let (mut whole, mut slashed) = (from.is_empty(), vec![]);
     for f in from.iter().flatten() {
         let name = basename(f);
         // `cp -r x/. there` and `rsync x/ there` fill the folder itself.
-        if f.ends_with('/') || matches!(name.as_str(), "" | "." | "..") { whole = true; } else { write(run, &format!("{}/{name}", to.trim_end_matches('/'))); }
+        if f.ends_with('/') || matches!(name.as_str(), "" | "." | "..") { whole = true; slashed.push(format!("{}/{name}", to.trim_end_matches('/'))); } else { write(run, &format!("{}/{name}", to.trim_end_matches('/'))); }
     }
     if whole { run.writes(to); }
+    made.extend(slashed);
+    made
+}
+/// Does this flag have `ln` or `mv` replace a link that is where they write (`ln -sfn`, `mv -T`)?
+fn replaces(name: &str, flag: &[String]) -> bool {
+    let short = |a: &str| is_flag(a) && !a.starts_with("--") && a.chars().take_while(|c| !"St".contains(*c)).any(|c| c == 'T' || (c == 'n' && name == "ln"));
+    ["ln", "mv"].contains(&name) && flag.iter().all(|a| short(a) || a == "--no-target-directory" || (name == "ln" && a == "--no-dereference"))
 }
 /// The copy kept of a file, by its ending: `.bak`, or a name with the file's own in it (`old_*`, `kept/*`).
 fn beside(file: &str, ending: &str) -> String {

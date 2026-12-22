@@ -135,6 +135,13 @@ rules alone say it. A Claude Code agent started with its hooks is not told befor
 board's folder: a refusal says what to do. Its rules still say not to wait with a polling loop or a job wait, which a
 guard does not always see. Any other agent, and a Claude Code one started without its hooks, has both rules in words.
 
+**A read-only mount of a distant file system is never looked at** by that guard (a Google Drive mounted by rclone, any
+other FUSE, NFS, CIFS …; read in `/proc/self/mountinfo`): each look may wait for the network, and Claude Code refuses a
+command whose hook takes more than 10 seconds. Reading such a mount passes at once. A write that goes through it is
+refused at once and the refusal names `wait-guard`, the path and the mount: a link there may lead into the board's folder.
+A local link to it may be made, moved and removed. A distant mount that can be written, or that holds the board's
+folder, is looked at like any local folder, and so is every mount on a Mac.
+
 Nothing is written to your own agent settings, and your own hooks keep running. Claude Code's launch settings also turn
 its idle compaction off (`"idleCompaction": false`): it would shrink the session of a finished task left waiting about
 an hour, which Herdr counts as a turn. A compaction in the saved conversation is never read as a new prompt either.
