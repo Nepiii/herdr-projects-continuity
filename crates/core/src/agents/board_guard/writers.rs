@@ -18,14 +18,38 @@ pub fn written(run: &mut Run, name: &str, args: &[Vec<String>]) {
     if ALL.contains(&name) && !["mv", "ln"].contains(&name) {
         // Exactly `mkdir -p <its own task's folder>`, that folder there: it makes nothing.
         if let [p, dir] = args { if name == "mkdir" && p[..] == ["-p"] && dir.len() == 1 && run.guard.own_task_folder(&plain(&dir[0])) { return; } }
-        for w in operands(args).iter().flatten() { run.writes(w); }
+        let gone = ["rm", "rmdir", "unlink"].contains(&name);
+        // The file `touch -r` and `truncate -r` take the times or the size of is only read.
+        let valued = match name { "touch" => "drtA", "truncate" => "sr", _ => "" };
+        let read = |k: usize| !valued.is_empty() && options(args, valued).iter().any(|(at, o)| *at == Some(k) && (o == "reference" || o == "r"));
+        let end = args.iter().position(|a| a[0] == "--").unwrap_or(args.len());
+        for (k, a) in args.iter().enumerate().filter(|(k, a)| *k > end || (*k < end && !is_flag(&a[0]))) {
+            for w in a { if gone { run.takes(w) } else if read(k) { run.names(w); } else { run.writes(w) } }
+        }
     } else if ["mv", "ln"].contains(&name) || LAST.contains(&name) {
         // A file moved out is taken away; a link to one is a way to write it.
         let (from, to) = copied(name, args);
-        if !LAST.contains(&name) { for w in from.iter().flatten() { run.writes(w); } }
+        // Where a link to what is on a far mount leads is not known: what is written through it later in the line is refused.
+        let given = options(args, "St");
+        let has = |names: &[&str]| given.iter().any(|(_, o)| names.contains(&o.as_str()));
+        // A hard link is the file itself: nothing tells it from another later.
+        let symbolic = name == "ln" && has(&["s", "symbolic"]);
+        let mut far = None;
+        if !LAST.contains(&name) {
+            for w in from.iter().flatten() {
+                let k = if symbolic { run.names(w) } else { run.far(w) };
+                if name == "mv" { run.takes(w); } else if !symbolic { run.writes(w); }
+                far = far.or(k);
+            }
+        }
         // The copy kept of a file that is there (`cp -b`) is a file beside it.
         let kept = args.iter().take_while(|a| a[0] != "--").any(|a| a[0].starts_with("--backup") || (is_flag(&a[0]) && !a[0].starts_with("--") && a[0].contains('b')));
-        for t in &to { into(run, t, &from, if kept { "~" } else { "" }); }
+        // A link that is where they write is replaced, not followed (`ln -sfn`, `mv -T`).
+        let itself = !LAST.contains(&name) && (has(&["T", "no-target-directory"]) || (name == "ln" && has(&["n", "no-dereference"])));
+        for t in &to {
+            let made = into(run, t, &from, if kept { "~" } else { "" }, itself);
+            if let Some(k) = far { for f in made { run.leads_far(&f, k); } }
+        }
     } else if name == "dd" {
         for w in args.iter().flatten() { if let Some(f) = w.strip_prefix("of=") { run.writes(f); } }
     } else if EDITORS.contains(&name) {
@@ -57,16 +81,43 @@ fn copied(name: &str, args: &[Vec<String>]) -> (Vec<Vec<String>>, Vec<String>) {
     (from, to)
 }
 /// Into a folder that is there, a file keeps its name; else the word is the file.
-fn into(run: &mut Run, to: &str, from: &[Vec<String>], kept: &str) {
-    let write = |run: &mut Run, f: &str| { run.writes(f); if !kept.is_empty() { run.writes(&beside(f, kept)); } };
-    if !run.files(to).iter().any(|p| p.is_dir()) { return write(run, to); }
-    let mut whole = from.is_empty();
+/// `itself`: a link there is replaced, not followed. What it names is returned.
+fn into(run: &mut Run, to: &str, from: &[Vec<String>], kept: &str, itself: bool) -> Vec<String> {
+    let mut made = vec![];
+    let mut write = |run: &mut Run, f: &str| { if itself { run.takes(f) } else { run.writes(f) }; if !kept.is_empty() { run.writes(&beside(f, kept)); } made.push(f.to_string()); };
+    if !run.files(to).iter().any(|p| run.folder(p)) { write(run, to); return made; }
+    let (mut whole, mut slashed) = (from.is_empty(), vec![]);
     for f in from.iter().flatten() {
         let name = basename(f);
         // `cp -r x/. there` and `rsync x/ there` fill the folder itself.
-        if f.ends_with('/') || matches!(name.as_str(), "" | "." | "..") { whole = true; } else { write(run, &format!("{}/{name}", to.trim_end_matches('/'))); }
+        if f.ends_with('/') || matches!(name.as_str(), "" | "." | "..") { whole = true; slashed.push(format!("{}/{name}", to.trim_end_matches('/'))); } else { write(run, &format!("{}/{name}", to.trim_end_matches('/'))); }
     }
     if whole { run.writes(to); }
+    made.extend(slashed);
+    made
+}
+/// The options a command is given: letters, and long ones by their name, each with the place of the next word where
+/// that is its value. `valued`: the letters that take one. An option whose word may be several is not told.
+fn options(args: &[Vec<String>], valued: &str) -> Vec<(Option<usize>, String)> {
+    let (mut out, mut k) = (vec![], 0);
+    while k < args.len() && args[k][0] != "--" {
+        let (at, a) = (k, args[k][0].as_str());
+        k += 1;
+        if args[at].len() > 1 || !is_flag(a) { continue; }
+        if let Some(long) = a.strip_prefix("--") {
+            let next = ["suffix", "target-directory", "date", "time", "size", "reference"].iter().any(|v| v.starts_with(long));
+            out.push((next.then_some(k), long.to_string()));
+            if next { k += 1; }
+            continue;
+        }
+        for (i, c) in a.char_indices().skip(1) {
+            let next = valued.contains(c) && i + c.len_utf8() == a.len();
+            out.push((next.then_some(k), c.to_string()));
+            if next { k += 1; }
+            if valued.contains(c) { break; }
+        }
+    }
+    out
 }
 /// The copy kept of a file, by its ending: `.bak`, or a name with the file's own in it (`old_*`, `kept/*`).
 fn beside(file: &str, ending: &str) -> String {
