@@ -113,6 +113,24 @@ fn real_programs_the_other_macos_files_failed_build_is_not_this_macs() {
 }
 
 #[test]
+fn real_programs_no_one_is_told_of_a_release_the_machine_already_has_or_is_past() {
+    // 22/12/2026: "la release v1.2.73 n'a pas de fichier macos, … reste en 1.2.73", on a machine already at 1.2.73
+    let failed: &[(&str, &str, usize)] = &[("linux aarch64-unknown-linux-musl", "failure", 6)];
+    for (installed, told) in [("1.2.73", 0), ("1.2.74", 0), ("1.2.72", 1)] {
+        for (runs, again) in [(vec![(9, "completed", "Release v1.2.73", failed)], 0), (vec![], 3)] {
+            let b = late(&runs);
+            std::fs::write(&b.exe, read(&b.exe).replace("1.2.45", installed)).unwrap();
+            let rel = |t: &str, f: &str| json!({ "tag_name": t, "draft": false, "prerelease": false, "assets": [{ "name": f }] });
+            std::fs::write(b.base.join("releases.json"), json!([rel("v1.2.73", "herdr-projects-macos-aarch64"), rel("v1.2.71", ASSET)]).to_string()).unwrap();
+            for _ in 0..5 { let (code, said) = run(&b, &["latest"]); assert_eq!(code, 0, "{said}"); }
+            assert_eq!(calls(&b).matches("la release v1.2.73 n'a pas de fichier").count(), told, "{installed}: {}", calls(&b));
+            assert_eq!(read(&b.log).matches("v1.2.73 has no linux file").count(), told, "{installed}: {}", read(&b.log));
+            assert_eq!(asked(&b).matches("-f tag=v1.2.73 -f only=linux").count(), again, "{installed}: started again all the same: {}", asked(&b));
+        }
+    }
+}
+
+#[test]
 fn real_programs_releases_that_cannot_be_read_start_nothing_again() {
     let b = late(&[]);
     std::fs::write(b.base.join("api-down"), "").unwrap();

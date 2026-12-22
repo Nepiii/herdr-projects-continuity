@@ -88,7 +88,8 @@ seen to, not only the newest):
   macos, …`);
 - no run waits and none failed (a run that waited past GitHub's 24 hours in the queue while the machine was off, or
   none at all): `release.yml` is started again for this platform alone (`only: macos`), at most 3 times for a release,
-  then the coordinator is told. So a Mac back online gets its file checked, published and installed by itself.
+  then the coordinator is told. The coordinator is never told of a release that is not newer than the installed version;
+  `release.yml` is started again for it all the same. So a Mac back online gets its file checked, published and installed by itself.
 
 ### Setting a machine up (once, no root)
 

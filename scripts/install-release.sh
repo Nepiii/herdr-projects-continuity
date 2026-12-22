@@ -112,8 +112,9 @@ with_file() {
 # The newest of the versions given (with a `v` before them or not), without its `v`.
 newest_of() { n=""; for t in "$@"; do t=${t#v}; if [ -z "$n" ] || newer "$t" "$n"; then n=$t; fi; done; printf '%s\n' "$n"; }
 # Tells the coordinator, with a line in keeper.log, once for the release $1, that it has no file for this machine: $2
-# says why.
+# says why. Nothing is said of a release this machine already has, or is past.
 no_file() {
+  newer "${1#v}" "$now" || return 0
   ! grep -qx "$1" "$data/install-missing" 2>/dev/null || return 0
   msg="Outillage : la release $1 n'a pas de fichier $os, $(hostname) reste en $now ; $2 (les fusions continuent)"
   untold "$msg" && return 0
