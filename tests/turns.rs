@@ -16,6 +16,8 @@ mod board_guard_codex;
 mod codex_turn;
 /// A coordinator acts instead of asking the human for an action of the board, under approve.coordinator yes.
 mod coordinator_guard;
+mod coordinator_guard_aim;
+mod coordinator_guard_aim_props;
 mod coordinator_guard_props;
 /// A verb of the board said of a business rule asks nothing.
 mod coordinator_guard_business;
