@@ -162,6 +162,12 @@ impl Run<'_> {
     pub fn folder(&self, p: &Path) -> bool { self.guard.places.folder(p) }
     /// The far mount (mounts.rs) this word goes through, but for one that comes back to the board's folder.
     pub fn far(&self, word: &str) -> Option<usize> { self.files(word).iter().map(|p| self.guard.places.real(p)).filter(|r| !self.guard.holds(&r.path)).find_map(|r| r.through) }
+    /// This word names files that are read or linked to: refused as a write is, but for those on a far mount (returned).
+    pub fn names(&mut self, word: &str) -> Option<usize> {
+        let far = self.far(word);
+        for p in self.files(word) { let r = self.guard.places.real(&p); if self.hit.is_none() && (r.through.is_none() || self.guard.holds(&r.path)) && self.guard.forbidden(&p) { self.hit = Some(p); } }
+        far
+    }
     /// The command makes this name a way to what is on far mount `k`.
     pub fn leads_far(&self, word: &str, k: usize) {
         let Some(p) = self.path(word) else { return };

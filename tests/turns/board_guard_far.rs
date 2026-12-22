@@ -49,8 +49,10 @@ const READS: &[&str] = &[
     "ls ~/drive/far/a", "ls -la ~/drive/far/a/*.pdf 2>/dev/null | head -5", "find ~/drive/far -name '*.pdf' 2>/dev/null | sort > list.txt", "cat ~/drive/far/a/doc.pdf > out.pdf", "cp ~/drive/far/a/doc.pdf .", "cp ~/drive/far/a/*.pdf dir/", "cp ~/w/lien/doc.pdf ./copy.pdf", "cp -r ~/drive/far/a/. dir",
     "cd ~/drive/far/a && ls *.pdf && cat doc.pdf > ~/w/out.txt", "cd ~/drive/far/a; cd ~/w; echo x > out.txt", "for f in ~/drive/far/a/*.pdf; do pdftotext \"$f\" - > \"dir/$(basename \"$f\").txt\"; done", "find ~/drive/far/a -name '*.pdf' -exec cp {} dir/ \\;", "ls ~/drive/far/a/*.pdf | xargs -I{} cp {} dir/",
     "D=~/drive/far/a; test -d \"$D\" && wc -c \"$D\"/* | tee sizes.txt", "echo x > ~/drive/far/../../w/out.txt", "mkdir -p ~/drive/far", "ls lien/ top/a", "grep -rl x ~/drive/far/a ~/w/lien > found.txt",
+    // Its times or its size are read.
+    "touch -r ~/drive/far/a/doc.pdf in.txt", "touch -cr ~/drive/far/a/doc.pdf in.txt", "touch --reference ~/drive/far/a/doc.pdf in.txt", "truncate -r ~/drive/far/a/doc.pdf in.txt",
     // A link to the mount is made, replaced and taken away where it is itself.
-    "ln -s ~/drive/far/a neuf", "ln -s ~/drive/far/a neuf && ls neuf/ && rm neuf", "ln -sfn ~/drive/far/a/b lien", "rm lien", "mv lien autre", "unlink ~/w/lien", "ln -s ~/drive/far/a/*.pdf dir/",
+    "ln -s ~/drive/far/a neuf", "ln -s ~/drive/far/a neuf && ls neuf/ && rm neuf", "ln -sfn ~/drive/far/a/b lien", "ln --force -s ~/drive/far/a neuf", "ln --symbolic --no-dereference --force ~/drive/far/a lien", "ln -s -S .old ~/drive/far/a neuf", "rm lien", "mv lien autre", "unlink ~/w/lien", "ln -s ~/drive/far/a/*.pdf dir/",
 ];
 /// Writes that go through the mount: a link there may lead into the board's folder, and one of these does.
 const WRITES: &[&str] = &[
@@ -62,6 +64,10 @@ const WRITES: &[&str] = &[
     "ls ~/drive/far/a/board/data/task.json | xargs rm", "find ~/drive/far/a/board/data -name task.json -delete", "find ~/drive/far/a/board/data -name task.json | while read -r f; do echo x > \"$f\"; done",
     // A way there made in the same line.
     "ln -s ~/drive/far/a neuf && echo x > neuf/board/data/task.json", "ln -s ~/drive/far/a/board/ dir/ && echo x > dir/board/a", "ln -s ~/drive/far/a/board dir && cd dir/board && echo x > a", "ln -s ~/drive/far/a/* dir/ && echo x > dir/board/a", "mv lien autre && echo x > autre/board/a", "ln -s ~/drive/far/a un; ln -s un deux; echo x > deux/board/a",
+    // A hard link is the file itself, and nothing tells it later; a pattern may name the board's folder beside the mount.
+    "ln ~/drive/far/a/board/data/task.json dur", "ln -f lien/board/data/task.json dur", "ln -t dir ~/drive/far/a/board/data/task.json", "ln -S -s ~/drive/far/a/board/data/task.json dur", "ln --suffix -s ~/drive/far/a/board/data/task.json dur", "ln -- ~/drive/far/a/x -s", "ln ~/w/*/data/task.json out", "ln -s ~/w/*/data/task.json dir", "mv ~/w/*/data/task.json dir", "ln -s -S -n in.txt lien",
+    // Written, though `-r` stands before it.
+    "touch -d -r ~/drive/far/a/x", "touch -dr ~/drive/far/a/x", "touch -r in.txt ~/drive/far/a/x", "touch -rbar ~/drive/far/a/x", "touch -- -r ~/drive/far/a/x", "touch -r ~/w/*/data/task.json in.txt", "touch -r ~/.herdr-projects/data/task.json in.txt",
     // The board's folder itself, as before.
     "echo x > board/a", "echo x > ~/drive/far/../../.herdr-projects/a", "echo x > ~/drive/../.herdr-projects/a", "ln -s ~/.herdr-projects/data neuf", "ln -s ~/drive/far/a/../../../.herdr-projects/data neuf", "ls ~/drive/far; echo x > ~/.herdr-projects/a",
 ];
