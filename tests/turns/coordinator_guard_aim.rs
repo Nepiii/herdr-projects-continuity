@@ -140,6 +140,17 @@ fn a_pronoun_stands_for_the_task_unless_something_that_is_run_is_named_after_it(
         "DEMO-12 a échoué. J'ai corrigé agrandir.sh. Tu peux la relancer sans risque.",
         "DEMO-12 et DEMO-13 ont échoué. J'ai corrigé agrandir.sh. Tu peux les relancer.",
         "DEMO-12 est prête. La sauvegarde est passée. Tu peux la fusionner sans risque.",
+        // A task named by what it builds: the script or the export is the task's.
+        "Tu peux relancer l'import DEMO-12.",
+        "Relance l'export DEMO-12.",
+        "Tu relances l'export (DEMO-12) ?",
+        "Relance le workflow de revue de DEMO-12.",
+        "Relance les jobs de contrôle de DEMO-12 et DEMO-13.",
+        "Tu peux relancer agrandir.sh puis DEMO-12.",
+        "DEMO-12 est prête. Renvoie l'import en revue.",
+        "DEMO-12 est prête. Approuve l'import.",
+        "Tu approuves l'import DEMO-12.",
+        "Approuve le script de DEMO-12.",
         "J'ai relu ce script, DEMO-12 a échoué, tu peux la relancer sans risque.",
     ]);
     pass(&[
@@ -147,6 +158,9 @@ fn a_pronoun_stands_for_the_task_unless_something_that_is_run_is_named_after_it(
         "DEMO-12 est fusionnée. Tu peux relancer ~/vm/disque/agrandir.sh sans risque.",
         "DEMO-12 est fusionnée : tu peux relancer agrandir.sh sans risque.",
         "DEMO-12 est fusionnée. Relance agrandir.sh.",
+        "DEMO-12 est fusionnée. Tu peux relancer bash agrandir.sh sans risque.",
+        "DEMO-12 est fusionnée. Tu peux relancer « agrandir.sh » sans risque.",
+        "DEMO-12 est fusionnée. Tu peux relancer vm/board-sync.sh sans risque.",
         "DEMO-12 est fusionnée. J'ai relu agrandir.sh. Tu peux le relancer sans risque.",
         "DEMO-12 est fusionnée. J'ai relu agrandir.sh et verifier.py. Tu peux les relancer sans risque.",
         "DEMO-12 est fusionnée. Tu peux relancer le script sans risque.",

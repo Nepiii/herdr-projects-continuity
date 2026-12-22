@@ -82,7 +82,10 @@ impl Message {
             if self.names.contains(&w[1]) && !v.word.starts_with("approuv") && !v.word.starts_with("fusionn") { return Object::Other; }
         }
         // A script said by its name, or as one: "relancer agrandir.sh", "relancer le script".
-        if crate::re!(&format!(r"^{FILE}")).is_match(&after) || crate::re!(&format!(r"^{NOUN}(?:\s+([\w-]+))?")).captures(&after).is_some_and(|c| [1, 2].iter().any(|n| c.get(*n).is_some_and(|w| w.as_str() != "commande" && crate::re!(RUN).is_match(w.as_str())))) { return Object::Other; }
+        // Not when the task is named with it ("relance l'export DEMO-12"), nor to approve it: that is the task's.
+        let files = crate::re!(FILE).replace_all(&after, " ");
+        let own = crate::re!(r"^(?:approuv|fusionn)").is_match(v.word) || files.split([',', ';', ':']).next().is_some_and(of_board);
+        if !own && (crate::re!(&format!(r"^(?:[«\x22]\s*)?(?:(?:bash|sh|zsh|python3?|node)\s+)?{FILE}")).is_match(&after) || crate::re!(&format!(r"^{NOUN}(?:\s+([\w-]+))?")).captures(&after).is_some_and(|c| [1, 2].iter().any(|n| c.get(*n).is_some_and(|w| w.as_str() != "commande" && crate::re!(RUN).is_match(w.as_str()))))) { return Object::Other; }
         if crate::re!(r"^(?:(?:tout|toute|tous|toutes)\s+)?(?:l'|(?:le|la|les|un|une|des|ce|cet|cette|ces|son|sa|ses|leur|leurs|ton|ta|tes|mon|ma|mes|notre|votre|chaque|the|an?|its|your|their)\s+)[\w-]+").is_match(&after) { return Object::Thing; }
         crate::re!(r"\b(le|la|les)\s+$").captures(v.before).map_or(Object::Unsaid, |c| it(&c[1]))
     }
