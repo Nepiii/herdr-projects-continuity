@@ -9,6 +9,8 @@ use sw::store::tasks::{update, Change};
 
 /// The guard of the board's own folder: an agent writes there only the files its rules give it.
 mod board_guard;
+/// The same beside a read-only mount of a distant file system, which it never looks at.
+mod board_guard_far;
 /// The same for Codex: its hook.
 mod board_guard_codex;
 mod codex_turn;

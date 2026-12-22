@@ -47,7 +47,9 @@ fn a_lock_that_is_held_is_busy_for_the_next_one_and_free_again_once_let_go() {
     assert_eq!(other.kind, sw::err::Kind::Busy); assert!(other.msg.contains("x is busy with another action"), "{}", other.msg);
     assert_eq!(with_lock("y", || with_lock("y", || Ok(2))).unwrap(), 2); // nested in one thread: the same holder
     drop(held);
-    assert_eq!(std::thread::spawn(|| with_lock_wait("x", 0, || Ok(3)).unwrap()).join().unwrap(), 3);
+    // A program another test starts at that moment holds a copy of the lock's file until it runs: asked with the wait
+    // every lock has (with_lock), which a lock that is not let go outlasts.
+    assert_eq!(std::thread::spawn(|| with_lock("x", || Ok(3)).unwrap()).join().unwrap(), 3);
 }
 
 #[test]
