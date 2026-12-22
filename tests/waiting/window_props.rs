@@ -7,7 +7,7 @@ use sw::flow::dialog::screen_is_choice;
 const SAID: [&str; 10] = [
     "⏺ Refining migration spec and Access requirements",
     "⏺ Le jeton Cloudflare devient un secret GitHub.",
-    "⏺ L'app lit TRUMSY avec un token\n  stocké en secret, sans connexion manuelle.",
+    "⏺ L'app lit DEMO avec un token\n  stocké en secret, sans connexion manuelle.",
     "● Checked the login flow and the API key rotation.",
     "  ⎿  Read docs/access.md (40 lines)",
     "⏺ Bash(gh auth status)\n  ⎿  Logged in to github.com with a token",
@@ -18,13 +18,13 @@ const SAID: [&str; 10] = [
 ];
 /// Choices and confirmations of the agent, its program's ordinary permissions included.
 const CHOICES: [&str; 8] = [
-    "Comment lire les dates TRUMSY ?\n❯ 1. Dans un en-tête\n  2. Dans le corps\n  3. Type something.\nEnter to select · Esc to cancel",
+    "Comment lire les dates DEMO ?\n❯ 1. Dans un en-tête\n  2. Dans le corps\n  3. Type something.\nEnter to select · Esc to cancel",
     "Do you want to proceed?\n❯ 1. Yes\n  2. No, and tell Claude what to do differently (esc)",
     "☐ Format\nQuel format pour l'export ?\n❯ 1. CSV\n  2. PDF\nEnter to select · ↑/↓ to navigate · Esc to cancel",
-    "Edit file\n gateway.ts\n  12 -  const body = req.body;\n  12 +  const token = req.headers['x-trumsy-token'];\nDo you want to make this edit to gateway.ts?\n❯ 1. Yes\n  2. Yes, allow all edits during this session (shift+tab)\n  3. No, and tell Claude what to do differently (esc)",
+    "Edit file\n gateway.ts\n  12 -  const body = req.body;\n  12 +  const token = req.headers['x-demo-token'];\nDo you want to make this edit to gateway.ts?\n❯ 1. Yes\n  2. Yes, allow all edits during this session (shift+tab)\n  3. No, and tell Claude what to do differently (esc)",
     "Bash command\n  gh secret set CF_API_TOKEN --repo me/app\nDo you want to proceed?\n❯ 1. Yes\n  2. No, and tell Claude what to do differently (esc)",
     "Read file\n  Read(docs/access.md)\nDo you want to proceed?\n❯ 1. Yes\n  2. No (esc)",
-    "Il me faut le jeton de l'API TRUMSY : lequel ?\n❯ 1. Celui de prod\n  2. Celui de test",
+    "Il me faut le jeton de l'API DEMO : lequel ?\n❯ 1. Celui de prod\n  2. Celui de test",
     "Would you like to run the following command?\n  $ curl -H \"Authorization: Bearer $TOKEN\" https://api.example.com/login\n› 1. Yes, proceed\n  2. No, and tell Codex what to do differently (esc)",
 ];
 /// The program's own login screens, and windows of no known shape: in doubt, none is a choice.
