@@ -16,13 +16,18 @@ const BOTH: &str = r"^(?:relance|r[ée]essaie|renvoie|approuve|fusionne|termine|
 const NO_THING: &str = r"^(?:fois|soir|matin|jour|nuit|semaine|heure|moment|instant|apr[èe]s-midi|coup|suite|reste|mieux|fa[çc]on|cas|cause|m[êe]me|plus|moins)$";
 const NOUN: &str = r"(?:l'|(?:le|la|les|un|une|ce|cet|cette|ces|son|sa|ses|leur|leurs|mon|ma|mes)\s+)([\w-]+)";
 
+/// What is started again as a task is, and is none: the one kind of thing a pronoun stands for rather than the task.
+const RUN: &str = r"^(?:scripts?|programmes?|commandes?|sauvegardes?|services?|serveurs?|installeurs?|minuteurs?|jobs?|apps?|applis?|applications?|workflows?|conteneurs?|synchronisations?|imports?|exports?)$";
+/// The name of a file that is run, its folder too.
+const FILE: &str = r"[\w./~-]*\w\.(?:sh|bash|zsh|py|mjs|cjs|js|ts|rb|pl|ps1|bat|sql)\b";
+
 /// A message as this file reads it: its sentences in lower case without what they only quote, and the names of people
 /// (or of firms, products) in it.
 pub struct Message { said: Vec<String>, names: HashSet<String> }
 /// One verb where it stands: what is before it in its sentence, itself, what is after.
 struct Verb<'a> { before: &'a str, word: &'a str, after: &'a str }
-/// What a verb acts on.
-enum Object { Person, Thing, It(&'static str), Unsaid }
+/// What a verb acts on. `Other`: never the board's (a person, a script). `Thing`: what its sentence does not tell.
+enum Object { Other, Thing, It(&'static str), Unsaid }
 
 impl Message {
     /// `sentences`: the message's, with its capitals (they tell a name).
@@ -49,32 +54,35 @@ impl Message {
     fn aims(&self, i: usize, v: &Verb) -> bool {
         if !crate::re!(WEAK).is_match(v.word) { return true; }
         let object = self.object(v);
-        if matches!(object, Object::Person) { return false; }
+        if matches!(object, Object::Other) { return false; }
+        if let Object::It(det) = object && !crate::re!(r"^(?:approuv|fusionn)").is_match(v.word) && !of_board(v.after) && self.said[i].split_whitespace().count() > 3 { return self.points_at_board(i, v, det); }
         if of_board(&self.said[i]) || v.word.starts_with("fusionn") { return true; }
-        match object {
-            Object::Thing => i > 0 && of_board(&self.said[i - 1]),
-            // "Relance-la.", "Tu la relances ?": nothing in it says what, the whole message does. One approves a task.
-            Object::It(det) if !v.word.starts_with("approuv") && self.said[i].split_whitespace().count() > 3 => self.points_at_board(i, v, det),
-            _ => true,
-        }
+        // "Relance-la.", "Tu la relances ?", "Relance.": nothing in it says what, the whole message does.
+        !matches!(object, Object::Thing) || (i > 0 && of_board(&self.said[i - 1]))
     }
-    /// What "le", "la", "les" stand for: the nearest thing named before that agrees with it. Aimed at the board unless
-    /// that thing is something else ("J'ai relu ce script. […] Tu peux le relancer").
+    /// What "le", "la", "les" stand for, read back clause by clause: the board's, unless something that is run stands
+    /// nearer ("J'ai relu ce script. […] Tu peux le relancer"). Any other thing ("la panne est passée, tu peux la
+    /// relancer") takes the task's place only when nothing of the board is named before it.
     fn points_at_board(&self, i: usize, v: &Verb, det: &str) -> bool {
-        if thing_named(v.before, det) { return false; }
-        for s in self.said[..i].iter().rev() {
-            if of_board(s) { return true; }
-            if thing_named(s, det) { return false; }
+        let mut other = false;
+        for text in std::iter::once(v.before).chain(self.said[..i].iter().rev().map(String::as_str)) {
+            for clause in text.rsplit([',', ';', ':']) {
+                if of_board(clause) { return true; }
+                if run_named(clause, det) { return false; }
+                other |= things(clause, det).next().is_some();
+            }
         }
-        true
+        !other
     }
     fn object(&self, v: &Verb) -> Object {
         if let Some(c) = crate::re!(r"^-(le|la|les)\b").captures(v.after) { return it(&c[1]); }
         // Words that say when or how, before the object: "relance encore une fois les contrôles".
         let after = crate::re!(r"^\s*(?:(?:encore|aussi|donc|d'abord|ensuite|maintenant|vite|simplement|juste|directement|toi-m[êe]me|aujourd'hui|une (?:derni[èe]re |nouvelle |seconde )?fois|now|again)\s+)*").replace(v.after, "");
         if let Some(w) = crate::re!(r"^(?:m\.|mme|monsieur|madame)?\s*([\w-]+)").captures(&after) {
-            if self.names.contains(&w[1]) && !v.word.starts_with("approuv") && !v.word.starts_with("fusionn") { return Object::Person; }
+            if self.names.contains(&w[1]) && !v.word.starts_with("approuv") && !v.word.starts_with("fusionn") { return Object::Other; }
         }
+        // A script said by its name, or as one: "relancer agrandir.sh", "relancer le script".
+        if crate::re!(&format!(r"^{FILE}")).is_match(&after) || crate::re!(&format!(r"^{NOUN}(?:\s+([\w-]+))?")).captures(&after).is_some_and(|c| [1, 2].iter().any(|n| c.get(*n).is_some_and(|w| w.as_str() != "commande" && crate::re!(RUN).is_match(w.as_str())))) { return Object::Other; }
         if crate::re!(r"^(?:(?:tout|toute|tous|toutes)\s+)?(?:l'|(?:le|la|les|un|une|des|ce|cet|cette|ces|son|sa|ses|leur|leurs|ton|ta|tes|mon|ma|mes|notre|votre|chaque|the|an?|its|your|their)\s+)[\w-]+").is_match(&after) { return Object::Thing; }
         crate::re!(r"\b(le|la|les)\s+$").captures(v.before).map_or(Object::Unsaid, |c| it(&c[1]))
     }
@@ -124,15 +132,21 @@ fn it(det: &str) -> Object { Object::It(match det { "le" => "le", "la" => "la", 
 fn of_board(s: &str) -> bool {
     super::business_use::target(s) || super::ask_guard::firm(s) || crate::re!(r"\breview\b|\b(?:tours?|rounds?|tentatives?|approbations?)\b").is_match(s)
 }
-/// Does the text name a thing "le", "la" or "les" may stand for?
-fn thing_named(s: &str, det: &str) -> bool {
+/// The things a text names that "le", "la" or "les" may stand for.
+fn things<'a>(s: &'a str, det: &str) -> impl Iterator<Item = &'a str> {
     let r = match det {
         "le" => crate::re!(r"(?:^|(\w+)\s+|\W)(?:(?:le|un|ce|cet|son|mon|ton|du|au)\s+|l')([\w-]+)"),
         "la" => crate::re!(r"(?:^|(\w+)\s+|\W)(?:(?:la|une|cette|sa|ma|ta)\s+|l')([\w-]+)"),
         _ => crate::re!(r"(?:^|(\w+)\s+|\W)(?:les|des|ces|ses|mes|tes|deux|trois)\s+([\w-]+)"),
     };
     // "Je le refais", "tu peux la voir": a pronoun, not a thing.
-    r.captures_iter(s).any(|c| !c.get(1).is_some_and(|w| crate::re!(r"^(?:je|tu|il|elle|on|ils|elles|ne|qui|peu[xt]|doi[st]|vai?s?|veu[xt]|pas)$").is_match(w.as_str())) && !crate::re!(NO_THING).is_match(&c[2]))
+    r.captures_iter(s).filter(|c| !c.get(1).is_some_and(|w| crate::re!(r"^(?:je|tu|il|elle|on|ils|elles|ne|qui|peu[xt]|doi[st]|vai?s?|veu[xt]|pas)$").is_match(w.as_str())))
+        .filter_map(|c| c.get(2).map(|w| w.as_str())).filter(|w| !crate::re!(NO_THING).is_match(w))
+}
+/// Does the text name something that is run, which "le", "la" or "les" may stand for? A file's name is a "le".
+fn run_named(s: &str, det: &str) -> bool {
+    let files = crate::re!(&format!(r"(?:^|[\s(«]){FILE}")).find_iter(s).count();
+    things(s, det).any(|w| crate::re!(RUN).is_match(w)) || (det == "le" && files > 0) || (det == "les" && files > 1)
 }
 /// A verb of the board named as a word: a command that is refused or answers ("approve est refusé", "retry : « … »"),
 /// the means of what was done ("…, avec board retry"), what a text speaks of ("la ligne parle de relancer").
@@ -154,8 +168,8 @@ fn noun(v: &Verb) -> bool {
         && !crate::re!(r"\bt(?:a|on)\s+(?:\w+\s+)?$|\b(?:tu|toi|you|fais|faites|faire|lance[rsz]?|run|start|please|needs?|attend\w*|demande\w*)\b|\bfau(?:t|dra(?:it)?)\s+(?:une?|la|cette)\b").is_match(before)
         && !crate::re!(r"\bde ta part\b|\b[àa] toi\b").is_match(after)
 }
-/// The sentence (lower case) without what it quotes: words cited ask nothing where they stand. A command or a key quoted
-/// for the human to type stays, and so do a quote with no verb of the board in it and a sentence that is all quote. `open`: a quote of an earlier sentence is still
+/// The sentence (lower case) without what it quotes: words cited ask nothing where they stand. A command, a key or any
+/// words quoted for the human to type stay, and so do a quote with no verb of the board in it and a sentence that is all quote. `open`: a quote of an earlier sentence is still
 /// open; `closes`: one left open here is closed further on.
 fn uncited(s: &str, open: &mut bool, closes: bool) -> String {
     let mut s = s.to_string();
@@ -165,7 +179,7 @@ fn uncited(s: &str, open: &mut bool, closes: bool) -> String {
     }
     let left = s.rfind('«').filter(|k| !s[*k..].contains('»'));
     *open = left.is_some() && closes;
-    let out = crate::re!(r#"«[^»]*(?:»|$)|"[^"]*"|“[^”]*”"#).replace_all(&s, |c: &regex::Captures| if super::ask_guard::firm(&c[0]) || !crate::re!(VERBS).is_match(&c[0]) { c[0].to_string() } else { " ".into() }).to_string();
+    let out = crate::re!(r#"«[^»]*(?:»|$)|"[^"]*"|“[^”]*”"#).replace_all(&s, |c: &regex::Captures| if super::ask_guard::firm(&c[0]) || crate::re!(r"\btape[rsz]?\s+$").is_match(&s[..c.get(0).unwrap().start()]) || !crate::re!(VERBS).is_match(&c[0]) { c[0].to_string() } else { " ".into() }).to_string();
     if out.chars().any(char::is_alphanumeric) { out } else { s }
 }
 /// The names in a sentence (lower case): a word with a capital inside it, or at the start of a clause when what follows

@@ -101,6 +101,7 @@ fn a_verb_named_as_a_noun_or_a_command_or_quoted_passes() {
         "DEMO-12 : relancée avec board retry, elle est « working ».",
         "Le board a refusé que j'approuve DEMO-12 : « refused in an autopilot wake: approve DEMO-12. It is the human's now ».",
         "DEMO-12 laissait passer de vraies demandes, comme « tu approuves depuis le board ».",
+        "DEMO-12 : la garde a bloqué mon message, qui citait une phrase du type « tu approuves depuis le board ».",
         "DEMO-12 : des tests rejoueront de vraies demandes comme « relance DEMO-13. » et « approuve-la ».",
         // A quote with no verb of the board in it is read as before: what is at stake, and who the verb is said of.
         "Je renvoie DEMO-12 compléter le fichier, avec « facturation » en technique ?",
@@ -113,6 +114,7 @@ fn a_verb_named_as_a_noun_or_a_command_or_quoted_passes() {
         "DEMO-12 a échoué. Fais la relance.",
         "DEMO-12 attend : tape « herdr-projects retry DEMO-12 » dans ton terminal.",
         "Sur DEMO-12, appuie sur « Ctrl+R ».",
+        "DEMO-12 est en attente. Tape « approuve DEMO-12 » dans le board.",
         "Approuve « DEMO-12 ».",
         "Le board a dit « its review failed » : relance DEMO-12.",
         "Le board a dit « its review failed. It waits » : relance DEMO-12.",
@@ -122,6 +124,48 @@ fn a_verb_named_as_a_noun_or_a_command_or_quoted_passes() {
         "S'il passe : il te suffira de faire Ctrl+R sur DEMO-12 pour qu'elle le relance et fusionne.",
         "Pour finir DEMO-12, il te suffit de faire Ctrl+R.",
     ]);
+}
+
+/// Review round 1: a thing named between the task and the pronoun does not take its place, unless it is one that is run
+/// (a script, a service…); and a script said by its file name is no more the board's than "le script".
+#[test]
+fn a_pronoun_stands_for_the_task_unless_something_that_is_run_is_named_after_it() {
+    let _w = world();
+    held(&[
+        "DEMO-12 s'est arrêtée. La machine a redémarré. Tu peux la relancer sans risque.",
+        "DEMO-12 a échoué. La panne est passée, tu peux la relancer.",
+        "DEMO-12 a échoué. La limite d'usage est levée. Tu peux la relancer maintenant.",
+        "DEMO-12 et DEMO-13 ont échoué. Les tests sont corrigés. Tu peux les relancer.",
+        "DEMO-12 a échoué. Le contrôle a dépassé son délai. Tu peux le relancer ?",
+        "DEMO-12 a échoué. J'ai corrigé agrandir.sh. Tu peux la relancer sans risque.",
+        "DEMO-12 et DEMO-13 ont échoué. J'ai corrigé agrandir.sh. Tu peux les relancer.",
+        "DEMO-12 est prête. La sauvegarde est passée. Tu peux la fusionner sans risque.",
+        "J'ai relu ce script, DEMO-12 a échoué, tu peux la relancer sans risque.",
+    ]);
+    pass(&[
+        "DEMO-12 est fusionnée. Tu peux relancer agrandir.sh sans risque.",
+        "DEMO-12 est fusionnée. Tu peux relancer ~/vm/disque/agrandir.sh sans risque.",
+        "DEMO-12 est fusionnée : tu peux relancer agrandir.sh sans risque.",
+        "DEMO-12 est fusionnée. Relance agrandir.sh.",
+        "DEMO-12 est fusionnée. J'ai relu agrandir.sh. Tu peux le relancer sans risque.",
+        "DEMO-12 est fusionnée. J'ai relu agrandir.sh et verifier.py. Tu peux les relancer sans risque.",
+        "DEMO-12 est fusionnée. Tu peux relancer le script sans risque.",
+        "DEMO-12 est fusionnée. Tu peux relancer ce même script agrandir.sh sans risque.",
+        "DEMO-12 est fusionnée ; j'ai relu ce script, tu peux le relancer sans risque.",
+    ]);
+}
+
+/// What may stand between the task and "la relancer" without being what is started again.
+#[test]
+fn whatever_else_is_named_between_the_task_and_the_pronoun_the_request_is_held_back() {
+    let _w = world();
+    let things = ["panne", "machine", "limite", "mémoire", "connexion", "cause", "recette", "migration", "clé", "version"];
+    let said = ["est passée", "a changé", "est réglée depuis hier", "ne bloque plus rien"];
+    let mut all = vec![];
+    for thing in things { for said in said { for join in [". Tu", ", tu", " ; tu"] {
+        all.push(format!("DEMO-12 a échoué. La {thing} {said}{join} peux la relancer sans risque."));
+    } } }
+    held(&all.iter().map(String::as_str).collect::<Vec<_>>());
 }
 
 const WHO: [&str; 5] = ["Alice", "Bob", "Chloé", "Zoé", "Karim"];
