@@ -183,7 +183,7 @@ pub fn check_sent(id: &str, a: Option<&Value>, api: &Herdr) {
     };
     if m.b("busy") { // typed into a running turn: looked at from the moment the agent is at rest
         let last = LOOKED.lock().unwrap().get(id).copied().unwrap_or(0);
-        if now() - last >= wait_ms(None) { LOOKED.lock().unwrap().insert(id.into(), now()); if said() == Some(true) { LOOKED.lock().unwrap().remove(id); return clear(); } }
+        if now() - last >= wait_ms(None) || last > now() { LOOKED.lock().unwrap().insert(id.into(), now()); if said() == Some(true) { LOOKED.lock().unwrap().remove(id); return clear(); } }
         if at_rest(a) { let _ = update_wait(id, 10000, |c| { if !mine(c) { return Ok(Change::Keep); } let r = rest(c.at("sent"), a); c.put("sent", r); Ok(Change::Write) }); }
         return;
     }

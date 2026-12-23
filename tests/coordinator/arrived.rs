@@ -83,3 +83,15 @@ fn a_repeated_message_needs_a_prompt_of_its_own_and_two_left_in_one_box_go_in_as
     arrive::look(&co(&w), &api);
     assert_eq!(arrive::arrival(&co(&w), &id_of(&b)), Arrival::Arrived);
 }
+
+#[test]
+fn two_prompts_of_one_millisecond_are_two() {
+    let w = coord_world();
+    sw::clock::set(Some(sw::clock::now()));
+    steps(&w, json!([{ "said": "a" }, { "said": "b" }, { "said": "c" }]));
+    for t in ["hello", "again", "again"] {
+        let c = say(&w, t); drain();
+        assert_eq!(arrive::arrival(&co(&w), &id_of(&c)), Arrival::Arrived, "{t}");
+    }
+    sw::clock::set(None);
+}

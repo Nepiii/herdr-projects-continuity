@@ -17,7 +17,7 @@ pub fn read(co: &Co, c: &Obj, turned: &dyn Fn(&Value) -> bool) -> Read {
     let (kind, given, dir) = (c.at("run").s("kind"), c.arr("given"), home(co));
     let mut out = Read { held: vec![None; given.len()], parts: vec![], wrote: None };
     let Some(since) = given.iter().map(|g| g.i("since")).min().filter(|_| can_read_talk(kind)) else { return out };
-    let mut gone: Vec<Part> = c.arr("taken").iter().map(|p| (p.i("at"), p.i("from") as usize, p.i("to") as usize)).collect();
+    let mut gone: Vec<Part> = c.arr("taken").iter().map(part).collect();
     let known = file_for(kind, c.so("transcript").map(Path::new), c.s("session"), &dir);
     // A conversation found to be the one its program writes stays that for as long as the program runs.
     let wrote = Some(c.at("wrote")).filter(|w| w.b("file") && w.at("run") == c.at("startedAt")).map(|w| PathBuf::from(w.s("file")));
@@ -43,12 +43,13 @@ pub fn read(co: &Co, c: &Obj, turned: &dyn Fn(&Value) -> bool) -> Read {
     }
     out
 }
+fn part(p: &Value) -> Part { Part { at: p.i("at"), n: p.i("n") as usize, from: p.i("from") as usize, to: p.i("to") as usize } }
 fn one(prompts: &[Prompt], g: &Value, whole: bool, gone: &[Part]) -> Option<Part> { find(prompts, g.s("words"), g.i("since"), whole, gone) }
 impl Read {
     /// Kept in its state (`c`): what each prompt was, so that it is not taken for the next message too, and where it writes.
     pub fn keep(&self, c: &mut Obj) {
         let mut l = c.arr("taken").to_vec();
-        l.extend(self.parts.iter().filter(|p| !c.arr("taken").iter().any(|x| x.i("at") == p.0 && x.i("from") == p.1 as i64)).map(|p| json!({ "at": p.0, "from": p.1, "to": p.2 })));
+        l.extend(self.parts.iter().filter(|p| !c.arr("taken").iter().any(|x| part(x) == **p)).map(|p| json!({ "at": p.at, "n": p.n, "from": p.from, "to": p.to })));
         let n = l.len().saturating_sub(40);
         c.put("taken", l.split_off(n));
         if let Some(f) = &self.wrote { let run = c.at("startedAt").clone(); c.put("wrote", json!({ "file": f.display().to_string(), "run": run })); }
