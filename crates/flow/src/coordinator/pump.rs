@@ -20,9 +20,8 @@ use crate::json::*;
 use crate::store::files::marker;
 use crate::store::marks::due;
 use crate::store::move_home::moved_from;
-use crate::submit::{confirm, hand_late, settle, shown};
+use crate::submit::{confirm, hand_late, settle};
 use std::collections::HashSet;
-use std::path::Path;
 
 use crate::status_words::COORDINATOR_UNSENT as UNSENT;
 fn up(socket: &str) -> bool { crate::herdr::cli::fake().is_some() || socket_exists(socket) }
@@ -32,10 +31,6 @@ pub fn pumped_by_other(c: &Obj) -> bool { pumping(c) && !mine(c) }
 /// How a start went: its program is up, a dialog is in its way, or it ended at once (ended.rs says what is next).
 #[derive(PartialEq)]
 enum Up { Yes, Dialog, Ended }
-pub(super) fn said_in(co: &Co, mark: &Value, text: &str) -> Option<bool> {
-    let c = get(co)?;
-    shown(c.at("run").s("kind"), c.so("transcript").map(Path::new), c.s("session"), &home(co), mark, text)
-}
 pub fn tick(co: impl Into<Co>) {
     let co = &co.into();
     let mut c = get(co);
@@ -229,6 +224,7 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
             let (mut held, mut words_in) = (None, String::new());
             // Its words are fixed right before herdr is given them, as its tasks stand then (announce.rs); it is this pump's
             // until herdr answered. Taken back meanwhile, or nothing left to say: not given.
+            let before = now();
             let r = hand_late(&api, c.s("pane"), || {
                 let _ = change(co, |c| {
                     let settled = m.b("autopilot") && crate::autopilot::wake::settle_off(co, c);
@@ -271,15 +267,14 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
                 // herdr did not say that it took it: said again, twice rather than not at all.
                 if !sure { super::announce::give_back(co, c, m.arr("items"), &reasons); }
                 // Not `sent` before it is known to have arrived (arrive.rs); events handed back just now are told again anyway.
-                if sure || !(m.b("autopilot") || m.b("news")) { arrive::typed(c, &m, &words_in, typed.as_ref()); }
+                if sure || !(m.b("autopilot") || m.b("news")) { arrive::typed(c, &m, &words_in, typed.as_ref(), before); }
                 true
             })?;
             // Typed is not sent: if it still sits at its prompt, enter is pressed again (never the words).
             let busy = typed.as_ref().map(|t| t.b("busy")).unwrap_or(false);
             let words = if busy { [get(co).map(|c| c.at("typed").t("text")).unwrap_or_default(), m.t("text")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n") } else { m.t("text") };
             change(co, |c| { c.put("typed", if busy { let mut t = typed.as_ref().and_then(|t| t.as_object().cloned()).unwrap_or_default(); t.put("text", words.clone()); Value::Object(t) } else { Value::Null }); true })?;
-            let mark = typed.clone().unwrap_or(Value::Null);
-            if !confirm(&api, c.s("pane"), typed, Some(&|| said_in(co, &mark, &words))) { crate::fail!("{UNSENT}"); }
+            if !confirm(&api, c.s("pane"), typed, Some(&|| arrive::all_in(co, &api))) { crate::fail!("{UNSENT}"); }
             if arrive::settled(co, &api, busy) == Stand::Ended { over_early = true; break; }
         }
         if over_early { ended::after(co, &api)?; continue; }

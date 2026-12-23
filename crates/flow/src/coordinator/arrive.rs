@@ -3,15 +3,13 @@
 //! then it still waits: the board and `coordinator` count it, and `coordinator tell` does not say `sent`. Its program
 //! ended before that: back at the front of the queue, in order, once each, and it is started again (ended.rs).
 use super::co::Co;
-use super::state::{change, get, home};
-use super::{ended, pump::pumped_by_other};
+use super::state::{change, get};
+use super::{ended, pump::pumped_by_other, which};
 use crate::agents::kinds::kind;
 use crate::clock::now;
 use crate::herdr::Herdr;
 use crate::json::*;
 use crate::status_words::COORDINATOR_UNSENT;
-use crate::submit::shown;
-use std::path::Path;
 
 /// How long a program that runs on, with no sign that it has the words, is waited for before the board says so.
 const BOUND_MS: i64 = 180_000;
@@ -23,12 +21,12 @@ pub const TELL_MS: i64 = 10_000;
 pub enum Stand { Clear, Waits, Ended }
 
 /// The pump typed `m` in (`c` its state, in that write). `words`: as typed, with the board's line; `mark`: what herdr
-/// said of it just before (submit.rs `mark_of`).
-pub fn typed(c: &mut Obj, m: &Value, words: &str, mark: Option<&Value>) {
+/// said of it just before (submit.rs `mark_of`); `since`: the moment before it was typed.
+pub fn typed(c: &mut Obj, m: &Value, words: &str, mark: Option<&Value>, since: i64) {
     let mut m = m.clone();
     if let Some(o) = m.as_object_mut() { o.del("handing"); }
     let mut l = c.arr("given").to_vec();
-    l.push(json!({ "msg": m, "words": words, "at": now(), "busy": mark.is_some_and(|m| m.b("busy")), "comp": mark.map(|m| m.at("comp").clone()) }));
+    l.push(json!({ "msg": m, "words": words, "at": now(), "since": since, "busy": mark.is_some_and(|m| m.b("busy")), "comp": mark.map(|m| m.at("comp").clone()) }));
     c.put("given", l);
 }
 /// What still waits: typed in and not known to have arrived, then the queue.
@@ -41,24 +39,35 @@ fn command(words: &str) -> bool {
 }
 fn same(a: &Value, b: &Value) -> bool { a.at("at") == b.at("at") && a.at("msg").at("id") == b.at("msg").at("id") }
 
+fn at_work(a: &Value) -> bool { ["working", "blocked"].contains(&a.s("agent_status")) }
+/// Is it in a turn, or did it finish one, since `g` went in?
+fn turned(a: Option<&Value>, g: &Value) -> bool { a.is_some_and(|a| at_work(a) || (!a.at("completion_seq").is_null() && a.at("completion_seq") != g.at("comp"))) }
+/// Has everything typed in arrived, for who would press enter again (submit.rs)? None: nothing tells.
+pub fn all_in(co: &Co, api: &Herdr) -> Option<bool> {
+    let c = get(co)?;
+    let agent = api.agent_get(c.s("pane")).ok().flatten();
+    let read = which::read(co, &c, &|g| g.b("turned") || turned(agent.as_ref(), g));
+    if read.held.iter().any(|h| *h == Some(false)) { Some(false) } else { read.held.iter().copied().collect::<Option<Vec<_>>>().filter(|l| !l.is_empty()).map(|_| true) }
+}
 /// One look at everything typed in. A program that ended first: what it never took is back in the queue (`Ended`).
 pub fn look(co: &Co, api: &Herdr) -> Stand {
     let Some(c) = get(co) else { return Stand::Clear };
     if c.arr("given").is_empty() { return Stand::Clear; }
     let agent = if c.b("pane") { match api.agent_get(c.s("pane")) { Ok(a) => a, Err(_) => return Stand::Waits } } else { None };
-    let working = agent.as_ref().is_some_and(|a| ["working", "blocked"].contains(&a.s("agent_status")));
+    let working = agent.as_ref().is_some_and(at_work);
     let run = c.at("run").s("kind");
     // One the board knows the conversation of, though its file may not be there yet: nothing was read before it is.
     let known = kind(run).is_some_and(|k| k.reads_turn) && c.b("session");
     let (mut arrived, mut lost, mut left) = (vec![], false, vec![]);
-    for g in c.arr("given") {
-        let said = shown(run, c.so("transcript").map(Path::new), c.s("session"), &home(co), g, g.s("words"));
+    let read = which::read(co, &c, &|g| g.b("turned") || turned(agent.as_ref(), g));
+    for (g, said) in c.arr("given").iter().zip(read.held.iter().copied()) {
         let said = if command(g.s("words")) && said == Some(false) { None } else { said };
         // With no conversation to read, herdr's word stands (submit.rs `confirm`): of a known one, that it is in a turn or
         // finished one since.
-        let turn = agent.as_ref().is_some_and(|a| working || (!a.at("completion_seq").is_null() && a.at("completion_seq") != g.at("comp")));
+        let turn = turned(agent.as_ref(), g);
         if said == Some(true) || (said.is_none() && (g.b("busy") || turn || (agent.is_some() && !known))) { arrived.push(g.clone()); continue; }
         let mut g = g.clone();
+        if turn { g["turned"] = json!(true); }
         // At rest for minutes with no word of it. A command that enter was seen to take leaves no other trace.
         if working || agent.is_none() { g["rest"] = Value::Null; } else if !g.b("rest") { g["rest"] = json!(now()); }
         else if !g.b("lost") && now() - g.i("rest") >= BOUND_MS {
@@ -68,6 +77,7 @@ pub fn look(co: &Co, api: &Herdr) -> Stand {
         left.push(g);
     }
     let now_left = change(co, |c| {
+        read.keep(c);
         if !arrived.is_empty() {
             let run = c.at("startedAt").clone();
             c.put("arrived", run); c.del("resumeEnded");
@@ -116,9 +126,8 @@ pub fn back(co: &Co) {
 pub fn look_typed(co: &Co, c: &Obj) {
     let mut mark = c.at("typed").clone();
     let was = mark.clone();
-    let text = mark.t("text");
-    let m2 = mark.clone();
-    let r = crate::submit::look(&Herdr::new(Some(co.socket.clone())), c.s("pane"), &mut mark, Some(&|| super::pump::said_in(co, &m2, &text)));
+    let api = Herdr::new(Some(co.socket.clone()));
+    let r = crate::submit::look(&api, c.s("pane"), &mut mark, Some(&|| all_in(co, &api)));
     let done = matches!(r, "took" | "unknown" | "lost");
     if done || mark != was {
         let (at, typed_at) = (c.at("typed").at("at").clone(), c.at("typed").at("typedAt").clone());

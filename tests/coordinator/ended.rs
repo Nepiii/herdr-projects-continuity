@@ -9,16 +9,16 @@ use sw::coordinator::{arrive::{self, Arrival}, co::Co, look::look, pump::tick, r
 use sw::json::*;
 use super::coord_world;
 
-fn drain() { flush(); sw::runner::drain_jobs(&|job, id, extra| { sw::jobs::run_job(job, id, extra); flush(); }); }
-fn get(w: &World) -> Obj { state::get(&w.socket).unwrap_or_default() }
-fn say(w: &World, text: &str) -> Obj { send(&w.root, text, false, "", &w.socket).unwrap() }
-fn id_of(c: &Obj) -> String { c.arr("queue").last().unwrap().t("id") }
-fn co(w: &World) -> Co { Co::top(&w.socket) }
-fn starts(w: &World) -> Vec<String> { calls(w).into_iter().filter(|c| c.starts_with("agent start")).collect() }
-fn prompts(w: &World) -> Vec<String> { w.state().arr("panes").iter().find(|p| p.at("agent").is_object()).map(|p| p.at("agent").arr("prompts").iter().map(text).collect()).unwrap_or_default() }
+pub(super) fn drain() { flush(); sw::runner::drain_jobs(&|job, id, extra| { sw::jobs::run_job(job, id, extra); flush(); }); }
+pub(super) fn get(w: &World) -> Obj { state::get(&w.socket).unwrap_or_default() }
+pub(super) fn say(w: &World, text: &str) -> Obj { send(&w.root, text, false, "", &w.socket).unwrap() }
+pub(super) fn id_of(c: &Obj) -> String { c.arr("queue").last().unwrap().t("id") }
+pub(super) fn co(w: &World) -> Co { Co::top(&w.socket) }
+pub(super) fn starts(w: &World) -> Vec<String> { calls(w).into_iter().filter(|c| c.starts_with("agent start")).collect() }
+pub(super) fn prompts(w: &World) -> Vec<String> { w.state().arr("panes").iter().find(|p| p.at("agent").is_object()).map(|p| p.at("agent").arr("prompts").iter().map(text).collect()).unwrap_or_default() }
 fn queued(w: &World) -> Vec<String> { get(w).arr("queue").iter().map(|m| m.t("said")).collect() }
-fn exits(w: &World) { w.patch(|s| { for p in s["panes"].as_array_mut().unwrap() { p["agent"] = Value::Null; } }); }
-fn steps(w: &World, list: Value) { w.script(json!({ "coordinator": list })); }
+pub(super) fn exits(w: &World) { w.patch(|s| { for p in s["panes"].as_array_mut().unwrap() { p["agent"] = Value::Null; } }); }
+pub(super) fn steps(w: &World, list: Value) { w.script(json!({ "coordinator": list })); }
 fn ticks(w: &World) { for s in ["coordinator-default", "coordinator-arrive-default"] { let _ = std::fs::remove_file(sw::store::marks::stamp_file(s)); } tick(&w.socket); drain(); }
 /// A coordinator with a conversation to come back to, its program ended since.
 fn asleep() -> World {

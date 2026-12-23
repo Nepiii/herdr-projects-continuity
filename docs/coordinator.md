@@ -28,8 +28,11 @@ Restart and new are commands, not board keys. You can also just ask the Coordina
 only the next one: your default stays as it is.
 
 **`coordinator tell` says `sent` only when the message arrived**: its words stand in the coordinator's saved conversation
-(or, for a program whose conversation the board cannot read, herdr saw it take them). It waits up to 10 seconds for
-that. Else it says `queued … not arrived yet` and why: it is being started, it is in a turn, a dialog is open on its
+(or, for a program whose conversation the board cannot read, herdr saw it take them). The whole message has
+to stand there as a prompt, and each prompt counts for one message: an `ok` is not found in `look`, nor is a second `oui`
+in the first. The board also looks in the other conversations written in the coordinator's folder since, because a program
+can go on in another one than herdr names; a short message there counts only when herdr saw the coordinator take a turn.
+`tell` waits up to 10 seconds for that. Else it says `queued … not arrived yet` and why: it is being started, it is in a turn, a dialog is open on its
 screen. The message goes in by itself, and until it arrived `herdr-projects coordinator` (with `--project` or
 `--machine` for another one) lists it as `not arrived yet`, and the board counts it beside the coordinator's state. If the
 coordinator does not start, `tell` says so with the reason and exits 1; the message is kept. A program that ends before
