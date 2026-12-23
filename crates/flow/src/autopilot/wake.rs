@@ -108,6 +108,20 @@ pub fn typed(c: &mut Obj, m: &Value, started: bool) {
     if !ap.b("on") { ap.put("wake", Value::Null); } // went off while it went in
     c.put("autopilot", Value::Object(ap));
 }
+/// A wake typed in that its program never took (it ended first) waits in the queue again, as if not typed: not counted,
+/// no turn of autopilot's. False: it is not autopilot's wake any more.
+pub fn untyped(c: &mut Obj, id: &str) -> bool {
+    let mut ap = c.o("autopilot").cloned().unwrap_or_default();
+    if ap.at("wake").s("id") != id || !ap.b("on") { return false; }
+    if ap.at("wake").b("typedAt") {
+        if let Some(w) = ap.get_mut("wake").and_then(|w| w.as_object_mut()) { w.del("typedAt"); w.del("mark"); }
+        let (woke, mut wakes) = (ap.i("woke"), ap.arr("wakes").to_vec());
+        wakes.pop();
+        ap.put("woke", (woke - 1).max(0)); ap.put("wakes", wakes); ap.put("turn", Value::Null);
+        c.put("autopilot", Value::Object(ap));
+    }
+    true
+}
 /// A message of yours went into the queue (`c` as `send` writes it): a wake not typed yet waits behind you again.
 pub fn yield_to_you(c: &mut Obj) {
     let Some(mut ap) = c.o("autopilot").cloned() else { return };

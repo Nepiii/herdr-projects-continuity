@@ -12,7 +12,7 @@ pub struct Waiting { pub name: String, pub count: usize, pub oldest: i64 }
 /// Each coordinator of the session `socket` whose queue holds a message older than LATE_MS at `now`.
 pub fn ask(socket: &str, now: i64) -> Vec<Waiting> {
     state::all(socket).into_iter().filter_map(|co: Co| {
-        let late: Vec<i64> = state::get(&co)?.arr("queue").iter().map(|m| m.i("at")).filter(|at| now - at > LATE_MS).collect();
+        let late: Vec<i64> = crate::coordinator::arrive::undelivered(&state::get(&co)?).iter().map(|m| m.i("at")).filter(|at| now - at > LATE_MS).collect();
         let oldest = *late.iter().min()?;
         Some(Waiting { name: co.name(), count: late.len(), oldest })
     }).collect()

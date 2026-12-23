@@ -30,6 +30,7 @@ pub mod spent;
 pub mod start;
 pub mod start_failed;
 pub mod tail_kept;
+pub mod taken;
 pub mod talk;
 pub mod talk_commands;
 pub mod wait_guard;

@@ -145,11 +145,11 @@ fn the_command_line_reaches_each_coordinator() {
     w.script(json!({ "coordinator": [{ "said": "Machine here." }, { "said": "Repo here." }] }));
     let host = sw::remote::check::hostname();
     let (_, said) = cli(&w, &["coordinator", "--machine", "tell", "hello", "machine"]);
-    assert!(said.contains(&format!("sent to the {host} coordinator")), "{said}");
+    assert!(said.contains(&format!("queued for the {host} coordinator, not arrived yet")), "{said}");
     drain();
     assert_eq!(prompts(&agent(&w, "sw-coordinator-machine")), vec!["hello machine"]);
     let (_, said) = cli(&w, &["coordinator", "tell", "hello", "repo", "--project", "PROJ"]);
-    assert!(said.contains("sent to the proj coordinator"), "{said}");
+    assert!(said.contains("queued for the proj coordinator, not arrived yet"), "{said}");
     drain();
     assert_eq!(prompts(&agent(&w, "sw-coordinator-proj")), vec!["hello repo"]);
     let (j, said) = cli(&w, &["coordinator", "--project", "proj"]);

@@ -8,6 +8,10 @@ use serde_json::json;
 use sw::board::keys::key_name;
 use sw::json::*;
 
+/// which prompt of a saved conversation is the message that was typed in.
+mod arrived;
+/// its program ends before it reads: what was sent waits again, then a new conversation, then the reason.
+mod ended;
 /// open: into its pane from a shell, with nothing said.
 mod open;
 /// tell where herdr cannot be found: queued, not delivered, and said so.

@@ -27,6 +27,17 @@ herdr-projects coordinator stop
 Restart and new are commands, not board keys. You can also just ask the Coordinator to do them. `new --agent …` changes
 only the next one: your default stays as it is.
 
+**`coordinator tell` says `sent` only when the message arrived**: its words stand in the coordinator's saved conversation
+(or, for a program whose conversation the board cannot read, herdr saw it take them). The whole message has
+to stand there as a prompt, and each prompt counts for one message: an `ok` is not found in `look`, nor is a second `oui`
+in the first. The board also looks in the other conversations written in the coordinator's folder since, because a program
+can go on in another one than herdr names; a short message there counts only when herdr saw the coordinator take a turn.
+`tell` waits up to 10 seconds for that. Else it says `queued … not arrived yet` and why: it is being started, it is in a turn, a dialog is open on its
+screen. The message goes in by itself, and until it arrived `herdr-projects coordinator` (with `--project` or
+`--machine` for another one) lists it as `not arrived yet`, and the board counts it beside the coordinator's state. If the
+coordinator does not start, `tell` says so with the reason and exits 1; the message is kept. A program that ends before
+it read a message is started again with it ([a new conversation](fresh-conversation.md#a-coordinator)).
+
 `coordinator tell` run where herdr cannot be found (an SSH forced command, cron, systemd: herdr is not on PATH, not in
 `~/.local/bin`, `~/.cargo/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin`, and not on a login shell's PATH)
 keeps the message in the queue but does not say `sent`: it says the message is queued, not delivered, and why, and exits
