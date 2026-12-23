@@ -138,44 +138,34 @@ fn mtime_ms(f: &Path) -> Option<i64> { fs::metadata(f).and_then(|m| m.modified()
 fn first_line(s: &str) -> &str { s.split('\n').next().unwrap_or("") }
 /// The newest conversation saved in a folder since a time: the program's own "new chat" command starts another one.
 /// `was`: the path this folder had before it was moved; a program started back then still saves under that one.
-pub fn latest_session(kind: &str, cwd: &Path, since: i64, was: Option<&Path>) -> Option<String> {
+pub fn latest_session(kind: &str, cwd: &Path, since: i64, was: Option<&Path>) -> Option<String> { saved_since(kind, cwd, since, was, 1).into_iter().next().map(|(id, _)| id) }
+/// The conversations written in a folder since a time, newest first, at most `max`: their ids and files.
+pub fn saved_since(kind: &str, cwd: &Path, since: i64, was: Option<&Path>, max: usize) -> Vec<(String, PathBuf)> {
     let real = real(cwd);
+    let fresh = |f: &PathBuf| mtime_ms(f).map(|m| m >= since).unwrap_or(false);
+    let here = |p: &str| p == real.display().to_string() || was.map(|w| p == w.display().to_string()).unwrap_or(false);
+    let meta = |f: &Path, n: usize| serde_json::from_str::<Value>(first_line(&head_of(f, n))).ok();
     match kind {
         "claude" => {
             // Only a chat of the interactive program itself: not a helper's side conversation and not a headless run.
             let own = |f: &Path| { let head = head_of(f, 65536); let entry = head.find("\"entrypoint\":\"").map(|i| head[i + 14..].split('"').next().unwrap_or("").to_string()); entry.map(|e| e == "cli").unwrap_or(true) && !first_line(&head).contains("\"isSidechain\":true") };
             let is_id = |n: &str| n.len() == 42 && n.ends_with(".jsonl") && n[..36].chars().all(|c| c.is_ascii_hexdigit() || c == '-') && n.as_bytes()[8] == b'-';
-            for dir in [Some(real.as_path()), was].into_iter().flatten() {
-                for f in find_file(&claude_home().join("projects").join(dashed(dir)), &is_id, 0) {
-                    if mtime_ms(&f).map(|m| m < since).unwrap_or(true) { break; }
-                    if own(&f) { return f.file_stem().map(|s| s.to_string_lossy().into_owned()); }
-                }
-            }
-            None
+            [Some(real.as_path()), was].into_iter().flatten()
+                .flat_map(|dir| find_file(&claude_home().join("projects").join(dashed(dir)), &is_id, 0).into_iter().take_while(fresh))
+                .filter(|f| own(f)).filter_map(|f| f.file_stem().map(|s| s.to_string_lossy().into_owned()).map(|id| (id, f))).take(max).collect()
         }
-        "codex" => {
-            for f in find_file(&codex_home().join("sessions"), &|n| n.ends_with(".jsonl"), 4) {
-                if mtime_ms(&f).map(|m| m < since).unwrap_or(true) { return None; }
-                let head = head_of(&f, 400000);
-                let Ok(meta) = serde_json::from_str::<Value>(first_line(&head)) else { continue };
-                let p = meta.at("payload");
-                let cwd_ok = p.s("cwd") == real.display().to_string() || was.map(|w| p.s("cwd") == w.display().to_string()).unwrap_or(false);
-                let source_ok = p.at("source").is_null() || (p.at("source").is_string() && p.s("source") != "exec");
-                if cwd_ok && p.b("id") && !p.b("parent_thread_id") && source_ok { return Some(p.t("id")); }
-            }
-            None
-        }
-        "pi" => {
-            for f in pi_files(&[Some(cwd), was].into_iter().flatten().collect::<Vec<_>>(), &|n| n.ends_with(".jsonl")) {
-                if mtime_ms(&f).map(|m| m < since).unwrap_or(true) { return None; }
-                let head = head_of(&f, 8192);
-                let Ok(meta) = serde_json::from_str::<Value>(first_line(&head)) else { continue };
-                let cwd_ok = meta.s("cwd") == real.display().to_string() || meta.s("cwd") == cwd.display().to_string() || was.map(|w| meta.s("cwd") == w.display().to_string()).unwrap_or(false);
-                if meta.s("type") == "session" && meta.b("id") && !meta.b("parentSession") && cwd_ok { return Some(meta.t("id")); }
-            }
-            None
-        }
-        _ => None,
+        "codex" => find_file(&codex_home().join("sessions"), &|n| n.ends_with(".jsonl"), 4).into_iter().take_while(fresh).filter_map(|f| {
+            let m = meta(&f, 400000)?;
+            let p = m.at("payload");
+            let source_ok = p.at("source").is_null() || (p.at("source").is_string() && p.s("source") != "exec");
+            (here(p.s("cwd")) && p.b("id") && !p.b("parent_thread_id") && source_ok).then(|| (p.t("id"), f))
+        }).take(max).collect(),
+        "pi" => pi_files(&[Some(cwd), was].into_iter().flatten().collect::<Vec<_>>(), &|n| n.ends_with(".jsonl")).into_iter().take_while(fresh).filter_map(|f| {
+            let m = meta(&f, 8192)?;
+            let cwd_ok = here(m.s("cwd")) || m.s("cwd") == cwd.display().to_string();
+            (m.s("type") == "session" && m.b("id") && !m.b("parentSession") && cwd_ok).then(|| (m.t("id"), f))
+        }).take(max).collect(),
+        _ => vec![],
     }
 }
 /// Codex names its own conversations: without a hook, the one for this task is the file made after launch, in this

@@ -38,7 +38,7 @@ fn with_no_herdr_to_be_found_tell_fails_saying_the_message_is_queued_not_deliver
     // Once herdr is found, the next tell delivers both, in order, and nothing waits.
     w.patch(|st| st["noProgram"] = json!(false));
     w.script(json!({ "coordinator": [{ "said": "Hi." }, { "said": "Hi again." }] }));
-    assert!(tell("again").unwrap().contains("sent to the Coordinator"));
+    assert!(tell("again").unwrap().contains("queued for the Coordinator, not arrived yet")); // the pump runs after it here
     assert!(queued(&w).is_empty());
     let prompts: Vec<String> = agents(&w)[0].at("agent").arr("prompts").iter().map(|p| text(p).rsplit('\n').next().unwrap_or("").to_string()).collect();
     assert_eq!(prompts.last().map(String::as_str), Some("again"));
@@ -50,10 +50,11 @@ fn with_no_herdr_to_be_found_tell_fails_saying_the_message_is_queued_not_deliver
 }
 
 #[test]
-fn with_herdr_found_tell_says_sent_as_before() {
+fn with_herdr_found_tell_says_queued_until_it_arrived() {
     let w = coord_world();
     w.script(json!({ "coordinator": [{ "said": "Hello." }] }));
-    assert!(tell("hello").unwrap().contains("sent to the Coordinator"));
+    assert!(tell("hello").unwrap().contains("queued for the Coordinator, not arrived yet"));
     assert!(queued(&w).is_empty());
     assert_eq!(agents(&w).len(), 1);
+    assert_eq!(sw::coordinator::arrive::told(&sw::coordinator::co::Co::top(&w.socket), &obj(json!({ "queue": [] })), 0).unwrap(), "sent to the Coordinator");
 }

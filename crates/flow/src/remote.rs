@@ -275,8 +275,8 @@ pub fn door_with(what: &str, req: &Value, bytes: &[u8]) -> Res<Value> {
             let co = crate::coordinator::co::Co::of(&socket, req.s("to"));
             if !co.is_top() {
                 if !crate::coordinator::who::ready(&socket) { crate::fail!("{} has no coordinators: {}", check::hostname(), crate::coordinator::who::OFF_WORDS); }
-                crate::coordinator::requests::send(&cwd, &req.t("text"), req.b("delegate"), "", &co)?;
-                return ok(format!("sent to the {}", co.name()));
+                let c = crate::coordinator::requests::send(&cwd, &req.t("text"), req.b("delegate"), "", &co)?;
+                return ok(crate::coordinator::arrive::told_far(&co, &c, &co.name()));
             }
             if !crate::coordinator::who::ready(&socket) {
                 let text = req.t("text");
@@ -292,8 +292,8 @@ pub fn door_with(what: &str, req: &Value, bytes: &[u8]) -> Res<Value> {
             }
             // This machine's own Coordinator takes it, in its one conversation; its answer shows on this machine's board.
             let text = if quote { talk::jean_message(req.s("text")) } else { req.t("text") };
-            crate::coordinator::requests::send(&cwd, &text, req.b("delegate"), req.s("about"), &socket)?;
-            ok(format!("sent to {}", check::hostname()))
+            let c = crate::coordinator::requests::send(&cwd, &text, req.b("delegate"), req.s("about"), &socket)?;
+            ok(crate::coordinator::arrive::told_far(&co, &c, &check::hostname()))
         }
         _ => Ok(json!({ "ok": false, "msg": format!("Unknown request {what}") })),
     }

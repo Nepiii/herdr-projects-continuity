@@ -26,10 +26,21 @@ The task forgets its conversation (`session`); the next start makes a new one, n
 
 ## By itself
 
-When a resume ends before it took its text (the task says **Not started**, the program ended), the board counts it on
-that conversation. The second time in a row on the same conversation, it starts the agent in a new one at once, as
-`retry --fresh` does. A text the agent takes, or a new conversation, starts the count again. A first start that ends
+When a resume ends before it took its text, the board counts it on that conversation and **resumes it once more at
+once**, with the same text. The second time in a row on the same conversation, it starts the agent in a new one, as
+`retry --fresh` does. Nobody has to retry, and nothing waits for the 15-minute [reminder](silent.md). It counts the same
+whether the program ended with the text in its box, before it could be typed in, or as it started.
+A text the agent takes, or a new conversation, starts the count again. A first start that ends
 so is no resume and is not counted.
+
+## A coordinator
+
+The same for every [coordinator](coordinator.md). Two resumes in a row on one conversation that end before it read what
+was sent: the board starts it in a new conversation, with the same role, program, model, effort, access and autopilot.
+A `Board:` line in its chat says so, then what it never read goes in, in the order it was sent, each once. If it ends in
+the new conversation too, the board stops: its row has `✗`, its chat box says `It could not be started:` with the last
+lines of its terminal, and `start.log` in its folder has the rest. What was sent is kept. The next message (or the next
+event on autopilot) tries again, in the old conversation, which was not what stopped it.
 
 ## Where it shows
 
@@ -38,4 +49,5 @@ the board did it by itself, the old conversation's id, and the failure it passed
 `Starting the agent again in a new conversation` until the agent is up.
 
 Code: `crates/flow/src/delegate/fresh.rs` (the mark, the first message, the count), `crates/flow/src/actions/fresh.rs`
-(`retry --fresh`), `crates/flow/src/submit.rs` (where a program that ended is seen).
+(`retry --fresh`), `crates/flow/src/submit.rs` (where a program that ended is seen); for a coordinator,
+`crates/flow/src/coordinator/ended.rs`.

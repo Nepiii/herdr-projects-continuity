@@ -63,6 +63,13 @@ pub fn typed(c: &mut Obj, m: &Value, run: i64, seq: &Value, rest: bool) {
     for x in list.iter_mut().filter(|x| keys.iter().any(|k| k == x.s("key")) || (x.b("gaveUp") && !x.b("held"))) { x.put("held", false); x.del("lost"); x.del("looked"); x.put("run", run); x.put("seq", seq.clone()); x.put("rest", rest); }
     c.put("silent", list);
 }
+/// Typed in, and its program ended before it took it: it waits to go in again (coordinator/arrive.rs).
+pub fn back(c: &mut Obj, m: &Value) {
+    let keys: Vec<String> = if again(m) { strings(m.at("again")) } else { entries(m, &[]).iter().map(|e| e.t("key")).collect() };
+    let mut list = list_of(c);
+    for x in list.iter_mut().filter(|x| !x.b("gaveUp") && keys.iter().any(|k| k == x.s("key"))) { x.put("held", !again(m)); }
+    c.put("silent", list);
+}
 /// What could not go in (its program would not start, a dialog).
 fn held(c: &Obj) -> Vec<Obj> {
     let mut out: Vec<Obj> = c.arr("queue").iter().filter(|m| !m.b("autopilot") && !again(m)).flat_map(|m| entries(m, &[])).collect();

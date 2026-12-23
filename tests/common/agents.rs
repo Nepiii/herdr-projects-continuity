@@ -97,6 +97,8 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
             ok(json!({ "type": "agent_info", "agent": F::agent_out(&p) }))
         }
         "prompt" => {
+            // `endsFirst`: that many programs end just before the words come.
+            if st.i("endsFirst") > 0 { st["endsFirst"] = json!(st.i("endsFirst") - 1); st["panes"][pi]["agent"] = Value::Null; return fail("agent_not_found", &format!("agent target {arg2} not found")); }
             if st["panes"][pi]["agent"].s("status") == "blocked" { return fail("agent_blocked", &format!("agent {arg2} is blocked and requires interactive input")); }
             let typed = read_named(&argv.get(3).cloned().unwrap_or_default());
             let box_ = st["panes"][pi]["agent"].at("box").clone();

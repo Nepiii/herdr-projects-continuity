@@ -128,6 +128,27 @@ fn retry_on_not_started_never_restarts_a_session_that_is_alive_and_took_the_text
     assert_eq!(with(json!({ "text": "NEVER SAID TO IT AT ALL", "at": sw::clock::now() }), Some(1)), Some(false));
 }
 
+/// A look dated after now (a clock set back) holds the next one back no longer than any other.
+#[test]
+fn a_clock_set_back_does_not_keep_the_board_from_seeing_a_message_taken() {
+    let one = |later: i64| {
+        let (w, id) = long_turn("Clock");
+        sw::clock::advance(later);
+        w.patch(|s| s["swallow"] = json!(1));
+        tell(&id, "ONE MORE THING while you are at it");
+        pass(&w);
+        if later > 0 { return; } // looked at, an hour from now, and never taken
+        took_mid_turn(&w, &id, &task(&id).at("sent").t("text"));
+        for _ in 0..2 { pass(&w); }
+        assert!(task(&id).at("sent").is_null());
+    };
+    let now = sw::clock::now();
+    one(3_600_000);
+    sw::clock::set(Some(now));
+    one(0);
+    sw::clock::set(None);
+}
+
 #[test]
 fn an_agent_that_exits_with_typed_text_not_taken_is_not_started_and_a_late_report_finishes_nothing() {
     let (w, id) = long_turn("Exits");

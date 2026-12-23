@@ -123,6 +123,16 @@ fn pi_talk(rows: &[Value]) -> Vec<Said> {
     out
 }
 fn reader(kind: &str) -> Option<fn(&[Value]) -> Vec<Said>> { match kind { "claude" => Some(claude_talk), "codex" => Some(codex_talk), "pi" => Some(pi_talk), _ => None } }
+/// Every prompt that went in, one by one, with its time: two alike in a row are two (`add` makes them one in a chat).
+pub fn prompts_in(kind: &str, rows: &[Value]) -> Vec<(i64, String)> {
+    let Some(read) = reader(kind) else { return vec![] };
+    // Codex writes a prompt down as an event, and beside it among the model's input: one of the two is counted.
+    let event = |e: &Value| e.s("type") == "event_msg" && e.at("payload").s("type") == "user_message";
+    let done = |e: &Value| e.s("type") == "event_msg" && e.at("payload").s("type") == "item_completed" && e.at("payload").at("item").s("type") == "UserMessage";
+    let (events, items) = (rows.iter().any(event), rows.iter().any(done));
+    rows.iter().filter(|e| kind != "codex" || if events { event(e) } else { !items || done(e) })
+        .flat_map(|e| read(std::slice::from_ref(e))).filter(|s| s.you).map(|s| (s.at, s.text)).collect()
+}
 pub fn can_read_talk(kind: &str) -> bool { reader(kind).is_some() }
 
 // Read again only when the file changed, and a conversation's file is looked for once: the board asks on every beat.

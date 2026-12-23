@@ -93,11 +93,19 @@ fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>, settle: b
             Err(e) => Err(e.into()),
         }
     };
-    if let Err(e) = start_with(hooked) { // once more without the hook arguments, from a clean shell prompt
-        if !hooked || e.msg.contains("canonical mode") { return Err(e); } // its shell was never at its prompt: tried again already
-        if e.msg.contains(crate::herdr::typed_start::TYPED) { return Err(e); } // its line was typed: never a second program
+    let mut started = start_with(hooked);
+    // Once more without the hook arguments, from a clean shell prompt. Not where its shell was never at its prompt (tried
+    // again already), nor where its line was typed (never a second program).
+    if started.as_ref().is_err_and(|e| hooked && !e.msg.contains("canonical mode") && !e.msg.contains(crate::herdr::typed_start::TYPED)) {
         start_failed::tidy(&api, &pane, &start_failed::screen_of(&api, &pane));
-        hooked = false; start_with(false)?;
+        hooked = false; started = start_with(false);
+    }
+    if let Err(e) = started {
+        // A conversation that ends as it is reopened never took its text either: counted as one (delegate/fresh.rs).
+        if resume.is_none() || prompt.is_empty() || !start_failed::ended_at_start(&kind, &e.msg, &start_failed::screen_of(&api, &pane)) { return Err(e); }
+        g.set(|t| { t.put("resumedFrom", resume.unwrap_or("")); t.put("unsent", Value::Null); })?;
+        crate::submit::note_ended(id, prompt);
+        return Ok("sent");
     }
     // herdr calls the program ready before it has drawn anything; text typed that early loses its enter (submit.rs).
     if settle && !blocked { let launch = std::iter::once(crate::agents::kinds::program(&kind).to_string()).chain(used).collect::<Vec<_>>().join(" "); crate::submit::settle(&api, &pane, &launch); }
@@ -126,7 +134,10 @@ fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>, settle: b
     let mut extra = Obj::new();
     if resume.is_none() { extra.put("first", true); }
     if blocked { queue_text(id, prompt, extra)?; return Ok("queued"); }
-    flow::send::deliver(&t, prompt, None, resume.is_none())
+    let r = flow::send::deliver(&t, prompt, None, resume.is_none());
+    // Its program ended before anything was typed in: the same as one that ended with the text in its box.
+    if r.is_err() && resume.is_some() && api.agent_get(&pane).is_ok_and(|a| a.is_none()) { crate::submit::note_ended(id, prompt); return Ok("sent"); }
+    r
 }
 /// Which program works on the task is `worker.agent` as it reads when the agent starts, not when it was queued. Only
 /// a conversation that is reopened keeps its program, which is the one that holds it.

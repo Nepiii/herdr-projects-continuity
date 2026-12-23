@@ -97,25 +97,67 @@ fn two_resumes_in_a_row_that_end_before_their_text_start_a_new_conversation_by_t
     // Its first program, not a resume: that it ended counts for nothing.
     ends_with_words(&w, &id, "THE INSTRUCTION");
     assert!(task(&id).at("resumeEnded").is_null());
-    // Retry resumes the conversation, and the program ends at once, twice: the second time the board starts anew.
+    // Retry resumes the conversation, and its program ends at once. The board resumes it once more by itself, right then
+    // (no reminder, nobody's retry: real tasks waited 15 minutes for one); it ends again, and it starts anew.
+    let at = sw::clock::now();
+    sw::clock::set(Some(at));
+    sw::actions::finish_line::retry(&id).unwrap();
     for n in 1..=2 {
         w.patch(|s| s["swallow"] = json!(1));
-        sw::actions::finish_line::retry(&id).unwrap();
         drain();
         assert!(task(&id).at("sent").is_object(), "typed, not taken yet: {:?}", task(&id));
         assert!(last_start(&w).contains(&format!("--resume {old}")), "{}", last_start(&w));
         exits(&w);
         for _ in 0..3 { pass(&w); }
         if n == 1 {
-            assert_eq!((task(&id).t("stage"), task(&id).at("resumeEnded").i("n")), ("failed".into(), 1));
+            let t = task(&id);
+            assert_eq!((t.t("stage"), t.t("msg"), t.at("resumeEnded").i("n"), t.b("unsent")), ("working".into(), sw::delegate::fresh::RESUMING.to_string(), 1, true));
         }
     }
+    sw::clock::set(None);
     settle(&id);
     assert_fresh_first_message(&w, &id, &old, "THE INSTRUCTION");
     let d = sw::actions::finish_line::details(&id).unwrap();
     let f = d.at("freshStart");
     assert!(f.b("auto") && f.s("session") == old && f.s("why").contains("ended 2 times in a row before it took its text"), "{f}");
     assert!(task(&id).at("resumeEnded").is_null());
+}
+
+/// The program can end before herdr ever sees it: that counts as the same.
+#[test]
+fn resumes_that_end_as_they_start_come_to_a_new_conversation_too() {
+    let (w, id) = at_work("Resume never up");
+    let old = task(&id).t("session");
+    saved_conversation(&id);
+    ends_with_words(&w, &id, "THE INSTRUCTION");
+    w.patch(|s| s["quitsWith"] = json!({ "claude": "nothing to reopen" }));
+    sw::actions::finish_line::retry(&id).unwrap();
+    for _ in 0..4 { drain(); pass(&w); }
+    // Two resumes, then a new conversation, which does not start either: that is said.
+    let f = task(&id).at("freshStart").clone();
+    assert!(f.b("auto") && f.s("session") == old, "{f}");
+    assert_eq!((task(&id).t("stage"), task(&id).at("failure").t("title")), ("failed".into(), "Could not restart the agent".to_string()));
+    let n = calls(&w).iter().filter(|c| c.starts_with("agent start") && c.contains("--resume")).count();
+    // It starts again: retry goes on in the new conversation, with the text nobody took.
+    w.patch(|s| s["quitsWith"] = Value::Null);
+    sw::actions::finish_line::retry(&id).unwrap();
+    settle(&id);
+    assert_eq!(calls(&w).iter().filter(|c| c.starts_with("agent start") && c.contains("--resume")).count(), n);
+    assert_fresh_first_message(&w, &id, &old, "THE INSTRUCTION");
+}
+
+/// Nor does it matter whether the words were typed in before it ended.
+#[test]
+fn resumes_that_end_before_the_words_are_typed_come_to_a_new_conversation_too() {
+    let (w, id) = at_work("Resume gone");
+    let old = task(&id).t("session");
+    saved_conversation(&id);
+    ends_with_words(&w, &id, "THE INSTRUCTION");
+    w.patch(|s| s["endsFirst"] = json!(2));
+    sw::actions::finish_line::retry(&id).unwrap();
+    for _ in 0..4 { drain(); pass(&w); }
+    settle(&id);
+    assert_fresh_first_message(&w, &id, &old, "THE INSTRUCTION");
 }
 
 #[test]
