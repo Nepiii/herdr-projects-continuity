@@ -258,7 +258,7 @@ fn add_on(on: &str, title: &str, mut o: crate::actions::filing::AddOpts, delegat
 }
 
 fn coordinator(a: &Args, here: &std::path::Path, me: Option<&(Obj, &str)>) -> Res<(Value, String)> {
-    use crate::coordinator::{look, requests as r, state, who};
+    use crate::coordinator::{arrive, look, requests as r, state, who};
     let flag = |k: &str| a.flags.get(k).map(text).unwrap_or_default();
     // Which one: the top-level Coordinator, this machine's (--machine), or a repo's (--project <repo>).
     let socket = if a.flags.b("project") { let repo = flag("project"); crate::coordinator::co::Co::project(&current_socket(), &crate::store::repos::known_repos().keys().find(|k| k.to_lowercase() == repo.to_lowercase()).cloned().unwrap_or(repo)).key() }
@@ -266,10 +266,12 @@ fn coordinator(a: &Args, here: &std::path::Path, me: Option<&(Obj, &str)>) -> Re
     let name = crate::coordinator::co::Co::from(&socket).name();
     let what = a.pos.get(1).map(|s| s.as_str()).unwrap_or("status");
     let rest = a.pos.iter().skip(2).cloned().collect::<Vec<_>>().join(" ");
+    let mut told = String::new();
     match what {
         "where" => return Ok((json!({ "where": state::get(&socket).map(|c| c.at("where").clone()).unwrap_or(json!([])) }), r::where_text(&socket))),
         // From a task's agent or reviewer: the turn it starts is marked with who sent it (autopilot/turn.rs).
-        "tell" => { if rest.is_empty() { crate::fail!("coordinator needs the text. Try: herdr-projects help"); } r::send_as(here, &rest, a.flags.b("delegate"), "", &socket, me.map(|(t, role)| json!({ "task": t.s("id"), "role": role })).unwrap_or(Value::Null))?; }
+        "tell" => { if rest.is_empty() { crate::fail!("coordinator needs the text. Try: herdr-projects help"); } let c = r::send_as(here, &rest, a.flags.b("delegate"), "", &socket, me.map(|(t, role)| json!({ "task": t.s("id"), "role": role })).unwrap_or(Value::Null))?;
+            told = arrive::told(&socket.as_str().into(), &c, arrive::TELL_MS)?; }
         // Its pane in front, started first when it is not running, with nothing said to it (look.rs: go_in).
         "open" if a.flags.s("project").trim().is_empty() => crate::fail!("coordinator open needs a repo's name: herdr-projects coordinator --project <repo> open"),
         "open" => { look::go_in(&socket, 30000)?; }
@@ -280,8 +282,10 @@ fn coordinator(a: &Args, here: &std::path::Path, me: Option<&(Obj, &str)>) -> Re
         _ => crate::fail!("coordinator takes: tell <text>, open, where, restart, new, stop. Try: herdr-projects help"),
     }
     let s = look::summary(&socket);
+    // What was sent and has not arrived, for whoever sent it.
+    let waits: String = strings(s.at("waiting")).iter().map(|w| format!("\nnot arrived yet: \"{}\"", crate::store::tasks::one_line(w, 100))).collect();
     let text = match what {
-        "tell" => format!("sent to the {name}"),
+        "tell" => told, // `sent` only once it arrived (coordinator/arrive.rs)
         "open" => format!("the {name} is in front"),
         "restart" => format!("the {name} is restarting, in the same conversation"),
         "new" | "fresh" => format!("a new {name} is starting"),
@@ -289,7 +293,7 @@ fn coordinator(a: &Args, here: &std::path::Path, me: Option<&(Obj, &str)>) -> Re
         "stop" => format!("the {name} is stopped; the next message starts it again"),
         _ => format!("{name}: {} · {}{} · default: {}{}{}", s.s("state"),
             [s.t("agent"), if s.b("model") { s.t("model") } else { "default model".into() }, if s.b("effort") { s.t("effort") } else { "default effort".into() }].join(" · "),
-            if s.b("oneOff") { " (for this one only)" } else { "" }, s.s("default"), if s.b("error") { format!("\n{}", s.s("error")) } else { String::new() }, if s.b("said") { format!("\n\n{}", s.s("said")) } else { String::new() }),
+            if s.b("oneOff") { " (for this one only)" } else { "" }, s.s("default"), if s.b("error") { format!("\n{}", s.s("error")) } else { String::new() } + &waits, if s.b("said") { format!("\n\n{}", s.s("said")) } else { String::new() }),
     };
     Ok((s, text))
 }

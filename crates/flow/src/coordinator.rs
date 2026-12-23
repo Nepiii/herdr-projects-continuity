@@ -5,11 +5,13 @@
 //! `restart`, `fresh`, `stop` and `open` only write the request down and start the detached job (`pump`). One area per file.
 pub mod announce;
 pub mod aim;
+pub mod arrive;
 pub mod ask_guard;
 pub mod brief;
 pub mod business_use;
 pub mod co;
 pub mod described;
+pub mod ended;
 pub mod far;
 pub mod held;
 pub mod jeans_own;

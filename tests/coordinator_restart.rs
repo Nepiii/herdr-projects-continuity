@@ -35,7 +35,7 @@ fn has(text: &str, re: &str) -> bool { regex::Regex::new(re).unwrap().is_match(t
 fn restart_keeps_the_conversation_new_starts_a_fresh_one_and_one_coordinator_can_be_picked_for_a_single_use() {
     let w = coord_world_with(json!({ "coordinator.agent": "claude/claude-haiku-5-5" }));
     w.script(json!({ "coordinator": [{ "said": "Hello." }] })); // it has said something: there is a conversation to come back to
-    assert!(cli(&["coordinator", "tell", "hello"]).contains("sent to the Coordinator"));
+    assert!(cli(&["coordinator", "tell", "hello"]).contains("queued for the Coordinator, not arrived yet")); // the pump runs after it here
     let first = get(&w);
     assert_eq!(arg(&w, "--session-id"), first.s("session")); assert_eq!(arg(&w, "--model"), "claude-haiku-5-5");
     let st = cli(&["coordinator"]);

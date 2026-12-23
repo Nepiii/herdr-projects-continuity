@@ -51,7 +51,7 @@ pub fn look(co: impl Into<Co>) -> Look {
     let socket = co.socket.as_str();
     let c = get(&co);
     let def = choice_of(&co);
-    let Some(c) = c.filter(|c| c.b("run") || c.b("pane") || !c.arr("queue").is_empty() || c.b("want") || c.b("error")) else {
+    let Some(c) = c.filter(|c| c.b("run") || c.b("pane") || !c.arr("queue").is_empty() || !c.arr("given").is_empty() || c.b("want") || c.b("error")) else {
         return Look { state: "none".into(), run: def.clone(), def, ..Default::default() };
     };
     let agent = if c.b("pane") && (crate::herdr::cli::fake().is_some() || socket_exists(socket)) { Herdr::new(Some(socket.into())).agent_get(c.s("pane")).ok().flatten() } else { None };
@@ -84,17 +84,18 @@ pub fn look(co: impl Into<Co>) -> Look {
     let (shown, held) = super::held::shown(talk, yes, through);
     talk = shown;
     if let Some(t) = turn.as_mut() { if (super::held::hidden(&t.said, yes) && !through) || super::held::feedback(&t.said) { t.said = String::new(); } }
-    let queue = c.arr("queue").len();
+    let waits = super::arrive::waiting(&c); // typed in and not known to have arrived, then the queue
+    let queue = waits.len();
     let state = if c.b("starting") && pumping(&c) { "starting" } else { match status.as_deref() { Some("working") => "working", Some("blocked") => "blocked", Some(_) => "idle", None => if c.b("stopped") && !c.b("want") { "exited" } else if busy || queue > 0 { "starting" } else if c.b("run") { "exited" } else { "none" } } };
     let readable = run.as_ref().map(|r| kind(r.s("kind")).map(|k| k.reads_turn).unwrap_or(false)).unwrap_or(false);
     let said = turn.as_ref().map(|t| t.said.clone()).unwrap_or_default();
     // Your newest words while they are not answered yet: still waiting to go in, or gone in with nothing new said since.
-    let yours: Vec<&Value> = c.arr("queue").iter().filter(|m| !m.b("autopilot") && !m.b("held")).collect(); // a wake waiting is no words of yours
+    let yours: Vec<&Value> = c.arr("queue").iter().filter(|m| !m.b("autopilot") && !m.b("held") && !m.b("fresh")).collect(); // a wake waiting is no words of yours
     let sent = if let Some(m) = yours.last() { m.t("said") } else if c.b("last") && readable && c.at("over").is_string() && c.s("over") == said && !turn.as_ref().map(|t| t.finished && !t.id.is_empty() && t.id != c.s("overId")).unwrap_or(false) { c.t("last") } else { String::new() };
     let unseen = turn.as_ref().filter(|t| t.finished && !t.id.is_empty() && !t.said.is_empty() && t.id != c.s("seen")).map(|t| t.id.clone()).unwrap_or_default();
     // The default changed since this one started: it keeps running as it is until you start a new one.
     let stale = c.o("run").map(|r| !r.b("oneOff") && def.as_ref().map(|d| !same_choice(r, d)).unwrap_or(false)).unwrap_or(false);
-    Look { state: state.into(), status, one_off: c.at("run").b("oneOff"), queue, waiting: c.arr("queue").iter().map(|m| m.t("said")).collect(), error: c.t("error"), pane: c.t("pane"), workspace: c.t("workspace"),
+    Look { state: state.into(), status, one_off: c.at("run").b("oneOff"), queue, waiting: waits.iter().map(|m| m.t("said")).collect(), error: c.t("error"), pane: c.t("pane"), workspace: c.t("workspace"),
         agent: agent.unwrap_or(Value::Null), turn, talk, readable, said, last: c.t("last"), sent, unseen, stale, def, run, held, ..Default::default() }.live()
 }
 /// What is on its screen, for when there is no message to show (a dialog, a program without a readable conversation).
@@ -134,5 +135,5 @@ pub fn summary(co: impl Into<Co>) -> Value {
     let co = co.into();
     let v = look(&co);
     json!({ "name": co.name(), "state": v.state, "agent": v.run.as_ref().map(|r| r.t("kind")).unwrap_or_default(), "model": v.run.as_ref().map(|r| r.t("model")).unwrap_or_default(), "effort": v.run.as_ref().map(|r| r.t("effort")).unwrap_or_default(),
-        "oneOff": v.one_off, "default": describe(v.def.as_ref()), "pane": v.pane, "queued": v.queue, "error": v.error, "said": v.said })
+        "oneOff": v.one_off, "default": describe(v.def.as_ref()), "pane": v.pane, "queued": v.queue, "waiting": v.waiting, "freshStart": get(&co).map(|c| c.at("freshStart").clone()).unwrap_or(Value::Null), "error": v.error, "said": v.said })
 }
