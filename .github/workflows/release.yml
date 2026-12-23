@@ -192,4 +192,8 @@ jobs:
           if has "$FILE" && has "$FILE.sha256"; then echo "$FILE is there already: left as it is"; exit 0; fi
           if has "$FILE"; then take_off "$FILE"; fi
           gh release upload "$TAG" "$FILE.sha256" --clobber
-          gh release upload "$TAG" "$FILE" --clobber || { take_off "$FILE" || true; take_off "$FILE.sha256" || true; exit 1; }
+          if gh release upload "$TAG" "$FILE" --clobber; then exit 0; fi
+          # It may be there all the same (its answer lost): its checksum goes only once the binary is known to be gone.
+          gone() { names=$(gh release view "$TAG" --json assets -q '.assets[].name') && ! has "$FILE"; }
+          if take_off "$FILE" || gone; then take_off "$FILE.sha256" || true; fi
+          exit 1

@@ -13,7 +13,8 @@ const INTEL: &str = "herdr-projects-macos-x86_64";
 
 /// The release is the folder `rel` (none: not made yet; `rel/.draft`: not published yet). Each change is a line in
 /// `changes`, `ALONE` added when it leaves a binary with no checksum. `create-late`: another job makes the release
-/// first. `upload-fails`: uploading a binary fails, leaving a broken one. `down`: GitHub does not answer.
+/// first. `upload-fails`: uploading a binary fails, leaving a broken one. `upload-lost`: it is stored, its answer lost.
+/// `upload-refused`: nothing is stored. `delete-fails`: a binary cannot be taken off. `down`: GitHub does not answer.
 const GH: &str = r#"#!/bin/bash
 B='@B@'; R="$B/rel"; verb=$2; shift 3
 [ -e "$B/down" ] && exit 1
@@ -24,7 +25,7 @@ for a in "$@"; do
   prev=$a
 done
 changed() {
-  alone=""
+  local f alone=""
   for f in "$R"/herdr-projects-*; do case "$f" in *.sha256|*.broken|*'*') ;; *) [ -e "$f.sha256" ] || alone=" ALONE" ;; esac; done
   echo "$verb ${files[*]}$alone" >> "$B/changes"
 }
@@ -37,10 +38,12 @@ case "$verb" in
     mkdir -p "$R"; rm -f "${R:?}/.draft"; cp "${files[@]}" "$R/"; changed ;;
   delete-asset) f=${files[0]}
     [ -e "$R/$f" ] || [ -e "$R/$f.broken" ] || exit 1
+    case "$f" in *.sha256) ;; *) [ -e "$B/delete-fails" ] && exit 1 ;; esac
     rm -f "${R:?}/${f:?}" "${R:?}/${f:?}.broken"; changed ;;
   upload) f=${files[0]}
-    case "$f" in *.sha256) ;; *) [ -e "$B/upload-fails" ] && { touch "$R/$f.broken"; exit 1; } ;; esac
-    rm -f "${R:?}/${f:?}.broken"; cp "$f" "$R/$f"; changed ;;
+    case "$f" in *.sha256) ;; *) [ -e "$B/upload-fails" ] && { touch "$R/$f.broken"; exit 1; }; [ -e "$B/upload-refused" ] && exit 1 ;; esac
+    rm -f "${R:?}/${f:?}.broken"; cp "$f" "$R/$f"; changed
+    case "$f" in *.sha256) ;; *) [ ! -e "$B/upload-lost" ] || exit 1 ;; esac ;;
   *) exit 1 ;;
 esac
 "#;
@@ -186,6 +189,37 @@ fn real_programs_a_failed_upload_leaves_neither_file_and_fails_the_job() {
     assert!(w.attach(ARM, "false").0);
     assert_eq!(w.on_release(), [ARM.to_string(), sum(ARM)]);
     w.changes();
+}
+
+#[test]
+fn real_programs_a_failed_upload_keeps_the_checksum_while_the_binary_may_be_there() {
+    // stored, the answer lost, and it cannot be taken off: both stay, a whole pair the run again leaves as it is
+    let w = World::with(&[]);
+    w.flag("upload-lost");
+    w.flag("delete-fails");
+    let (ok, said) = w.attach(ARM, "false");
+    assert!(!ok, "{said}\n{}", w.changes());
+    assert_eq!(w.on_release(), [ARM.to_string(), sum(ARM)]);
+    w.changes();
+    assert_eq!(w.missing("false"), [INTEL]);
+    // a broken binary that cannot be taken off either: its checksum stays, and the pair still counts as missing
+    let w = World::with(&[]);
+    w.flag("upload-fails");
+    w.flag("delete-fails");
+    assert!(!w.attach(ARM, "false").0);
+    assert_eq!(w.on_release(), [format!("{ARM}.broken"), sum(ARM)]);
+    assert_eq!(w.missing("false"), [INTEL, ARM]);
+    // stored, the answer lost, and taken off: neither stays
+    let w = World::with(&[]);
+    w.flag("upload-lost");
+    assert!(!w.attach(ARM, "false").0);
+    assert!(w.on_release().is_empty(), "{:?}", w.on_release());
+    w.changes();
+    // nothing was stored: there is no binary to take off, and its checksum goes
+    let w = World::with(&[]);
+    w.flag("upload-refused");
+    assert!(!w.attach(ARM, "false").0);
+    assert!(w.on_release().is_empty(), "{:?}", w.on_release());
 }
 
 #[test]
