@@ -1,5 +1,5 @@
-# Attaches one platform's two release files to the GitHub release of the tag (release.yml's linux publish and macos
-# publish jobs): downloads their artifacts, checks both files and their checksums are there, and attaches them, the
+# Attaches one platform's two release files to the GitHub release of the tag (release.yml's linux publish job; each
+# macOS file is attached by its own build job, there): downloads their artifacts, checks both files and their checksums are there, and attaches them, the
 # release made with them when it is not there yet. A new release is made with its files at once (gh publishes it once
 # they are up): an install never finds it empty. The other platform's job may make it first: these files are then added
 # to it. `dry_run`: everything is checked, nothing attached.

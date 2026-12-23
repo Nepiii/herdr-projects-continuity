@@ -1,7 +1,8 @@
 # Builds the program for every platform and attaches it to the GitHub release of a version tag, each platform on its
-# own: the Linux files are attached as soon as they are built, the macOS files once the macOS check passed on the tag and
-# they are built. A failed macOS check holds back only the macOS files of that version: nothing else waits for
-# it, and no pull request waits for it either (ci.yml runs on Linux only; docs/ci.md).
+# own: the Linux files are attached as soon as they are built, each macOS file with its `.sha256` once the macOS check
+# passed on the tag and that file is built, whatever becomes of the other macOS file. A failed macOS check holds back
+# only the macOS files of that version: nothing else waits for it, and no pull request waits for it either (ci.yml runs
+# on Linux only; docs/ci.md).
 #
 # Started by tag-release.yml when a new version reaches main (it makes the tag, then starts this with it). Each
 # machine's board then installs the newest release that holds its own file (scripts/install-release.sh,
@@ -9,7 +10,9 @@
 # its file (of the 30 newest), once no run of it waits and none failed in a job of that platform: a run that never ran
 # is made again, with no one doing anything.
 # Runs when a tag `v*` is pushed, or by hand with a tag to build the files of an existing release again (`only`: one
-# platform); by hand with `dry_run` it builds and checks every file but attaches nothing, to test the workflow itself.
+# platform). A macOS file already on the release with its `.sha256` is neither built nor written again: a run again only
+# adds what is missing. By hand with `dry_run` it builds and checks every file but attaches nothing, to test the
+# workflow itself.
 # Each file is `herdr-projects-<os>-<arch>` (os linux|macos, arch x86_64|aarch64) with its `.sha256` beside it:
 # bin/run.sh and `herdr-projects update` download exactly these names. The Linux files are static (musl), so they run
 # on any Linux. The tag must be the version in Cargo.toml and herdr-plugin.toml at the tag, or the run fails: the program
@@ -84,9 +87,35 @@ jobs:
       - uses: ./.github/actions/publish
         with: { os: linux, dry_run: "${{ inputs.dry_run || false }}" }
 
+  # Which macOS files the release lacks: only those are built, so one already there needs no macOS runner. When the
+  # release cannot be read (not made yet), all of them; the publish step below looks again before it attaches.
+  macos-missing:
+    name: macos missing
+    if: inputs.only != 'linux'
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.missing.outputs.targets }}
+    steps:
+      - name: Find the macOS files the release lacks
+        id: missing
+        shell: bash
+        env: { DRY_RUN: "${{ inputs.dry_run || false }}" }
+        run: |
+          all='[
+            {"target": "x86_64-apple-darwin", "file": "herdr-projects-macos-x86_64", "runs": "false"},
+            {"target": "aarch64-apple-darwin", "file": "herdr-projects-macos-aarch64", "runs": "true"}
+          ]'
+          have='[]'
+          if [ "$DRY_RUN" != true ]; then
+            have=$(gh release view "$TAG" --json assets -q '[.assets[] | select(.state == "uploaded") | .name]') || have='[]'
+          fi
+          targets=$(jq -cn --argjson all "$all" --argjson have "$have" '$all | map(select([.file, .file + ".sha256"] - $have != []))')
+          echo "targets=$targets" | tee -a "$GITHUB_OUTPUT"
+
   macos-check:
     name: macos check
-    if: inputs.only != 'linux'
+    needs: macos-missing
+    if: needs.macos-missing.outputs.targets != '[]'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -123,15 +152,16 @@ jobs:
           GIT_COMMITTER_EMAIL: ci@example.com
         run: npm run check plan-sandbox plan-steps detached-jobs home-folder-more finish-commit warm-start take-over-more coordinator-levels board-coordinators-inks
 
+  # Each target attaches its own file, in its own job: a target that fails, or never gets a runner, holds back no other.
   macos:
     name: macos ${{ matrix.target }}
-    needs: macos-check
+    needs: [macos-missing, macos-check]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: x86_64-apple-darwin, file: herdr-projects-macos-x86_64, runs: "false" }
-          - { target: aarch64-apple-darwin, file: herdr-projects-macos-aarch64, runs: "true" }
+        include: ${{ fromJSON(needs.macos-missing.outputs.targets) }}
+    # Two runs for one tag never write the same file at once.
+    concurrency: release-${{ inputs.tag || github.ref_name }}-${{ matrix.target }}${{ inputs.dry_run && '-dry' || '' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -140,13 +170,30 @@ jobs:
       - uses: ./.github/actions/build
         with: { target: "${{ matrix.target }}", file: "${{ matrix.file }}", runs: "${{ matrix.runs }}" }
 
-  macos-publish:
-    name: macos publish
-    needs: macos
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: refs/tags/${{ env.TAG }}
-      - uses: ./.github/actions/publish
-        with: { os: macos, dry_run: "${{ inputs.dry_run || false }}" }
+      # Written here, not in an action: the actions come from the tag, and a run again for an older tag needs this one.
+      # The binary goes up last and comes off first: it is never there without its checksum.
+      - name: Attach the file and its checksum (the release made with them when it is not there yet)
+        shell: bash
+        working-directory: dist
+        env: { FILE: "${{ matrix.file }}", DRY_RUN: "${{ inputs.dry_run || false }}" }
+        run: |
+          shasum -a 256 -c "$FILE.sha256"
+          if [ "$DRY_RUN" = true ]; then echo "dry run: $FILE not attached"; exit 0; fi
+          # the files of the published release; fails when there is none
+          published() {
+            gh release view "$TAG" --json assets,isDraft \
+              -q 'if .isDraft then error("not published yet") else .assets[] | select(.state == "uploaded") | .name end'
+          }
+          take_off() { gh release delete-asset "$TAG" "$1" --yes; }
+          if ! published >/dev/null 2>&1 \
+            && gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes "$FILE" "$FILE.sha256"; then exit 0; fi
+          names=$(published)
+          has() { grep -qxF "$1" <<< "$names"; }
+          if has "$FILE" && has "$FILE.sha256"; then echo "$FILE is there already: left as it is"; exit 0; fi
+          if has "$FILE"; then take_off "$FILE"; fi
+          gh release upload "$TAG" "$FILE.sha256" --clobber
+          if gh release upload "$TAG" "$FILE" --clobber; then exit 0; fi
+          # It may be there all the same (its answer lost): its checksum goes only once the binary is known to be gone.
+          gone() { names=$(gh release view "$TAG" --json assets -q '.assets[].name') && ! has "$FILE"; }
+          if take_off "$FILE" || gone; then take_off "$FILE.sha256" || true; fi
+          exit 1

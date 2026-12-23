@@ -18,7 +18,8 @@
 # <project> tell`); with TELL_PROJECT unset, nobody is told and keeper.log says so, once, and nothing counts as told:
 # the first run with a project names tells it.
 # A release is published one platform at a time (release.yml): for each of the 30 newest releases without a file for this machine
-# (not only the newest: every version gets its check), its run still going changes nothing; a job of this machine's platform that failed in it (the macOS check, a build) is a
+# (not only the newest: every version gets its check), its run still going changes nothing; a job of this machine's platform that failed in it (the macOS check, a
+# build; not the build of the other macOS file, which is published on its own) is a
 # line in keeper.log and the coordinator told, once for that release; no run left waiting and none failed (one that
 # waited past GitHub's 24 hours in the queue while the machine was off) starts release.yml again for this platform
 # alone, at most 3 times for a release, and then the coordinator is told.
@@ -111,8 +112,9 @@ with_file() {
 # The newest of the versions given (with a `v` before them or not), without its `v`.
 newest_of() { n=""; for t in "$@"; do t=${t#v}; if [ -z "$n" ] || newer "$t" "$n"; then n=$t; fi; done; printf '%s\n' "$n"; }
 # Tells the coordinator, with a line in keeper.log, once for the release $1, that it has no file for this machine: $2
-# says why.
+# says why. Nothing is said of a release this machine already has, or is past.
 no_file() {
+  newer "${1#v}" "$now" || return 0
   ! grep -qx "$1" "$data/install-missing" 2>/dev/null || return 0
   msg="Outillage : la release $1 n'a pas de fichier $os, $(hostname) reste en $now ; $2 (les fusions continuent)"
   untold "$msg" && return 0
@@ -141,7 +143,7 @@ $runs
 RUNS
   if [ -n "$last" ]; then
     failed=$(gh run view "$last" -R "$REPO" --json jobs \
-      -q ".jobs[] | select((.conclusion == \"failure\" or .conclusion == \"timed_out\") and (.steps | length) > 0 and (.name | startswith(\"$os \"))) | .name" 2>/dev/null \
+      -q ".jobs[] | select((.conclusion == \"failure\" or .conclusion == \"timed_out\") and (.steps | length) > 0 and (.name | startswith(\"$os \")) and ((.name | endswith(\"-apple-darwin\") | not) or (.name | startswith(\"macos $arch-\")))) | .name" 2>/dev/null \
       | tr '\n' ',' | sed 's/,$//; s/,/, /g')
     if [ -n "$failed" ]; then no_file "$top" "son run de release a échoué ($failed) : $last_url"; return 0; fi
   fi
@@ -169,7 +171,7 @@ echo "before: $before"
 exe=$(printf '%s\n' "$before" | sed -n 's/^herdr-projects [^ ]* (\(.*\))$/\1/p')
 [ -f "$exe" ] || fail "cannot tell which program runs from: $before"
 asset=$(basename "$exe") # herdr-projects-<os>-<arch>: the release's file for this program
-os=${asset#herdr-projects-}; os=${os%%-*}
+os=${asset#herdr-projects-}; os=${os%%-*}; arch=${asset##*-}
 current=$(printf '%s\n' "$before" | said_version)
 now=$current
 

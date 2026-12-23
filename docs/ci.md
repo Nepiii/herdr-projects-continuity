@@ -26,11 +26,13 @@ Each merge of delivered code becomes a version, tagged by `tag-release.yml`, whi
 | Jobs | Where | Waits for |
 |---|---|---|
 | `linux <target>` (2), then `linux publish` | `ubuntu-latest` | nothing of macOS |
-| `macos check`, then `macos <target>` (2), then `macos publish` | `macos-latest`, publish on `ubuntu-latest` | the macOS check passing on the tag |
+| `macos missing`, `macos check`, then `macos <target>` (one for each file the release lacks), which attaches its own file | `macos-latest`, `macos missing` on `ubuntu-latest` | the macOS check passing on the tag; never the other target |
 
 `macos check` runs the test areas whose behaviour differs on macOS (the list and why each is there: the top of
-`release.yml`). The Linux files are attached to the release as soon as they are built; the macOS files only once the
-macOS check passed and they are built.
+`release.yml`). The Linux files are attached to the release as soon as they are built; each macOS file, with its
+`.sha256`, once the macOS check passed and that file is built. A target that fails, or that GitHub never gives a runner,
+holds back only its own file. A run again (`only: macos`) builds only the files the release lacks and never writes over
+one that is there; with none lacking, it checks and builds nothing.
 
 - **The macOS check fails**: the version has no macOS file. A Mac stays on the version before; Linux machines install
   this one; merges go on. The Mac's board writes a line in its `keeper.log` (`install v1.2.51 has no macos file: son run de
@@ -45,8 +47,11 @@ What the Mac's board does is `scripts/install-release.sh` (the details: [release
 ## Tested
 
 - `tests/install/ci_workflows.rs`: the repo's own workflows, read as the board reads them. A pull request runs
-  `ci.yml`'s `check` only, and nothing that needs macOS; in `release.yml` only the macOS build and publish wait for
-  the macOS check.
+  `ci.yml`'s `check` only, and nothing that needs macOS; in `release.yml` only the macOS builds wait for the
+  macOS check, and none waits for the other.
+- `tests/install/release_macos.rs`: the shell of `release.yml`'s own macOS steps, run with a fake `gh`: one target
+  published with the other cancelled, a run again that adds only what is missing, a file never there without its
+  `.sha256`, a dry run that attaches nothing.
 - `tests/install/install_release_missing.rs`: `install-release.sh` with a fake `gh` that runs its own `jq` filters on
   GitHub's JSON, for each release without this machine's file, not only the newest: waited for while its run goes on, told once when a
   job of its platform failed, started again when its run never ran (3 times at most, then told).

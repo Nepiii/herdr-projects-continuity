@@ -8,9 +8,9 @@ use common::*;
 use serde_json::json;
 use sw::json::*;
 
-const WINDOW: &str = "Comment lire les dates TRUMSY ?\n❯ 1. Dans un en-tête\n  2. Dans le corps\n  3. Type something.\nEnter to select · Esc to cancel";
+const WINDOW: &str = "Comment lire les dates DEMO ?\n❯ 1. Dans un en-tête\n  2. Dans le corps\n  3. Type something.\nEnter to select · Esc to cancel";
 const LOGIN: &str = "Select login method:\n❯ 1. Claude account with subscription\n  2. Anthropic Console account";
-const PLAIN: &str = "Passer les dates TRUMSY dans un en-tête ?";
+const PLAIN: &str = "Passer les dates DEMO dans un en-tête ?";
 
 /// The agent asks (`motif`, a structured question or not, `msg`), then a window opens in its pane with `screen` on it.
 fn asks(w: &World, screen: &str, question: bool, motif: &str, msg: &str) -> String {
@@ -37,7 +37,7 @@ fn refused_text(id: &str) -> String { sw::herdr::Herdr::new(None).agent_prompt(t
 #[test]
 fn a_question_in_a_window_of_the_agent_gets_your_answer_after_the_window_is_closed() {
     // The conversation above (a real agent's last line) and the diff of a permission say nothing of the window.
-    let edit = "⏺ Update(gateway.ts)\n\nEdit file\n gateway.ts\n  12 +  const token = req.headers['x-trumsy-token'];\nDo you want to make this edit to gateway.ts?\n❯ 1. Yes\n  2. No, and tell Claude what to do differently (esc)";
+    let edit = "⏺ Update(gateway.ts)\n\nEdit file\n gateway.ts\n  12 +  const token = req.headers['x-demo-token'];\nDo you want to make this edit to gateway.ts?\n❯ 1. Yes\n  2. No, and tell Claude what to do differently (esc)";
     for screen in [WINDOW.to_string(), format!("⏺ Refining migration spec and Access requirements\n{WINDOW}"), edit.to_string()] {
         let w = world();
         let id = asks(&w, &screen, true, "regle-metier", PLAIN);
@@ -68,7 +68,7 @@ fn a_retry_or_a_fix_closes_the_window_of_a_question_too() {
 /// Filed as `acces`: a login, for you, whatever its words (a key named or none) and whatever window it opens.
 #[test]
 fn a_task_filed_as_acces_stays_yours_whatever_its_words() {
-    for (msg, question) in [("Il me faut la clé SSH du serveur TRUMSY ?", true), (PLAIN, true), (PLAIN, false)] {
+    for (msg, question) in [("Il me faut la clé SSH du serveur DEMO ?", true), (PLAIN, true), (PLAIN, false)] {
         let w = world();
         let id = asks(&w, WINDOW, question, "acces", msg);
         assert_eq!((task(&id).s("stage"), task(&id).s("kind")), ("asks", "auth"), "{msg}: stays a login");

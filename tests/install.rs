@@ -13,6 +13,8 @@ pub(crate) mod install_release;
 mod install_release_missing;
 /// The repo's own workflows: a pull request waits for the VM's check only, the Mac checks each version after the merge.
 mod ci_workflows;
+/// release.yml's own macOS steps, run with a fake gh: each target attached by itself, only what is missing.
+mod release_macos;
 /// The script that sets up the update timer: on macOS it touches no LaunchAgent but its own, by exact label.
 mod install_updater;
 
