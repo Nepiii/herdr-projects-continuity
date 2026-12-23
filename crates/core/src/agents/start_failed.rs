@@ -80,6 +80,12 @@ pub fn explain(s: &Start, said: &str, screen: &str) -> Why {
     let first = said.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("it could not be started");
     why(first.trim_end_matches('.').chars().take(160).collect(), format!("Fix what herdr reports, then {again}."))
 }
+/// It was started and never came up, or quit as it did, for no reason that is known to be the machine's (not installed, a
+/// shell not at its prompt, an argument or a model it does not take).
+pub fn ended_at_start(kind: &str, said: &str, screen: &str) -> bool {
+    let s = explain(&Start { kind, setting: "", again: "" }, said, screen);
+    s.auth || s.short.ends_with("quit as it started") || s.short.ends_with("did not come up within a minute")
+}
 /// The whole account: what went wrong, what herdr said, the terminal's last lines, and where to look further.
 pub fn detail(w: &Why, said: &str, screen: &str, look: &str, log: &Path) -> String {
     let mut parts = vec![format!("{}.", cap(&w.short))];

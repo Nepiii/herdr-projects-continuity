@@ -11,6 +11,8 @@ use crate::store::tasks::{one_line, update_wait, Change, Task};
 
 /// The row of a task whose agent is being started in a new conversation.
 pub const STARTING: &str = "Starting the agent again in a new conversation";
+/// The row of a task whose conversation is resumed once more, by the board, after a resume that ended at once.
+pub const RESUMING: &str = "Starting the agent again: its program ended before it took its text";
 /// How many resumes in a row on one conversation may end before they took their text.
 pub const ENDED_MAX: i64 = 2;
 
@@ -87,16 +89,24 @@ pub fn state(t: &Task) -> String {
     out.join("\n\n")
 }
 
+/// The first resume that ended so: the next one at once, with the same text. Waiting for someone, or for the silence
+/// reminder 15 minutes later, held the text back all that time (seen on 23/12/2026).
+fn again(t: &mut Task) {
+    crate::flow::ready::cancel(t);
+    t.put("stage", "working"); t.put("msg", RESUMING); t.put("since", now()); t.put("armedAt", now()); t.put("failure", Value::Null);
+}
+
 /// A program that ended before it took the text typed into it (submit.rs). When it was a resume, counted on its
-/// conversation; the second in a row, the task starts again by itself in a new one, and says so in its details.
+/// conversation and resumed once more at once; the second in a row, the task starts again by itself in a new one, and says so in its details.
 pub fn after_ended(id: &str, m: &Value) {
     let mut go = false;
     let _ = update_wait(id, 10000, |t| {
+        go = false;
         if !crate::submit::not_started(t) { return Ok(Change::Keep); }
         let resume = !m.b("first") && t.b("session") && t.s("resumedFrom") == t.s("session");
         if !resume { if !t.has("resumeEnded") { return Ok(Change::Keep); } t.del("resumeEnded"); return Ok(Change::Write); }
         let had = if t.at("resumeEnded").s("session") == t.s("session") { t.at("resumeEnded").i("n") } else { 0 };
-        if had + 1 < ENDED_MAX { let s = t.t("session"); t.put("resumeEnded", json!({ "session": s, "n": had + 1 })); return Ok(Change::Write); }
+        if had + 1 < ENDED_MAX { let s = t.t("session"); t.put("resumeEnded", json!({ "session": s, "n": had + 1 })); again(t); go = true; return Ok(Change::Write); }
         let why = format!("its conversation {} ended {ENDED_MAX} times in a row before it took its text", t.s("session"));
         begin(t, &why, true);
         go = true;

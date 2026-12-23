@@ -140,6 +140,8 @@ pub fn note_sent(id: &str, mark: Option<Value>, text: &str, first: bool) {
         Ok(Change::Write)
     });
 }
+/// The same for a program that ended before the text could be typed in: the next pass finds it gone, and the text untaken.
+pub fn note_ended(id: &str, text: &str) { note_sent(id, Some(json!({ "at": now(), "tries": 0, "busy": false })), text, false); }
 /// Save the mark from an accepted prompt in the same change that resolves its question.
 pub(crate) fn record_sent(t: &mut Task, mark: Option<Value>, text: &str, first: bool) {
     let was = mark.as_ref().map(|m| json!({ "agent_status": if m.b("busy") { "working" } else { "idle" }, "state_change_seq": m.at("seq"), "completion_seq": m.at("comp"), "terminal_id": m.at("term") }));
