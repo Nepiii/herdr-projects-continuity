@@ -9,8 +9,9 @@ use crate::err::Res;
 use crate::flow;
 use crate::json::*;
 use crate::limits::reached::{stop_at, tokens_over, StopHow};
-use crate::runner::{is_aborted, Guard};
+use crate::runner::{is_aborted, mine, runner_alive, Guard};
 use crate::store::retries::{gave_up, retry_waits};
+use crate::store::runner_log;
 use crate::store::tasks::{get, one_line, update_wait, Change};
 
 /// Why a reviewer stopped for good; for a model it could not use, the reason in plain words and what to do.
@@ -31,6 +32,19 @@ pub fn close_reviewer(id: &str) {
 /// `ended` when the reviewer finished (or exited) without a verdict; `refused`: its verdict was (`error` says why); `screen`, the reviewer's last lines when it gave none.
 #[derive(Default)]
 pub struct Reviewed { pub review: Option<Obj>, pub error: String, pub auth: bool, pub cut: bool, pub aborted: bool, pub by: String, pub cut_by: Option<Cut>, pub ended: bool, pub refused: bool, pub screen: String }
+/// A review given up, with its reason in the task's runner.log: nothing else says it, and what follows may be nothing.
+/// Its reviewer is closed (never that of a runner that took over), so a task still at that one's dialog no longer asks for an answer: it is under review with no
+/// runner, which hook/lost.rs starts again.
+pub fn given_up(id: &str, why: &str) -> Reviewed {
+    runner_log::note(id, &format!("review given up with no verdict: {}", why.trim_start_matches("aborted: ")));
+    if !get(id).is_some_and(|t| runner_alive(&t) && !mine(t.at("runner"))) { close_reviewer(id); }
+    let _ = update_wait(id, 10000, |t| {
+        if t.s("stage") != "reviewneeds" || !mine(t.at("runner")) { return Ok(Change::Keep); }
+        t.put("stage", "reviewing"); t.put("msg", "The review stopped: it starts again by itself");
+        Ok(Change::Write)
+    });
+    Reviewed { aborted: true, ..Default::default() }
+}
 pub fn run_review(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, to_land: bool, ch: &Obj, check: &str) -> Res<Reviewed> { run_review_with(id, g, text, change, to_land, ch, check, None) }
 #[allow(clippy::too_many_arguments)]
 pub fn run_review_with(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, to_land: bool, ch: &Obj, check: &str, plan: Option<&Plan>) -> Res<Reviewed> {
@@ -40,13 +54,13 @@ pub fn run_review_with(id: &str, g: &mut Guard, text: &str, change: Option<&Valu
     let mut again = true;
     let mut told = String::new();
     loop {
-        let r = review_once(id, g, text, change, to_land, ch, check, plan, &told)?;
+        let r = match review_once(id, g, text, change, to_land, ch, check, plan, &told) { Err(e) if is_aborted(&e) => return Ok(given_up(id, &e.msg)), r => r? };
         // It ended without a verdict: once more, as the same review, before that counts as a failed one.
         if r.ended && again {
             again = false;
             match g.set(|t| { if plan.is_none() { t.put("reviewRound", (t.i("reviewRound") - 1).max(0)); } t.put("msg", "The reviewer ended without a verdict: reviewing again"); }) {
                 Ok(_) => continue,
-                Err(e) if is_aborted(&e) => return Ok(Reviewed { aborted: true, ..Default::default() }),
+                Err(e) if is_aborted(&e) => return Ok(given_up(id, &e.msg)),
                 Err(e) => return Err(e),
             }
         }
@@ -55,20 +69,20 @@ pub fn run_review_with(id: &str, g: &mut Guard, text: &str, change: Option<&Valu
             told = r.error.clone();
             match g.set(|t| { if plan.is_none() { t.put("reviewRound", (t.i("reviewRound") - 1).max(0)); } t.put("msg", "The verdict was refused: reviewing again"); }) {
                 Ok(_) => continue,
-                Err(e) if is_aborted(&e) => return Ok(Reviewed { aborted: true, ..Default::default() }),
+                Err(e) if is_aborted(&e) => return Ok(given_up(id, &e.msg)),
                 Err(e) => return Err(e),
             }
         }
         let Some(cut) = r.cut_by.as_ref() else { return Ok(r) };
         // At the task's token limit a cut-off review is not started again by itself.
-        if let Some((limit, used)) = tokens_over(id, "") { stop_at(id, "tokens", &limit, used, StopHow { role: "reviewer".into(), ..Default::default() }); return Ok(Reviewed { aborted: true, ..Default::default() }); }
+        if let Some((limit, used)) = tokens_over(id, "") { stop_at(id, "tokens", &limit, used, StopHow { role: "reviewer".into(), ..Default::default() }); return Ok(given_up(id, &format!("the task is at its limit of {limit} tokens"))); }
         // It cannot review: the next one on `reviewer.fallback` does, as the same review, with the tries counted afresh.
         if !cut.passing || tries >= waits.len() as i64 {
             tried.push(r.by.clone());
             match next_reviewer(g, ch, &r.by, cut, r.auth, tries + 1, &tried) {
                 Ok(next) if !next.is_empty() => { tries = 0; continue; }
                 Ok(_) => {}
-                Err(e) if is_aborted(&e) => return Ok(Reviewed { aborted: true, ..Default::default() }),
+                Err(e) if is_aborted(&e) => return Ok(given_up(id, &e.msg)),
                 Err(e) => return Err(e),
             }
         }
@@ -84,7 +98,7 @@ pub fn run_review_with(id: &str, g: &mut Guard, text: &str, change: Option<&Valu
         if let Err(e) = waited {
             if !is_aborted(&e) { return Err(e); }
             let _ = update_wait(id, 10000, |t| { if t.at("waiting").s("who") != "reviewer" { return Ok(Change::Keep); } t.put("waiting", Value::Null); Ok(Change::Write) });
-            return Ok(Reviewed { aborted: true, ..Default::default() });
+            return Ok(given_up(id, &e.msg));
         }
         tries += 1;
     }
