@@ -45,7 +45,7 @@ pub(super) fn send(id: &str, text: &str, by: &str, question: &Value) -> Res<Said
         })?;
         if resolved {
             flow::sidebar::tell_sidebar(&saved);
-            if crate::finish::review_limit::by_coordinator(&t) { crate::finish::coordinator_yes::tell(&saved); }
+            if crate::finish::review_limit::in_your_place(&t).is_some() { crate::finish::coordinator_yes::tell(&saved); }
         }
         Ok(say(saved, "Sent to the agent"))
     })

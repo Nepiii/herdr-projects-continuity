@@ -8,6 +8,8 @@ use crate::store::measures::requests::{self, By};
 use crate::store::tasks::{list, ListOpts, Task};
 use std::cell::Cell;
 
+pub mod ordinary;
+
 /// What Claude Code (the first two) and Codex set for the commands their shell tool runs, on macOS
 /// (docs/who-speaks.md).
 const MARKERS: [&str; 3] = ["CLAUDECODE", "AI_AGENT", "CODEX_THREAD_ID"];
@@ -43,6 +45,8 @@ pub fn speaker() -> &'static str {
 }
 /// The human speaks.
 pub fn you() -> bool { speaker() == YOU }
+/// Is it said who speaks (a key of the board, another machine), and not read from what runs here?
+fn said_for() -> bool { AS.with(|a| a.get()).is_some() }
 /// Is a terminal attached to this process? Codex's and Claude Code's shell tools, a service and a command over SSH have
 /// none.
 fn terminal() -> bool { TERMINAL.with(|t| t.get()).unwrap_or_else(|| std::fs::File::open("/dev/tty").is_ok()) }

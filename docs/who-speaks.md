@@ -2,7 +2,9 @@
 
 Only you start a task's counts again (`review.rounds`, `review.total` and the other rounds) or give a limit of tokens
 once more. An agent's session never does: its message or its command starts the turn, and the counts and the limit stay.
-On a task stopped at its tokens it is refused, and so is its change of a `limit.*` ([limits](limits.md)).
+On a task stopped at its tokens it is refused, and so is its change of a `limit.*` ([limits](limits.md)). Under
+`approve.coordinator yes` a task stopped at the review limit is the exception: [a coordinator](#a-coordinator-says-your-yes),
+and once [a session you talk to](#a-session-you-talk-to-starts-a-task-again), start it again in your place.
 
 It is you when:
 
@@ -58,7 +60,8 @@ Its limits:
 own rules on `approve` then apply to that merge. A plan or an agent's permission prompt is not that yes: autopilot's
 rules still hold for them. The same goes for a task stopped at the review limit (`limite-revue`, [the gate](gate.md)):
 under `yes` a coordinator's `retry`, `tell`, `review` and `fix` of it start it again as yours do, its counts at 0 (in an
-autopilot turn, `retry` and `tell`); under `no` they are refused, as a session's always are. It is a coordinator when its pane is a coordinator's (or, from another machine, the command says so), and
+autopilot turn, `retry` and `tell`); under `no` they are refused, as a session's are. An ordinary session may do it once
+([below](#a-session-you-talk-to-starts-a-task-again)). It is a coordinator when its pane is a coordinator's (or, from another machine, the command says so), and
 no task's pane is the one it runs in. A task's agent or reviewer stays refused.
 
 Only you change `approve.coordinator`: `set` or `unset` from a coordinator or a session is refused and changes nothing.
@@ -111,9 +114,33 @@ The guard covers what the board shows and what it types to the coordinator. Out 
 the web board's dock opens, the screen of a program whose conversation the board cannot read (Copilot), and a session
 that is not one of the board's coordinators. Under `no` the rules are as they were and nothing is held back.
 
+## A session you talk to starts a task again
+
+Under `approve.coordinator yes`, `tell` and `retry` of a task stopped at the review limit (`limite-revue`) also pass from an
+ordinary session: a Claude Code you talk to, outside the board, that passes your answer on. The effects are those of a
+coordinator's restart: its counts at 0, the restart kept on the task and told.
+
+- **Once.** After it, a session's `tell` and `retry` at the limit are refused until you or a coordinator start the task
+  again. So no session goes round without you.
+- **Only these two, only at this limit.** Its `review`, `fix`, `approve`, `approve --anyway` and `finish`, a setting and a
+  stop at a limit of tokens keep their rules. Under `no` a session is refused, as before.
+- **Never a task's session**: its agent, its reviewer and what they run. The board looks at the pane, at the folder (a
+  task's worktree) and at every process the command runs under, with the environment it was started with: a
+  subprocess that hides its own, or works in another folder, is known by what started it.
+- **In doubt, refused**: `claude -p` (Claude Code says that nobody is there: `CLAUDE_CODE_SESSION_ATTENDED=0`, seen
+  2026-12-24 with 2.1.358), a command that no longer runs under its Claude Code, a session on another machine, a
+  service.
+- Its limits: a Claude Code that an agent opens through herdr, in a space that is no task's, cannot be told from yours,
+  nor can a program that leaves its agent's processes on purpose and passes itself off as a Claude Code.
+
+The refusal then gives the way that is left, for the session to run itself:
+`herdr-projects coordinator --project <repo> tell "<what to do>"`. The repo's coordinator may start the task again.
+
+## What is kept
+
 Each approval by a coordinator is kept on its task, in `coordinatorApprovals` (`details` shows it): `at`, `by` (the
 coordinator's name, or `coordinator` when asked from another machine), `anyway` and `risk` (the task's class:
 `risqué`, `ordinaire`, or `inconnue`). A restart at the review limit is kept there the same way, with `what: relance` in place of
-`anyway`. [`board.notify`](settings.md)'s command is run for it with
+`anyway`; a session's has `by: session Claude <start of its id>`, its whole id in `session` and its `pane`. [`board.notify`](settings.md)'s command is run for it with
 `HERDR_PROJECTS_EVENT` set to `approuvé par un coordinateur` and the coordinator, `--anyway` (or `relancé à la limite
-de revue`) and the class in `HERDR_PROJECTS_TITLE`; `bell` and `none` run nothing.
+de revue`) and the class in `HERDR_PROJECTS_TITLE` (a session's restart has the event `relancé par une session`); `bell` and `none` run nothing.

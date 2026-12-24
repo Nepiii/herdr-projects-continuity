@@ -43,12 +43,12 @@ fn under_yes_a_session_stays_refused_and_a_coordinators_retry_starts_it_again_ke
     notified();
     let before = task(&id);
     unsafe { std::env::set_var("CLAUDECODE", "1") }
-    for said in [fl::retry(&id), fl::send_review(&id), fl::send_failure(&id), sw::actions::talk::tell(&id, "Go on.", false)] { assert!(said.err().unwrap().msg.contains("only the human")); }
+    for said in [fl::retry(&id), fl::send_review(&id), fl::send_failure(&id), sw::actions::talk::tell(&id, "Go on.", false)] { assert!(said.err().unwrap().msg.contains("coordinator --project proj tell")); }
     unsafe { std::env::remove_var("CLAUDECODE") }
     for by in ["session", ""] { let _as = sw::who_speaks::from_afar(by); assert!(fl::retry(&id).is_err()); }
     // said to be a coordinator, but from the task's own pane: a session still
     in_pane(&w, before.at("link").s("pane"));
-    all_refused(&id, "only the human starts it again");
+    all_refused(&id, "coordinator --project proj tell");
     in_pane(&w, "");
     assert_eq!(task(&id), before);
     w.script(json!({ "worker": (20..29).map(|n| work(n, true)).collect::<Vec<_>>(), "reviewer": [major("Again"), pass()] }));
