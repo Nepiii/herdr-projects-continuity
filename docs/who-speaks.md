@@ -129,7 +129,7 @@ coordinator's restart: its counts at 0, the restart kept on the task and told.
   subprocess that hides its own, or works in another folder, is known by what started it.
 - **In doubt, refused**: `claude -p` (Claude Code says that nobody is there: `CLAUDE_CODE_SESSION_ATTENDED=0`, seen
   2026-12-24 with 2.1.358), a command that no longer runs under its Claude Code, a session on another machine, a
-  service.
+  service, and Codex, which does not say whether someone is there.
 - Its limits: a Claude Code that an agent opens through herdr, in a space that is no task's, cannot be told from yours,
   nor can a program that leaves its agent's processes on purpose and passes itself off as a Claude Code.
 

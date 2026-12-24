@@ -1,6 +1,6 @@
 //! An ordinary session: a Claude Code that a human sits at, no task's agent nor reviewer, nor anything they run
 //! (docs/who-speaks.md). Whatever cannot be told is none. Claude Code says to the commands of its shell tool whether
-//! someone is there (`claude -p`: nobody) and its own pid.
+//! someone is there (`claude -p`: nobody) and its own pid; Codex says neither, so its sessions are never one.
 //!
 //! A task's is known by its pane, by its folder, and by what the command runs under: each process over it, with the
 //! environment it was started with, so that a command that hides its own is known by what started it. Not known: a

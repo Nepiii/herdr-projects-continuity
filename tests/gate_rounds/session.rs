@@ -143,6 +143,7 @@ fn what_cannot_be_told_to_be_a_session_you_talk_to_stays_refused() {
     in_session(&[], || { var("CLAUDE_PID", "4343"); no("left its Claude: not under it any more"); var("CLAUDE_PID", ""); no("no pid"); });
     in_session(&[], || { var("CLAUDE_CODE_SESSION_ID", ""); no("one that does not say which it is"); });
     in_session(&[], || { set_above(Some(vec![])); no("nothing says what it runs under"); });
+    in_session(&[], || { var("CLAUDECODE", ""); var("CODEX_THREAD_ID", "1"); no("Codex does not say whether someone is there"); var("CODEX_THREAD_ID", ""); });
     in_session(&[], || { let _far = sw::who_speaks::from_afar("session"); no("another machine's"); });
     sw::who_speaks::set_terminal(Some(false)); no("a service"); sw::who_speaks::set_terminal(Some(true));
 }
