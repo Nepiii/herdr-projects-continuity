@@ -24,6 +24,7 @@ pub mod review_once;
 pub mod review_brief;
 pub mod review_fallback;
 pub mod review_limit;
+pub mod session_restart;
 pub mod review_screen;
 pub mod review_since;
 pub mod risk_review;

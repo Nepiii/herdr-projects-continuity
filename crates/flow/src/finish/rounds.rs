@@ -41,4 +41,4 @@ fn word(why: &str) -> &str {
 }
 /// You started the task again (`retry`, `approve --anyway`, a new delegation): the count starts again. Not for a session
 /// of an agent (who_speaks.rs).
-pub fn reset(t: &mut Obj) { if crate::who_speaks::you() { t.put(KEY, Value::Null); } }
+pub fn reset(t: &mut Obj) { if crate::who_speaks::you() { t.put(KEY, Value::Null); t.del(super::session_restart::KEY); } }
