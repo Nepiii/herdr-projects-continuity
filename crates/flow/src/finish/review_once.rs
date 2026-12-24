@@ -1,6 +1,6 @@
 //! One review: the reviewer started in its own tab, its brief typed in once it is up, then waited for until its
 //! verdict file appears (or its turn ends without one), and what it changed put back.
-use super::review::{close_reviewer, Reviewed};
+use super::review::{close_reviewer, given_up, Reviewed};
 use super::review_brief::{read_verdict, Brief};
 use super::review_fallback::{reviewer_now, Cut};
 use super::review_screen::last_screen;
@@ -199,21 +199,22 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
         Ok(())
     })();
     if let Err(e) = run {
-        if is_aborted(&e) { close_reviewer(id); if let Some((p, tb)) = &pane_tab { flow::tabs::close_reviewer_tab(&api, &json!({ "tab": tb, "pane": p })); } return Ok(Reviewed { aborted: true, ..Default::default() }); }
+        if is_aborted(&e) { if let Some((p, tb)) = &pane_tab { flow::tabs::close_reviewer_tab(&api, &json!({ "tab": tb, "pane": p })); } return Ok(given_up(id, &e.msg)); }
         error = crate::text::squash(&e.msg).chars().take(400).collect();
     }
     // No verdict: what is on its screen says what stopped it (a dialog herdr did not see as one), read before its tab closes.
     let screen = match (&pane_tab, &review, &cut) { (Some((p, _)), None, None) => last_screen(&api, p), _ => String::new() };
+    if review.is_none() { crate::store::runner_log::note(id, &format!("review ended with no verdict: {}", if error.is_empty() { "no valid verdict" } else { &error })); }
     // Put back anything the reviewer changed: what you approve is exactly what the agent committed. Not while you chat
     // with the agent: what changed may be its (flow/chat.rs), and the end of its turn decides.
     if to_land && !get(id).map(|c| crate::flow::chat::during(&c)).unwrap_or(false) && (flow::git::head_of(&folder) != head || !flow::git::dirty(&folder).is_empty()) { if git_out(&folder, &["reset", "--hard", &head]).is_ok() { let _ = git_out(&folder, &["clean", "-fd"]); } }
     crate::limits::spent::count(id, "reviewer", 10000); // its tokens are the task's, read while the task still names its conversation
     close_reviewer(id);
-    if get(id).map(|c| c.s("stage") == "reviewneeds").unwrap_or(false) { if let Err(e) = g.set(|t| { t.put("stage", "reviewing"); t.put("msg", "Review complete"); }) { if is_aborted(&e) { return Ok(Reviewed { aborted: true, ..Default::default() }); } } }
+    if get(id).map(|c| c.s("stage") == "reviewneeds").unwrap_or(false) { if let Err(e) = g.set(|t| { t.put("stage", "reviewing"); t.put("msg", "Review complete"); }) { if is_aborted(&e) { return Ok(given_up(id, &e.msg)); } } }
     if review.is_none() && cut.is_some() {
         if let Some(c) = &cut { crate::limits::quota_told::measure(id, &rkind, &c.error, now()); }
         // Not a review: the task's count of reviews is put back, so the next try has this number.
-        if let Err(e) = g.set(|t| { if plan.is_none() && t.i("reviewRound") == round { t.put("reviewRound", round - 1); } }) { if is_aborted(&e) { return Ok(Reviewed { aborted: true, ..Default::default() }); } }
+        if let Err(e) = g.set(|t| { if plan.is_none() && t.i("reviewRound") == round { t.put("reviewRound", round - 1); } }) { if is_aborted(&e) { return Ok(given_up(id, &e.msg)); } }
         return Ok(Reviewed { cut: true, error, auth, by, cut_by: cut, ..Default::default() });
     }
     let Some(mut rv) = review else { return Ok(Reviewed { error: if error.is_empty() { "no valid verdict".into() } else { error }, auth, by, ended, refused: turned_down, screen, ..Default::default() }) };

@@ -109,6 +109,8 @@ Find what its row says:
 | `The agent's terminal is gone` | its terminal was closed | `Ctrl+R` starts its agent again, `Ctrl+L` finishes it as it is |
 | `Agent stopped: … can't be used with your ChatGPT sign-in` | its program refused its model | choose a model, then `Ctrl+L` ([above](#cant-be-used-with-your-chatgpt-sign-in-while-the-agent-works)) |
 | `Plan ready` · `The plan's review could not run (…): yours to judge` | the reviewer of a plan (`plan.approve reviewer`) could not start or gave no verdict | read the plan; `Ctrl+L` builds it, a reply sends it back, `herdr-projects retry <id>` has the reviewer look again ([a plan first](plan.md#the-reviewers-look)) |
+| `The reviewer shows a dialog: open it and answer` | the reviewer waits for your answer, for as long as it takes | open its tab and answer. When the reviewer is gone, the review starts again by itself within a minute, once; `herdr-projects retry <id>` does it at once, and closes nothing when the reviewer is still there |
+| `The review stopped twice without a verdict` | the review was given up or its runner died, and the one started again too | the reason of each is in the task's `runner.log`; `Ctrl+L` or `herdr-projects retry <id>` reviews again, with nothing sent to its agent |
 | `Needs a login` | the agent's program is logged out | log in (go into the agent with `Enter`), then reply or `Ctrl+R` |
 | `stopped at its 2h limit` | it reached `limit.time` or `limit.tokens` | `Ctrl+R` to continue, a higher `limit.time`, or `Ctrl+L` to take it as it is ([limits](limits.md)) |
 | `resolving a conflict with main` | main changed under it; its agent is fixing that | wait |
@@ -192,7 +194,7 @@ All in the board's data folder, `~/.herdr-projects/data/` ([the home folder](hom
 
 | File | Holds |
 |---|---|
-| `tasks/<repo>/<n>/runner.log` | one task's background work: delegating, the finish line, merges. A failed start adds its account at the end: the reason, what Herdr said, the agent terminal's last lines |
+| `tasks/<repo>/<n>/runner.log` | one task's background work: delegating, the finish line, merges. A failed start adds its account at the end: the reason, what Herdr said, the agent terminal's last lines. A review given up or ended with no verdict, and a step whose runner was lost, is one line with its time and reason |
 | `coordinator/<session>/start.log` | why the Coordinator could not start, with its terminal's last lines |
 | `keeper.log` | the keeper (the board's background process): starts, updates, errors |
 | `hook.log` | what Herdr's hooks and the agents' turn-end reports told the board |

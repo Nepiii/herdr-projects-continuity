@@ -15,7 +15,7 @@ use crate::flow::{send::resume_cut, spaces::{sweep_closing, sweep_repo_spaces}, 
 use crate::herdr::{cli::{same_socket, socket_exists}, Herdr};
 use crate::json::*;
 use crate::runner::{inline, runner_alive, spawn_claimed, spawn_runner, start_reaped, user_env, detach, JOBS};
-use crate::store::{files::{bin, data_dir, has_tasks, RUNNER_STAGES}, marks::due, old_suggestions::save_old_suggestions, repos::folder_of, retries::waiting_of, settings::lookup::setting, tasks::{get, list, ListOpts, Task}};
+use crate::store::{files::{bin, data_dir, has_tasks}, marks::due, old_suggestions::save_old_suggestions, repos::folder_of, retries::waiting_of, settings::lookup::setting, tasks::{get, list, ListOpts, Task}};
 use crate::sync::{fetch_main, known_target, main_branch, resyncable, tree_of, via_remote};
 use std::collections::HashMap;
 
@@ -42,7 +42,7 @@ fn pass(socket: &str, force: Force) {
             if api.workspaces().is_ok() { for t in linked { crate::hook::reconcile(&get(t.s("id")).unwrap_or_else(|| t.clone()), &api); } }
         }
         // A start whose runner was lost before the task had a pane: tried again once, then failed (hook/lost.rs).
-        for t in every.iter().filter(|t| !is_agent_task(t) && same_socket(t.at("link").s("socket"), socket) && RUNNER_STAGES.contains(&t.s("stage")) && !t.b("archivedAt")) {
+        for t in every.iter().filter(|t| !is_agent_task(t) && same_socket(t.at("link").s("socket"), socket) && crate::hook::needs_runner(t) && !t.b("archivedAt")) {
             if let Some(t) = get(t.s("id")) { crate::hook::retry_lost(&t); }
         }
         // A task that waited for others to be done goes on to a slot once they are (after.rs).

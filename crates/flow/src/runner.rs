@@ -89,7 +89,7 @@ pub fn detached_sh(cmd: &str, env: &[(&str, String)]) -> u32 {
     start_reaped(&mut c)
 }
 pub fn runner_alive(t: &Task) -> bool { marker_alive(t.at("runner")) }
-fn mine(m: &Value) -> bool { m.i("pid") == std::process::id() as i64 }
+pub fn mine(m: &Value) -> bool { m.i("pid") == std::process::id() as i64 }
 fn others(t: &Task) -> bool { t.at("runner").is_object() && !mine(t.at("runner")) && marker_alive(t.at("runner")) }
 /// Claim a task for this runner. Returns the task, or None when another live runner has it.
 pub fn claim(id: &str, job: &str, patch: impl FnOnce(&mut Task)) -> Res<Option<Task>> {
@@ -112,7 +112,9 @@ pub fn release(id: &str, keep: bool) -> bool {
         if !mine(t.at("runner")) { return Ok(Change::Keep); }
         more = !pending_events(t).is_empty();
         if more && keep { return Ok(Change::Keep); }
-        t.put("runner", Value::Null); t.put("retried", 0); // its step was not lost: a later loss is tried again (hook/lost.rs)
+        t.put("runner", Value::Null);
+        // Its step is over: a later loss is tried again (hook/lost.rs). A review it gave up still counts: it is not over.
+        if !["reviewing", "reviewneeds"].contains(&t.s("stage")) { t.put("retried", 0); }
         Ok(Change::Write)
     });
     if more && !keep { spawn_runner("finish", id, &[]); }

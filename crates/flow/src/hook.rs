@@ -6,7 +6,7 @@
 //! pane.agent_detected (released) and a status change to "unknown"; herdr does not replay missed events.
 mod lost;
 mod reconcile;
-pub use lost::{ask_start, retry_lost, GRACE_MS};
+pub use lost::{ask_start, needs_runner, retry_lost, GRACE_MS, REVIEW_LOST};
 pub use reconcile::{reconcile, same_dir};
 
 use crate::agents::{adapter::find_session, installed::read_turn_of};

@@ -8,6 +8,8 @@ use sw::json::*;
 
 /// A start whose runner was lost with the command that delegated it: tried again once, then failed; a keeper takes it.
 mod start_lost;
+/// A review that stopped at its reviewer's dialog: started again once, then failed; given up, its reason in the log.
+mod review_lost;
 /// An agent the board starts again after herdr restarted: a pane of its own, in its working folder (PRJ-106, MNG-10).
 mod own_pane;
 /// A stop ends what the agent started (a command, a dev server, what runs from its folders) and keeps the agent.
