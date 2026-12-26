@@ -44,9 +44,10 @@ pub fn change(id: &str, refs: Option<Vec<String>>) -> Res<(Task, String)> {
     let started = refresh(&cid) || t.s("stage") == "queued";
     if started { start_queued(&socket); }
     let t = get(&cid).unwrap_or(t);
-    let msg = if deps.is_empty() { format!("{cid}: waits for nothing{}", if started { ", so it starts now" } else { "" }) }
+    let then = match crate::flow::lost_session::why(&t) { Some(w) => format!("but it cannot start: {w}"), None => "so it starts now".into() };
+    let msg = if deps.is_empty() { format!("{cid}: waits for nothing{}", if started { format!(", {then}") } else { String::new() }) }
         else if t.s("stage") == STAGE { format!("{}; it starts by itself once {} {} done", said(&t), if deps.len() == 1 { "that" } else { "they" }, if deps.len() == 1 { "is" } else { "are" }) }
-        else if started { format!("{cid}: everything it waits for ({}) is done, so it starts now", names(&deps)) }
+        else if started { format!("{cid}: everything it waits for ({}) is done, {then}", names(&deps)) }
         else { format!("{}, from when it is delegated", said(&t)) };
     Ok((t, msg))
 }

@@ -75,6 +75,7 @@ pub fn stands_now(t: &Task) -> Task {
     if let Some(w) = super::lost_session::why(&t) {
         if t.s("stage") == "queued" { t.put("msg", format!("{}{}", w[..1].to_uppercase(), &w[1..])); }
         t.put("noSession", w);
+        if crate::shown::queue::waits_after(&t) { t.put("msg", crate::shown::queue::words(&t)); }
     }
     t
 }

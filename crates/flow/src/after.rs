@@ -160,8 +160,11 @@ pub fn waiting_words(t: &Obj) -> Option<String> {
     if let (Some(w), "queued") = (&lost, t.s("stage")) { return Some(format!("waits: {w}")); }
     if !waiting(t) { return None; }
     let left = strings(t.at("afterLeft"));
+    if left.is_empty() { return Some(over_words(lost)); }
     Some(match (t.so("afterBlocked"), t.so("afterHeld")) { (Some(w), _) => format!("waits for you: {w}"), (None, Some(h)) => format!("{h} and starts by itself once that is done"), _ => format!("is {} and starts by itself {}{}", waits_line(&left), once(left.len()), lost.map(|w| format!(" ({w})")).unwrap_or_default()) })
 }
+/// A wait that is over, before the pass that queues the task: its session does not run (`lost`), or a slot is next.
+fn over_words(lost: Option<String>) -> String { match lost { Some(w) => format!("waits: {w}"), None => format!("is {}", crate::shown::queue::WAITING) } }
 /// The task panel's line about waiting, from the task alone: its label ("Starts after", "Waited for", "To wait for" on
 /// one not delegated yet) and each task with whether it is done.
 pub fn panel_line(r: &Obj) -> Option<(&'static str, String)> {
@@ -177,7 +180,8 @@ pub fn panel_line(r: &Obj) -> Option<(&'static str, String)> {
 pub fn still_waits(t: &Task) -> String {
     let id = t.t("id");
     let (left, broken, held) = standing_held(t);
-    let now = match (broken, held) { (Some(w), _) => format!("{} waits for you: {w}.", say(&id)), (None, Some(h)) => format!("{} {h}: it starts by itself once that is done.", say(&id)), _ => format!("{} is still {}: it starts by itself {}.", say(&id), waits_line(&left), once(left.len())) };
+    let lost = crate::flow::lost_session::why(t);
+    let now = match (broken, held) { (Some(w), _) => format!("{} waits for you: {w}.", say(&id)), (None, Some(h)) => format!("{} {h}: it starts by itself once that is done.", say(&id)), _ if left.is_empty() => format!("{} {}.", say(&id), over_words(lost)), _ => format!("{} is still {}{}: it starts by itself {}.", say(&id), waits_line(&left), lost.map(|w| format!(" · {w}")).unwrap_or_default(), once(left.len())) };
     format!("{now} To start it now anyway: herdr-projects delegate {id} --now. To stop it waiting: herdr-projects after {id} --clear")
 }
 /// What a task's wait comes to as its delegation is recorded (actions/start.rs), with `t` already queued: it waits

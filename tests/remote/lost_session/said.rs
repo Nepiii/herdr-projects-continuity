@@ -19,7 +19,7 @@ fn said_everywhere(id: &str, why: &str) {
     let list = run(&["list", "--here"]).unwrap();
     assert!(list.contains(&format!("· {why}")) && !list.to_lowercase().contains("free slot"), "{list}");
     assert!(!run(&["list", "--here", "--json"]).unwrap().to_lowercase().contains("free slot"));
-    assert_eq!(sw::flow::sidebar_entry::entry_of(&r, "", sw::clock::now()).place, "herdr session not running");
+    assert_eq!(sw::flow::sidebar_entry::entry_of(&r, "", sw::clock::now()).place, if r.s("stage") == "after" { why } else { "herdr session not running" });
 }
 
 #[test]
@@ -67,6 +67,39 @@ fn a_task_that_waits_for_others_says_both_and_a_task_with_a_worktree_is_still_re
     sw::store::tasks::set(&kept, json!({ "stage": "stopped", "worktree": "/tmp/x", "link": { "socket": socket_of(&w, "") } })).unwrap();
     assert!(run(&["delegate", &kept]).unwrap_err().contains("lives in another herdr session"));
     housekeep(&w);
+}
+
+#[test]
+fn a_wait_that_is_over_where_no_session_runs_never_says_it_waits_for_a_free_slot() {
+    let w = world();
+    let (dep, id) = (w.add("First"), w.add("Second"));
+    run(&["delegate", &id, "--after", &dep]).unwrap();
+    std::fs::remove_file(&w.socket).unwrap();
+    let why = "herdr session default is not running"; // one that herdr kept: only stopped
+    std::fs::write(std::path::Path::new(&w.socket).with_file_name("session.json"), "{}").unwrap();
+    let both = format!("queued after PRJ-1 · {why}");
+    let msgs = || (row(&id).t("note"), sw::actions::finish_line::details(&id).unwrap().at("task").t("msg"));
+    assert_eq!(msgs(), (both.clone(), both.clone()));
+    let again = run(&["delegate", &id]).unwrap_err();
+    assert!(again.starts_with(&format!("PRJ-2 is still {both}: it starts by itself once that is done.")), "{again}");
+    sw::store::tasks::set(&dep, json!({ "stage": "done" })).unwrap();
+    assert_eq!(msgs(), (why.into(), why.into()));
+    said_everywhere(&id, why);
+    let again = run(&["delegate", &id]).unwrap_err();
+    assert!(again.starts_with(&format!("PRJ-2 waits: {why}. To start it")), "{again}");
+    assert_eq!(sw::after::waiting_words(&row(&id)), Some(format!("waits: {why}")));
+    let other = w.add("Third");
+    assert_eq!(run(&["after", &id, &dep]).unwrap(), format!("{id}: everything it waits for (PRJ-1) is done, but it cannot start: {why}"));
+    run(&["delegate", &id, "--after", &other]).unwrap_err(); // queued already
+    run(&["after", &id, &other]).unwrap();
+    assert_eq!(run(&["after", &id, "--clear"]).unwrap(), format!("{id}: waits for nothing, but it cannot start: {why}"));
+    run(&["after", &id, &other]).unwrap();
+    sw::store::tasks::set(&other, json!({ "stage": "done" })).unwrap();
+    // Its session is back, before any pass has looked: then a slot is what it waits for.
+    let _up = runs(&w.socket);
+    assert_eq!(sw::after::waiting_words(&row(&id)), Some("is waiting for a free slot".into()));
+    let again = run(&["delegate", &id]).unwrap_err();
+    assert!(again.starts_with("PRJ-2 is waiting for a free slot. To start it"), "{again}");
 }
 
 #[test]
