@@ -17,6 +17,7 @@ mod qa;
 mod repete;
 mod reprises;
 mod restart;
+mod session;
 mod total;
 mod who_speaks;
 

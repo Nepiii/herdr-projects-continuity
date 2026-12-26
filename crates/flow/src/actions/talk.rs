@@ -7,7 +7,8 @@ use crate::agents::installed::interrupt_key;
 use crate::attempts::words::standing_of;
 use crate::clock::now;
 use crate::err::{Error, Res};
-use crate::finish::review_limit::{refuse_session, stopped as stopped_at_review};
+use crate::finish::review_limit::{in_your_place, refuse_session, stopped as stopped_at_review};
+use crate::finish::session_restart;
 use crate::flow;
 use crate::json::*;
 use crate::limits::run::granted;
@@ -37,6 +38,7 @@ pub fn jean_words(text: &str) -> Option<String> {
 /// Words typed for a task's agent (`by`: who_speaks.rs): noted as theirs, so its conversation says
 /// who said them, then told.
 pub fn reply(id: &str, text: &str, by: &str) -> Res<Said> {
+    let _open = session_restart::open(); // an ordinary session's `tell` may start it again
     if let Ok(t) = find(id) {
         if let Some(question) = super::blocked::active(&t) {
             return super::decision::send(t.s("id"), text.trim(), by, question);
@@ -89,7 +91,7 @@ pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said>
     let cur = find(id)?;
     assert_unarchived(&cur)?;
     refuse_session(&cur)?;
-    let (cid, co) = (cur.t("id"), crate::finish::review_limit::by_coordinator(&cur)); // in your place: told (coordinator_yes.rs)
+    let (cid, for_you) = (cur.t("id"), in_your_place(&cur).is_some()); // told (coordinator_yes.rs)
     let typed = text.trim();
     if typed.is_empty() { crate::fail!("Nothing to send."); }
     // A reply to a plan that waits for you sends the plan back to its writer with these words.
@@ -129,13 +131,13 @@ pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said>
     if live.b("gone") || live.at("status").is_null() { // the agent has exited: start it again, with the words waiting for it
         change_with(&cid, 2000, chat, |t| { rearm_from(&cur, t, keep_intent, false, chat)?; if back { sent_back(t); } Ok(Change::Write) }, || queue_text(&cid, &words, Obj::new()))?;
         spawn_runner("restart", &cid, &[]);
-        if co { if let Some(t) = get(&cid) { crate::finish::coordinator_yes::tell(&t); } }
+        if for_you { if let Some(t) = get(&cid) { crate::finish::coordinator_yes::tell(&t); } }
         let said = if cur.b("asleep") { "Its agent was asleep: waking it with your message, in the same conversation." } else { "The agent had exited: starting it again with your message." };
         return Ok(say(get(&cid).unwrap_or(cur), said));
     }
     let t = change_as(&cid, chat, |t| { rearm_from(&cur, t, keep_intent, true, chat)?; if back { sent_back(t); } Ok(Change::Write) })?;
     flow::sidebar::tell_sidebar(&t);
-    if co { crate::finish::coordinator_yes::tell(&t); }
+    if for_you { crate::finish::coordinator_yes::tell(&t); }
     if cur.s("stage") == "asks" { flow::dialog::close(&cur); } // the window it asks in takes no text: closed, unless a login
     let how = flow::send::deliver(&t, &words, None, false)?;
     let goes_on = flow::chat::during(&t) && ["reviewing", "reviewneeds"].contains(&t.s("stage"));
@@ -148,13 +150,18 @@ fn cleaning_up(t: &Task) -> Res<()> {
     Ok(())
 }
 /// The same for a message, of a task that was read as `cur` before its lock was taken: one stopped at the review limit
-/// is started again once, by the human (or a coordinator in their place: its counts start again too, and it is kept).
+/// is started again once, by the human (or who may in their place: its counts start again too, and it is kept).
 pub fn rearm_from(cur: &Task, t: &mut Task, keep_intent: bool, live: bool, chat: bool) -> Res<()> {
     refuse_session(t)?;
     if stopped_at_review(cur) && !stopped_at_review(t) { crate::fail!("{} was started again meanwhile: nothing was sent.", t.s("id")); }
-    let co = crate::finish::review_limit::by_coordinator(cur);
+    let (at_limit, for_you) = (stopped_at_review(t), in_your_place(t));
     rearm(t, keep_intent, live, chat)?;
-    if co { start_counts(t); crate::finish::coordinator_yes::note_restart(t); }
+    if at_limit { t.del(session_restart::KEY); }
+    if let Some(who) = for_you {
+        if who.b("session") { t.put(session_restart::KEY, now()); }
+        start_counts(t);
+        crate::finish::coordinator_yes::note_restart(t, who);
+    }
     Ok(())
 }
 /// What every turn started by a message or a key does to a task; its counts start again for you alone (who_speaks.rs).
