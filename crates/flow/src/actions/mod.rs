@@ -22,6 +22,7 @@ pub mod pins;
 pub mod plan;
 mod recommendation;
 pub mod reread;
+pub mod review_lost;
 pub mod send_review;
 pub mod settings;
 pub mod shared;

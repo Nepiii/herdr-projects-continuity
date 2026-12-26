@@ -209,7 +209,7 @@ fn reviewer_finish_after_discussion_preserves_archived_tasks_review() {
     // A reply from the board, and its agent's answer: talk only, no change to the code.
     w.script(json!({ "worker": [{}] }));
     sw::actions::talk::tell(&id, "Why this greeting?", false).unwrap();
-    std::fs::write(sw::store::files::dir_of(&id).join("closing-note.md"), "Because the task asked for one.").unwrap();
+    leaves_note(&id, "Because the task asked for one.");
     settle(&id);
     run(&w, &["finish", &id]).unwrap();
     let t = settle(&id);

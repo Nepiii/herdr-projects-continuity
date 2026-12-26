@@ -137,6 +137,14 @@ pub fn set_status(w: &World, pane: &str, status: &str) {
     sw::hook::on_pane(&w.socket, pane);
 }
 pub fn on_pane(w: &World, pane: &str) { sw::hook::on_pane(&w.socket, pane); }
+/// The closing note the agent of `id` leaves at the end of the turn it is in: stamped after the board armed that turn, as a
+/// real agent's always is. A file's own time can be a few milliseconds behind the clock, and the note then counts as old.
+pub fn leaves_note(id: &str, words: &str) {
+    let p = sw::store::files::dir_of(id).join("closing-note.md");
+    std::fs::write(&p, words).unwrap();
+    let at = (task(id).i("armedAt") + 2).max(sw::clock::now()) as u64;
+    std::fs::File::options().write(true).open(&p).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_millis(at)).unwrap();
+}
 /// The task's own agent says its work is finished (`report --state ready`), as its rules tell it before it stops.
 pub fn ready(id: &str) { sw::actions::filing::report(id, sw::actions::filing::Report { state: "ready".into(), own: "agent", ..Default::default() }).unwrap_or_else(|e| panic!("ready {id}: {}", e.msg)); }
 /// A task made, delegated and taken through its agent's one commit, its check and its review: waiting for approval.

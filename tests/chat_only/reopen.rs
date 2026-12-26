@@ -75,7 +75,7 @@ fn a_merged_and_cleaned_up_task_reopens_in_its_own_conversation_in_its_old_folde
     // its rules say.)
     w.script(json!({ "worker": [{}] }));
     sw::actions::talk::tell(&id, "Why hello?", false).unwrap();
-    std::fs::write(sw::store::files::dir_of(&id).join("closing-note.md"), "It says hello because the task asked for a greeting.\nAnything else").unwrap();
+    leaves_note(&id, "It says hello because the task asked for a greeting.\nAnything else");
     let t = settle(&id);
     assert_eq!((t.s("stage"), t.s("msg")), ("asks", "Anything else"), "{}", t.at("failure"));
     assert!(!t.b("checkFails") && t.at("failure").is_null());
@@ -171,7 +171,7 @@ fn a_dropped_task_reopens_and_stays_dropped_when_the_chat_ends() {
     // A turn typed in its own terminal: its end waits for you, as a chat.
     let pane = task(&id).at("link").t("pane");
     set_status(&w, &pane, "working");
-    std::fs::write(sw::store::files::dir_of(&id).join("closing-note.md"), "It was fixed by #12.\nAnything else").unwrap();
+    leaves_note(&id, "It was fixed by #12.\nAnything else");
     w.patch(|s| { let seq = s.i("seq") + 1; s["seq"] = json!(seq); for p in s["panes"].as_array_mut().unwrap() { if p.s("pane_id") == pane { p["agent"]["status"] = json!("idle"); p["agent"]["seq"] = json!(seq); p["agent"]["completion"] = json!(seq); } } });
     on_pane(&w, &pane); // its turn ended: herdr counted it finished
     let t = settle(&id);
