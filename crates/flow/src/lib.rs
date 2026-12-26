@@ -23,6 +23,7 @@ pub mod extras;
 pub mod finish;
 pub mod flow;
 pub mod from_pr;
+pub mod git_lock;
 pub mod health;
 pub mod hook;
 pub mod housekeeping;

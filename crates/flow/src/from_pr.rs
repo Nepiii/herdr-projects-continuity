@@ -117,7 +117,9 @@ pub fn take_in(t: &Obj, tree: &Path) -> Res<Option<(String, bool)>> {
     let within = |a: &str, b: &str| git_out(tree, &["merge-base", "--is-ancestor", a, b]).is_ok();
     if !within(t.s("prHead"), &theirs) && !within("HEAD", &theirs) { crate::fail!("Commits were taken off the pull request: origin held {} and now holds {theirs}. Nothing was put back. Bring this branch to origin's (git reset --hard origin/{branch}), with the corrections that still hold, then finish again.", t.s("prHead")); }
     if within(&theirs, "HEAD") { return Ok(Some((theirs, false))); }
-    if let Err(e) = git_out(tree, &["merge", "--no-edit", &theirs]) { let _ = git_out(tree, &["merge", "--abort"]); return Err(e); }
+    let before = crate::flow::git::head_of(tree);
+    let merged = crate::git_lock::before_merge(tree).and_then(|_| git_out(tree, &["merge", "--no-edit", &theirs]).map_err(|e| crate::git_lock::after_merge(tree, &before, e.msg)));
+    if let Err(f) = merged { crate::fail!("{}", f.words()); }
     Ok(Some((theirs, true)))
 }
 /// How its branch is sent: only onto the head last seen there, and only with that head in it. Nothing is written over,

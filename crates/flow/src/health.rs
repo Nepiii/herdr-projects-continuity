@@ -66,7 +66,7 @@ fn run(cmd: &str) -> (bool, String) {
     let until = std::time::Instant::now() + std::time::Duration::from_millis(TIMEOUT_MS);
     let ok = loop {
         if let Ok(Some(st)) = child.try_wait() { break Some(st.success()); }
-        if std::time::Instant::now() > until { let _ = child.kill(); let _ = child.wait(); break None; }
+        if std::time::Instant::now() > until { crate::herdr::procs::end_child(&mut child); break None; }
         std::thread::sleep(std::time::Duration::from_millis(100));
     };
     let first = |p: &PathBuf| std::fs::read_to_string(p).unwrap_or_default().lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").to_string();
