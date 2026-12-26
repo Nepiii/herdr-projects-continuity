@@ -90,7 +90,7 @@ pub fn delegate_with(id: &str, asked: Vec<(String, Value)>, w: Wait) -> Res<Task
 fn record(id: &str, asked: Vec<(String, Value)>, w: Wait, again: bool) -> Res<Task> {
     let cur = find(id)?;
     crate::limits::budget::held(&cur)?;
-    if cur.s("stage") == after::STAGE && !w.now && w.after.is_none() && asked.is_empty() { crate::fail!("{}", after::still_waits(&cur)); }
+    if after::waiting(&cur) && !w.now && w.after.is_none() && asked.is_empty() { crate::fail!("{}", after::still_waits(&cur)); }
     let deps = match &w.after { Some(r) => Some(after::checked(Some(cur.s("id")), r)?), None => None };
     let asked: Vec<(String, Value)> = asked.into_iter().filter(|(_, v)| !(v.is_null() || *v == json!(""))).collect();
     let values = checked(&asked, &Scope::task(&cur))?;
@@ -104,7 +104,7 @@ fn record(id: &str, asked: Vec<(String, Value)>, w: Wait, again: bool) -> Res<Ta
         if t.s("stage") == "pick" { crate::fail!("{id} waits for you to pick one of its attempts: herdr-projects pick {id} <letter>."); }
         if is_agent_stage(t.s("stage")) || runner_alive(t) { crate::fail!("{id} already has an agent working on it."); }
         if t.b("autoMerge") { crate::fail!("{id} is waiting for an automatic merge. Reply to its agent to cancel that first."); }
-        if t.at("link").b("socket") && !same_socket(t.at("link").s("socket"), &socket) { crate::fail!("{id} lives in another herdr session. Open the board there."); }
+        if t.at("link").b("socket") && !same_socket(t.at("link").s("socket"), &socket) && !flow::lost_session::free(t) { crate::fail!("{id} lives in another herdr session. Open the board there."); }
         if !values.is_empty() { let s = t.obj_mut("settings"); for (k, v) in &values { s.insert(k.clone(), v.clone()); } }
         // Delegated again while it asked you (docs/gate.md): the new round asks again, once. A review alone is no reason.
         if t.b("mergeIntent") || t.s("stage") == "approval" { t.put("requireApproval", true); }
@@ -132,7 +132,7 @@ fn record(id: &str, asked: Vec<(String, Value)>, w: Wait, again: bool) -> Res<Ta
         let agent = agent_of(&setting_text("worker.agent", Some(t))).kind;
         t.put("agent", agent.clone()); t.put("app", agent);
         t.put("stage", "queued"); t.put("queuedAt", now()); t.put("msg", ""); t.del("kind"); t.put("since", now()); t.put("watch", Value::Null);
-        t.obj_mut("link").put("socket", socket.clone());
+        t.obj_mut("link").put("socket", socket.clone()); t.del(flow::lost_session::SINCE);
         t.put("mergeIntent", Value::Null); t.put("failure", Value::Null); t.put("expectedWake", Value::Null); t.put("turnOpen", false); t.put("waiting", Value::Null);
         if t.at("review").is_object() { t.obj_mut("review").put("stale", true); }
         if crate::who_speaks::you() { crate::who_speaks::start_counts(t); }
@@ -149,8 +149,10 @@ fn record(id: &str, asked: Vec<(String, Value)>, w: Wait, again: bool) -> Res<Ta
     Ok(get(t.s("id")).unwrap_or(t))
 }
 /// Start queued tasks while slots are free. Counting and claiming happen under one lock, so two passes cannot both
-/// take the last slot. A turn the human started in an agent's terminal counts toward the total.
+/// take the last slot. A turn the human started in an agent's terminal counts toward the total. In a session that does
+/// not run nothing is started: its tasks say so, and wait (flow/lost_session.rs).
 pub fn start_queued(socket: &str) -> Vec<String> {
+    if !crate::herdr::sessions::running(socket) { return vec![]; }
     // A task done several times at once is split into its attempts first: each then waits for a slot of its own.
     for w in list(ListOpts::default()) { if w.s("stage") == "queued" && same_socket(w.at("link").s("socket"), socket) { let _ = crate::attempts::fan_out::fan_out(w.s("id")); } }
     let mut started = vec![];

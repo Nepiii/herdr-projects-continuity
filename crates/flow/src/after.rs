@@ -26,6 +26,9 @@ pub struct Wait { pub after: Option<Vec<String>>, pub now: bool, pub fresh: bool
 /// The stage of a delegated task that waits for others. It holds no slot and nothing runs for it.
 pub const STAGE: &str = "after";
 
+/// Does it wait for others now? An archived task waits for nothing.
+pub fn waiting(t: &Obj) -> bool { t.s("stage") == STAGE && !t.b("archivedAt") }
+
 /// The tasks a text names: separated by commas or spaces. `none` (or nothing) names none.
 pub fn refs_of(text: &str) -> Vec<String> {
     let v: Vec<String> = text.split(|c: char| c == ',' || c.is_whitespace()).filter(|s| !s.is_empty()).map(String::from).collect();
@@ -45,6 +48,7 @@ fn listed(ids: &[String]) -> String { ids.iter().map(|i| say(i)).collect::<Vec<_
 /// does not answer: "queued after vm-yew:ela/3 · waiting for vm-yew: not reachable since 10:42". A task delegated
 /// (tabbed) with `--after` is queued, as one that waits for a free slot is: it starts by itself once they are done.
 pub fn waits_line(left: &[String]) -> String {
+    if left.is_empty() { return crate::shown::queue::WAITING.into(); } // all done: the next pass queues it for a slot
     let line = format!("queued after {}", listed(left));
     match far::unreachable(left) { Some(w) => format!("{line} · {w}"), None => line }
 }
@@ -57,7 +61,7 @@ fn say_on(r: &Obj, id: &str) -> String { r.at("afterNames").so(id).map(String::f
 pub fn sent(t: &mut Obj) {
     if after_of(t).is_empty() { return; }
     let names: Obj = after_of(t).iter().map(|i| (i.clone(), json!(say(i)))).collect();
-    if t.s("stage") == STAGE { t.put("afterLine", waits_line(&strings(t.at("afterLeft")))); }
+    if waiting(t) { t.put("afterLine", waits_line(&strings(t.at("afterLeft")))); }
     t.put("afterNames", names);
 }
 /// "once that is done", "once they are done": when a queued task starts by itself.
@@ -150,23 +154,24 @@ pub fn checked(me: Option<&str>, refs: &[String]) -> Res<Vec<String>> {
 }
 
 /// What a delegated task that waits says it does: "is queued after a and starts by itself once that is done", or why
-/// it waits for you. None for a task that does not wait.
+/// it waits for you, or that its herdr session does not run. None for a task that goes on to a slot, or does not wait.
 pub fn waiting_words(t: &Obj) -> Option<String> {
-    if t.s("stage") != STAGE { return None; }
+    let lost = if t.b("host") { t.so("noSession").map(String::from) } else { crate::flow::lost_session::why(t) };
+    if let (Some(w), "queued") = (&lost, t.s("stage")) { return Some(format!("waits: {w}")); }
+    if !waiting(t) { return None; }
     let left = strings(t.at("afterLeft"));
-    Some(match (t.so("afterBlocked"), t.so("afterHeld")) { (Some(w), _) => format!("waits for you: {w}"), (None, Some(h)) => format!("{h} and starts by itself once that is done"), _ => format!("is {} and starts by itself {}", waits_line(&left), once(left.len())) })
+    Some(match (t.so("afterBlocked"), t.so("afterHeld")) { (Some(w), _) => format!("waits for you: {w}"), (None, Some(h)) => format!("{h} and starts by itself once that is done"), _ => format!("is {} and starts by itself {}{}", waits_line(&left), once(left.len()), lost.map(|w| format!(" ({w})")).unwrap_or_default()) })
 }
 /// The task panel's line about waiting, from the task alone: its label ("Starts after", "Waited for", "To wait for" on
 /// one not delegated yet) and each task with whether it is done.
 pub fn panel_line(r: &Obj) -> Option<(&'static str, String)> {
     let all = after_of(r);
-    if r.s("stage") == STAGE {
-        let left = strings(r.at("afterLeft"));
-        return Some(("Starts after", all.iter().map(|i| if left.contains(i) || !r.has("afterLeft") { say_on(r, i) } else { format!("{} (done)", say_on(r, i)) }).collect::<Vec<_>>().join(", ")));
-    }
+    let left = strings(r.at("afterLeft"));
+    let each = || all.iter().map(|i| if left.contains(i) || !r.has("afterLeft") { say_on(r, i) } else { format!("{} (done)", say_on(r, i)) }).collect::<Vec<_>>().join(", ");
+    if waiting(r) { return Some(("Starts after", each())); }
     let done = r.arr("afterDone");
     if !done.is_empty() { return Some(("Waited for", done.iter().map(|d| format!("{} ({})", say_on(r, d.s("id")), if d.b("done") { "done" } else { "not done" })).collect::<Vec<_>>().join(", "))); }
-    (!all.is_empty()).then(|| ("To wait for", all.iter().map(|i| say_on(r, i)).collect::<Vec<_>>().join(", ")))
+    (!all.is_empty()).then(|| ("To wait for", each()))
 }
 /// Said to a delegation of a task that already waits: it starts by itself, or early when asked.
 pub fn still_waits(t: &Task) -> String {
@@ -183,9 +188,25 @@ pub fn on_delegate(t: &mut Task, now: bool) {
     let (left, broken, held) = standing_held(t);
     if now || left.is_empty() { handed::hand_over(t, now && !left.is_empty()); return; }
     t.put("stage", STAGE);
+    note_wait(t, left, broken, held);
+}
+/// Where its wait stands, written on a waiting task: what is left, why it cannot go on by itself, and its line. A task it
+/// waits for was removed or archived (`broken`): yours to decide. One that failed or was stopped (`held`): it waits on
+/// that task, apart from "needs you", and goes on once that one is done.
+fn note_wait(t: &mut Obj, left: Vec<String>, broken: Option<String>, held: Option<String>) {
     let held = held.filter(|_| broken.is_none());
     t.put("msg", broken.clone().or(held.clone()).unwrap_or_else(|| waits_line(&left)));
     t.put("afterLeft", left);
     t.put("afterBlocked", broken.map(Value::from).unwrap_or(Value::Null));
     t.put("afterHeld", held.map(Value::from).unwrap_or(Value::Null));
+}
+/// The same worked out for whoever shows the task, never saved: no pass keeps an archived or stopped one up to date
+/// (none may start by itself), and what it was to wait for may be done since.
+pub fn stands_now(t: &mut Obj) {
+    if after_of(t).is_empty() || t.s("stage") == "done" || !t.arr("afterDone").is_empty() { return; }
+    let (left, broken, held) = standing_held(t);
+    if waiting(t) { note_wait(t, left, broken, held); return; }
+    t.put("afterLeft", left);
+    for k in ["afterBlocked", "afterHeld"] { t.put(k, Value::Null); }
+    if t.s("stage") == STAGE { t.put("msg", ""); }
 }

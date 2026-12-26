@@ -17,7 +17,7 @@ pub fn said(t: &Task) -> String {
     if all.is_empty() { return format!("{}: waits for nothing", t.s("id")); }
     let (left, broken) = standing(t);
     let each: Vec<String> = all.iter().map(|i| if left.contains(i) { say(i) } else { format!("{} (done)", say(i)) }).collect();
-    format!("{}: {} for {}{}", t.s("id"), if t.s("stage") == STAGE { "waits" } else { "is to wait" }, each.join(", "), broken.map(|w| format!(". It waits for you: {w}")).unwrap_or_default())
+    format!("{}: {} for {}{}", t.s("id"), if super::waiting(t) { "waits" } else { "is to wait" }, each.join(", "), broken.map(|w| format!(". It waits for you: {w}")).unwrap_or_default())
 }
 /// `refs`: the tasks to wait for from now (None: show what it waits for; an empty list: wait for nothing).
 pub fn change(id: &str, refs: Option<Vec<String>>) -> Res<(Task, String)> {

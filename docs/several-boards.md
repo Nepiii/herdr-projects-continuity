@@ -13,6 +13,24 @@ Coordinator, but they all share the machine's one list.
 | to open the board twice | the board key never opens a second board: it goes to the one that runs ([the board](board.md)). A popup and a board in a tab can run side by side, and a board you start yourself with `herdr-projects` in a pane works too: they all show the same tasks, each with its own selection and filter |
 | two separate lists on one machine (say, work and personal) | there is no built-in way. Keep one board and use the repo groups (`Alt+S`) or find (`Ctrl+F`). `HERDR_PROJECTS_HOME` moves the board's folder ([the home folder](home-folder.md)); it is not made for running a second board beside the first: herdr's board key and its events use the folder herdr itself was started with |
 
+## A queued task whose herdr session does not run
+
+A task starts in the herdr session it was delegated in. A command that names no session (one another machine sends over
+SSH) uses the default session, or, where that one does not run, the only one that does.
+
+While its session does not run, a queued task says so, everywhere the board says where it stands, instead of
+`waiting for a free slot`. It has no place in the queue (`Q#2`) then. What happens next:
+
+| Its session | The task |
+|---|---|
+| is stopped: Herdr kept what it had open (`session.json` in its folder) | says `herdr session work is not running`, and starts there once that session runs again, however long that takes |
+| is gone: no Herdr answers there and nothing was kept, for 10 minutes | goes to the one session that runs, with its place in the queue, and starts there when a slot of `board.agents` is free |
+| is gone, and several sessions run | names them, and waits for you: `stop` the task, then `delegate` it in the session you want |
+| is gone, and none runs | says `no herdr session is running` |
+
+The same goes for a task queued after others (`--after`), and for attempts none of which has started. A task that has a
+space, an agent or a worktree never goes to another session.
+
 ## Sending new tasks to another repo
 
 The header names the repo new tasks go to. Three ways to send one to another repo, without a second board:
