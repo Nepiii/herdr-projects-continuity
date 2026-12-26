@@ -30,7 +30,8 @@ stays under **to do** with its `○`. It never starts by itself, not even once t
 
 - `Ctrl+S` starts it any time. If they are not all done yet, it is queued (below). If they are, it starts at once.
 - Its row says nothing of the wait. Neither do the web Board and the Herdr sidebar rows.
-- The task panel has a `To wait for` line (`To wait for  SKL-6`), where you see and change it.
+- The task panel has a `To wait for` line (`To wait for  SKL-6`, with `(done)` beside those that are), where you see and
+  change it.
 - `list` shows it beside the title: `after SKL-6`, or `after SKL-4, SKL-5`, naming the ones not done yet (none once
   they all are).
 
@@ -87,6 +88,13 @@ If a task it waits for **is removed, or archived without being done**, that is y
 task that needs you (`board.notify`).
 
 Nothing of that is final: get the other task going again, and once it is done the wait goes on by itself.
+
+## Archived, or stopped while it waited
+
+What is left to wait for is worked out each time a task is shown. An archived task is never said to wait or to be
+queued: `details` has `after.waiting: false`, and `after.left` names only what is not done yet. The same `left` is so for a
+task you stopped while it waited, and its panel's `To wait for` line marks the ones done since with `(done)`. Neither starts
+by itself.
 
 ## Changing it, and starting early
 

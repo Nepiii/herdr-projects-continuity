@@ -3,6 +3,7 @@
 //! `list`, `details`, herdr's sidebar and the web Board all say the same place. A task delegated with `--after` is
 //! queued too, after the tasks it waits for (after.rs): the same mark and colour, no place, and "queued after HSW-6". One
 //! that waits for room on a disk (leftovers/room.rs) keeps its place, and says it waits for disk space, not a slot.
+//! One whose herdr session does not run (`noSession`, flow/lost_session.rs) has no place, and says that.
 use crate::json::*;
 
 /// Queued: started, no slot yet, or queued after other tasks to be done.
@@ -19,7 +20,7 @@ pub fn order<'a>(all: impl IntoIterator<Item = &'a Obj>, socket: &str) -> Vec<&'
 pub fn places<'a>(all: impl IntoIterator<Item = &'a Obj>) -> Vec<(String, i64)> {
     let all: Vec<&Obj> = all.into_iter().collect();
     let mut sockets: Vec<&str> = vec![];
-    for s in all.iter().filter(|t| t.s("stage") == "queued").map(|t| t.at("link").s("socket")) { if !sockets.iter().any(|x| crate::herdr::cli::same_socket(x, s)) { sockets.push(s); } }
+    for s in all.iter().filter(|t| t.s("stage") == "queued" && !t.b("noSession")).map(|t| t.at("link").s("socket")) { if !sockets.iter().any(|x| crate::herdr::cli::same_socket(x, s)) { sockets.push(s); } }
     sockets.into_iter().flat_map(|s| order(all.iter().copied(), s).into_iter().enumerate().map(|(n, t)| (t.t("id"), n as i64 + 1)).collect::<Vec<_>>()).collect()
 }
 /// Writes each waiting task's place as `queuePlace` on the board's rows (and their attempts), and takes it off the rest.
@@ -37,12 +38,17 @@ pub fn tag(r: &Obj) -> String { if queued(r) && r.i("queuePlace") > 0 { format!(
 pub fn waits_disk(r: &Obj) -> bool { r.s("stage") == "queued" && r.b("diskWait") && !r.b("archivedAt") }
 /// What a task in the queue waits for, in words: "waiting for disk space", or "waiting for a free slot".
 pub fn waits_for(r: &Obj) -> &'static str { if waits_disk(r) { DISK } else { WAITING } }
-/// "waiting for a free slot, Q#2", "waiting for disk space, Q#1", or "queued after HSW-6": where a queued task stands, in words.
+/// "waiting for a free slot, Q#2", "waiting for disk space, Q#1", "queued after HSW-6", or "herdr session work is not
+/// running": where a queued task stands, in words.
 pub fn words(r: &Obj) -> String {
-    if waits_after(r) { return crate::after::row_line(r); }
+    let lost = r.so("noSession");
+    if waits_after(r) && !r.arr("afterLeft").is_empty() { let l = crate::after::row_line(r); return match lost { Some(w) => format!("{l} · {w}"), None => l }; }
+    if let Some(w) = lost { return w.into(); }
     let (w, q) = (waits_for(r), tag(r)); if q.is_empty() { w.into() } else { format!("{w}, {q}") }
 }
-/// The same in a word or two, for herdr's sidebar (its place is beside it): "queued", or "waiting for disk space".
-pub fn short(r: &Obj) -> &'static str { if waits_disk(r) { DISK } else { crate::status_words::QUEUED } }
+/// The same in a word or two, for herdr's sidebar (its place is beside it): "queued", "waiting for disk space", or
+/// "herdr session not running".
+pub fn short(r: &Obj) -> &'static str { if r.b("noSession") { LOST } else if waits_disk(r) { DISK } else { crate::status_words::QUEUED } }
 pub const WAITING: &str = "waiting for a free slot";
+pub const LOST: &str = "herdr session not running";
 pub const DISK: &str = "waiting for disk space";

@@ -10,6 +10,8 @@ use sw::json::*;
 
 /// A task it waits for that a usage limit stopped: it waits on that task, not for you.
 mod held;
+/// What an archived or stopped task still waits for, worked out when it is shown.
+mod stale;
 
 /// A second repo beside the test's own, for chains across repos.
 pub fn other_repo(w: &World) -> PathBuf {

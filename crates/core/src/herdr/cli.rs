@@ -34,7 +34,7 @@ pub fn found() -> bool {
     let b = bin();
     if b.contains('/') { super::find::runs(Path::new(&b)) } else { super::find::in_dirs(&b, &std::env::var("PATH").unwrap_or_default()).is_some() }
 }
-fn config_home() -> PathBuf { std::env::var("XDG_CONFIG_HOME").ok().filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::store::files::user_home().join(".config")) }
+pub(super) fn config_home() -> PathBuf { std::env::var("XDG_CONFIG_HOME").ok().filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::store::files::user_home().join(".config")) }
 thread_local! { static AS_SESSION: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) }; }
 /// Run `f` as a command of herdr session `socket` would, on this thread: the keeper, which looks after every session of
 /// this machine, acting on a task of one of them (limits/usage_tick.rs). Runners started meanwhile go there too.
@@ -46,12 +46,13 @@ pub fn as_session<T>(socket: &str, f: impl FnOnce() -> T) -> T {
 }
 /// The session `as_session` stands in, if any.
 pub fn session_override() -> Option<String> { AS_SESSION.with(|s| s.borrow().clone()) }
-/// The session a plain command talks to: the one `as_session` says, else the pane it runs in, else the default session.
+/// The session a plain command talks to: the one `as_session` says, else the pane it runs in, else the one it names, else
+/// the default session, or the only one that runs where that does not (sessions.rs).
 pub fn current_socket() -> String {
     if let Some(s) = session_override() { return s; }
     if let Ok(s) = std::env::var("HERDR_SOCKET_PATH") { if !s.is_empty() { return s; } }
     let base = config_home().join("herdr");
-    match std::env::var("HERDR_SESSION") { Ok(s) if !s.is_empty() => base.join("sessions").join(s).join("herdr.sock"), _ => base.join("herdr.sock") }.display().to_string()
+    match std::env::var("HERDR_SESSION") { Ok(s) if !s.is_empty() => base.join("sessions").join(s).join("herdr.sock"), _ => return super::sessions::unnamed(base.join("herdr.sock").display().to_string()) }.display().to_string()
 }
 pub fn session_name(socket: &str) -> String {
     let parts: Vec<&str> = socket.split('/').collect();

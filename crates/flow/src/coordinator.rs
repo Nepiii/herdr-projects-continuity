@@ -17,6 +17,7 @@ pub mod held;
 pub mod jeans_own;
 pub mod look;
 pub mod look_live;
+pub mod object;
 pub mod place;
 pub mod pump;
 pub mod requests;

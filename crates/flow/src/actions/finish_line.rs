@@ -256,7 +256,7 @@ pub fn retry(id: &str) -> Res<Said> {
 }
 /// Everything about one task, for `details`.
 pub fn details(id: &str) -> Res<Value> {
-    let t = find(id)?;
+    let t = flow::live::stands_now(&find(id)?);
     let plan = if t.at("plan").is_object() { let mut p = t.o("plan").cloned().unwrap_or_default(); p.del("home"); p.put("text", crate::plan::read_plan(&t)); Value::Object(p) } else { Value::Null };
     let mut out = obj(json!({
         "task": { "id": t.at("id"), "title": t.at("title"), "stage": t.at("stage"), "msg": t.at("msg"), "description": t.at("description") },
@@ -281,14 +281,14 @@ pub fn details(id: &str) -> Res<Value> {
         "freshStart": t.at("freshStart").clone(), // its agent started in a new conversation, and why (delegate/fresh.rs)
     }));
     // Waiting in the queue: its place, and in words ("waiting for a free slot, Q#2", "waiting for disk space, Q#1").
-    if let Some(n) = crate::flow::live::queue_place(&t) { let mut q = t.clone(); q.put("queuePlace", n); out.put("queue", json!({ "place": n, "words": crate::shown::queue::words(&q) })); }
+    if let Some(q) = flow::live::queue_shown(&t) { out.put("queue", q); }
     // A merge that waits for GitHub's checks: which ones, each once (the row says only how far they are).
     if t.b("checksWait") { let w = t.at("checksWait"); out.put("checksWaitingFor", json!(crate::land::checks::unique(strings(w.at("names")).into_iter().chain(strings(w.at("flows")))))); }
     // GitHub's checks not looked at for its merge (`merge.ignoreChecks`), by name: its pull request's details mark them.
     let skip = crate::land::ignored::names(&t);
     if t.b("pr") && !skip.is_empty() { out.put("checksIgnored", json!(skip)); }
     // What it waits for, or waited for (after.rs): each task as it stands now, and what was handed over when it started.
-    if t.b("after") || t.b("afterDone") { out.put("after", json!({ "waitsFor": t.at("after"), "waiting": t.s("stage") == crate::after::STAGE, "left": t.at("afterLeft"), "waitsForYou": t.at("afterBlocked"), "waitsOn": t.at("afterHeld"), "notReachable": crate::after::far::unreachable(&strings(t.at("afterLeft"))), "tasks": crate::after::after_of(&t).iter().map(|i| crate::after::handed::of(i)).collect::<Vec<_>>(), "handedOver": t.at("afterDone"), "early": t.b("afterEarly") })); }
+    if t.b("after") || t.b("afterDone") { out.put("after", json!({ "waitsFor": t.at("after"), "waiting": crate::after::waiting(&t) && !t.arr("afterLeft").is_empty(), "left": t.at("afterLeft"), "waitsForYou": t.at("afterBlocked"), "waitsOn": t.at("afterHeld"), "notReachable": crate::after::far::unreachable(&strings(t.at("afterLeft"))), "tasks": crate::after::after_of(&t).iter().map(|i| crate::after::handed::of(i)).collect::<Vec<_>>(), "handedOver": t.at("afterDone"), "early": t.b("afterEarly") })); }
     // Done several times at once: each attempt, where it stands, and what the reviewer said of them.
     if !t.arr("attempts").is_empty() {
         let n = now();
