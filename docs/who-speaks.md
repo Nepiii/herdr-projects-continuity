@@ -84,8 +84,11 @@ Many of these verbs are also a present or a noun, and are said of a script or a 
 (`crates/flow/src/coordinator/aim.rs`). One counts only when it is said to you: not of someone else ("Alice lit le mail et
 renvoie Bob vers Chloé", "le board réessaie"), named ("une relance échouerait") or quoted (« approuve-la »). And it must
 aim at the board: by its own sentence, or by the one it refers to when it acts on another thing or a pronoun ("J'ai relu
-ce script. Tu peux le relancer sans risque" passes). A short order alone ("Relance-la.", "Approuve.") counts as soon as
-the message speaks of a task.
+ce script. Tu peux le relancer sans risque" passes). A verb with no object of its own ("si l'envoi est refusé, réessaie")
+takes it from its sentence or the one right before (`crates/flow/src/coordinator/object.rs`): a task, its review, a merge
+count; a page, a form, a file do not. After "il a résolu le conflit et relance …" the verb is still the agent's. A short
+order alone ("Relance-la.", "Approuve.") counts as soon as the message speaks of a task, unless the sentence right before
+is about such a page or file.
 
 Two asks always pass, whatever their words:
 
