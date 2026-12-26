@@ -192,6 +192,31 @@ fn retry_starts_a_review_again_whose_reviewer_is_gone_and_leaves_one_that_shows_
         w.script(json!({}));
     }
 }
+
+#[test]
+fn retry_at_a_dialog_says_the_answer_is_read_only_while_a_runner_is_there_to_read_it() {
+    let w = world();
+    let id = at_dialog(&w, Value::Object(sw::store::files::marker()));
+    let pane = task(&id).at("link").t("pane");
+    patch(&id, |t| t.obj_mut("link").put("reviewer", json!({ "pane": pane, "tab": "t9" }))).unwrap();
+    let said = |how: fn(&str) -> sw::err::Res<sw::actions::shared::Said>| how(&id).err().unwrap().msg;
+    for how in [retry, send_error] {
+        // its runner lives: it sees the answer
+        patch(&id, |t| { t.put("runner", Value::Object(sw::store::files::marker())); t.put("retried", 0); }).unwrap();
+        assert!(said(how).contains("the review goes on by itself"), "{}", said(how));
+        for gone in [dead(), Value::Null] {
+            // nobody reads it any more: what comes is a new review, or the failure once that one was used
+            patch(&id, |t| { t.put("runner", gone.clone()); t.put("retried", 0); }).unwrap();
+            let e = said(how);
+            assert!(!e.contains("goes on by itself") && e.contains("nothing reads your answer") && e.contains("starts a new review by itself"), "{e}");
+            patch(&id, |t| t.put("retried", 1)).unwrap();
+            let e = said(how);
+            assert!(!e.contains("goes on by itself") && e.contains("nothing reads your answer") && e.contains("fails by itself") && e.contains("retry it again then"), "{e}");
+        }
+    }
+    assert_eq!((task(&id).t("stage"), jobs_of(&id).len()), ("reviewneeds".to_string(), 0));
+    assert_eq!(task(&id).at("link").at("reviewer").s("tab"), "t9", "nothing was closed");
+}
 /// The agent's start and its turn, up to the finish runner that holds the review: that one is left to run.
 fn lose_first_jobs(id: &str) {
     for _ in 0..12 {

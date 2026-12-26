@@ -15,7 +15,13 @@ pub fn retry(cur: &Task) -> Res<Option<Said>> {
     let id = cur.s("id");
     let pane = cur.at("link").at("reviewer").s("pane");
     // herdr that cannot say is an error here: a reviewer it may still have is not started over.
-    if !pane.is_empty() && flow::task::h(cur).agent_get(pane)?.is_some() { crate::fail!("{id}: its reviewer is still there and shows a dialog. Open it and answer: the review goes on by itself. Nothing was closed or started."); }
+    if !pane.is_empty() && flow::task::h(cur).agent_get(pane)?.is_some() {
+        // Only a runner sees the answer. Without one the board takes the review for lost (hook/lost.rs): a new one, once.
+        let next = if runner_alive(cur) { "Open it and answer: the review goes on by itself." }
+            else if cur.i("retried") < 1 { "But its review stopped, so nothing reads your answer: the board starts a new review by itself within a minute." }
+            else { "But its review stopped for the second time, so nothing reads your answer: the task fails by itself within a minute, and you can retry it again then." };
+        crate::fail!("{id}: its reviewer is still there and shows a dialog. {next} Nothing was closed or started.");
+    }
     flow::live::assert_live(cur)?;
     let t = update(id, |t| {
         if t.s("stage") != "reviewneeds" || runner_alive(t) { crate::fail!("{id} is busy. Try again in a moment."); }
