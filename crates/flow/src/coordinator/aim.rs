@@ -3,8 +3,10 @@
 //! are said of a script or a customer as often as of a task: the word alone asks nothing. It counts only when it is said
 //! to the human (not of someone else, "Alice […] renvoie Bob vers Chloé"; not named or quoted, "une relance", "comme
 //! « approuve-la »") and when what it acts on is the board's: a task, its review, a key or a command in its sentence or,
-//! for a thing or a pronoun, in the sentence it refers to. An order with no object of its own ("Relance-la.",
-//! "Approuve.") is read with the whole message, as before. A verb that fails is taken out; the rest is read as before.
+//! for a thing or a pronoun, in the sentence it refers to. A verb with no object of its own takes it from its sentence or
+//! the one right before (object.rs); a short order alone ("Relance-la.", "Approuve.") is read with the whole message. A
+//! verb that fails is taken out; the rest is read as before.
+use super::object::{gives, merged, page, page_named, unsaid};
 use std::collections::HashSet;
 
 /// The verbs judged here. `WEAK`: those that may be the board's own (ask_guard.rs `board_word`); the others only make a gesture.
@@ -13,7 +15,7 @@ const WEAK: &str = r"^(?:relanc|r[ée]essa|renvo|approuv|fusionn|termin|retry|ap
 /// The forms that are both an order and the present of someone else ("relance", never "relances" or "relancer").
 const BOTH: &str = r"^(?:relance|r[ée]essaie|renvoie|approuve|fusionne|termine|lance|tape|appuie|s[ée]lectionne|clique)$";
 /// Words after "le", "la", "ce"… that are no one and nothing a verb could be said of: a time, a turn of phrase.
-const NO_THING: &str = r"^(?:fois|soir|matin|jour|nuit|semaine|heure|moment|instant|apr[èe]s-midi|coup|suite|reste|mieux|fa[çc]on|cas|cause|m[êe]me|plus|moins)$";
+const NO_THING: &str = r"^(?:fois|soir|soir[ée]e|matin|matin[ée]e|jour|journ[ée]e|nuit|semaine|heure|moment|instant|apr[èe]s-midi|coup|suite|reste|mieux|fa[çc]on|cas|cause|m[êe]me|plus|moins)$";
 const NOUN: &str = r"(?:l'|(?:le|la|les|un|une|ce|cet|cette|ces|son|sa|ses|leur|leurs|mon|ma|mes)\s+)([\w-]+)";
 
 /// What is started again as a task is, and is none: the one kind of thing a pronoun stands for rather than the task.
@@ -62,7 +64,13 @@ impl Message {
             // "Relance le script. Puis DEMO-12.": the next words go on with the same order.
             return self.said.get(i + 1).is_some_and(|s| s.split_whitespace().count() < 6 && crate::re!(r"^(?:et|puis|ensuite|and|then)\s").is_match(s) && joined(s));
         }
-        if let Object::It(det) = object && !crate::re!(r"^(?:approuv|fusionn)").is_match(v.word) && !of_board(v.after) && self.said[i].split_whitespace().count() > 3 { return self.points_at_board(i, v, det); }
+        let last = i.checked_sub(1).map(|k| self.said[k].as_str());
+        if let Object::It(det) = object && !crate::re!(r"^(?:approuv|fusionn)").is_match(v.word) && !of_board(v.after) {
+            if self.said[i].split_whitespace().count() > 3 { return self.points_at_board(i, v, det); }
+            // "Le formulaire était vide. Renvoie-le.": a short order, right after the page or the form it is said of.
+            if last.is_some_and(|s| page_named(s, det) && !gives(s)) { return false; }
+        }
+        if matches!(object, Object::Unsaid) && !v.word.starts_with("approuv") && v.word != "approve" { return unsaid(v.before, v.after, last); }
         if of_board(&self.said[i]) || v.word.starts_with("fusionn") { return true; }
         // "Relance-la.", "Tu la relances ?", "Relance.": nothing in it says what, the whole message does.
         !matches!(object, Object::Thing) || (i > 0 && of_board(&self.said[i - 1]))
@@ -74,8 +82,8 @@ impl Message {
         let mut other = false;
         for text in std::iter::once(v.before).chain(self.said[..i].iter().rev().map(String::as_str)) {
             for clause in text.rsplit([',', ';', ':']) {
-                if of_board(clause) { return true; }
-                if run_named(clause, det) { return false; }
+                if gives(clause) { return true; }
+                if run_named(clause, det) || page_named(clause, det) { return false; }
                 other |= things(clause, det).next().is_some();
             }
         }
@@ -93,7 +101,10 @@ impl Message {
         let files = crate::re!(FILE).replace_all(&after, " ");
         let own = crate::re!(r"^(?:approuv|fusionn)").is_match(v.word) || of_board(&files);
         if !own && (crate::re!(&format!(r"^(?:[«\x22]\s*)?(?:(?:bash|sh|zsh|python3?|node)\s+)?{FILE}")).is_match(&after) || crate::re!(&format!(r"^{DET}([\w-]+)(?:\s+([\w-]+))?")).captures(&after).is_some_and(|c| [1, 2].iter().any(|n| c.get(*n).is_some_and(|w| w.as_str() != "commande" && crate::re!(RUN).is_match(w.as_str()))))) { return Object::Other; }
-        if crate::re!(&format!(r"^{DET}[\w-]+")).is_match(&after) { return Object::Thing; }
+        // "Renvoie le formulaire", "fusionne les deux fichiers"; not "renvoie la page en revue", nor "fusionne la page".
+        if !of_board(&after) && !v.word.starts_with("approuv") && v.word != "approve" && crate::re!(&format!(r"^{DET}([\w-]+)(?:\s+([\w-]+))?")).captures(&after).is_some_and(|c| [1, 2].iter().any(|n| c.get(*n).is_some_and(|w| if v.word.starts_with("fusionn") { merged(w.as_str()) } else { page(w.as_str()) }))) { return Object::Other; }
+        // "Réessaie un peu plus tard", "relance une heure après": when, not what.
+        if crate::re!(&format!(r"^{DET}([\w-]+)")).captures(&after).is_some_and(|c| !crate::re!(r"^(?:peu|instant|minutes?|heures?)$").is_match(&c[1])) { return Object::Thing; }
         crate::re!(r"\b(le|la|les)\s+$").captures(v.before).map_or(Object::Unsaid, |c| it(&c[1]))
     }
     /// Is the verb said of someone else: its subject stands right before it ("le board réessaie", "Alice te renvoie"), or
@@ -132,6 +143,8 @@ impl Message {
                 (None, None) => return false,
             };
             if who.is_some_and(|w| crate::re!(r"^(?:t[âa]ches?|revues?|reviews?|pr|cartes?|branches?|ci)$").is_match(&w) || crate::re!(NO_THING).is_match(&w)) { return false; }
+            // "Il a résolu le conflit et relance les contrôles": what they did, then what they do now.
+            if crate::re!(r"^(?:\s+(?:d'|(?:de|du|des)\s+)[\w-]+)?\s+(?:l'|les\s+|la\s+|le\s+)?(?:a|ont)\s+(?:(?:bien|aussi|d[ée]j[àa]|enfin|tout)\s+)?\w+(?:é|ée|és|ées|i|is|it|ert|u|us)\b").is_match(&part[end..]) { return true; }
             return !crate::re!(r"^(?:\s+(?:d'|(?:de|du|des)\s+)[\w-]+)?\s*(?:(?:ne|se|me|te|y|en)\s+|[nsmtl]')*(?:est|sont|[ée]tai(?:t|ent)|a|ont|avai(?:t|ent)|attend(?:ent)?|restent?|faut|faudrai?t?|suffit|manque)\b").is_match(&part[end..]);
         }
         false
@@ -143,11 +156,11 @@ fn joined(after: &str) -> bool {
 }
 fn it(det: &str) -> Object { Object::It(match det { "le" => "le", "la" => "la", _ => "les" }) }
 /// Does the sentence name something of the board: a task, its review, its agent, a key, a command?
-fn of_board(s: &str) -> bool {
+pub(super) fn of_board(s: &str) -> bool {
     super::business_use::target(s) || super::ask_guard::firm(s) || crate::re!(r"\breview\b|\b(?:tours?|rounds?|tentatives?|approbations?)\b").is_match(s)
 }
 /// The things a text names that "le", "la" or "les" may stand for.
-fn things<'a>(s: &'a str, det: &str) -> impl Iterator<Item = &'a str> {
+pub(super) fn things<'a>(s: &'a str, det: &str) -> impl Iterator<Item = &'a str> {
     let r = match det {
         "le" => crate::re!(r"(?:^|(\w+)\s+|\W)(?:(?:le|un|ce|cet|son|mon|ton|notre|votre|leur|du|au)\s+|l')([\w-]+)"),
         "la" => crate::re!(r"(?:^|(\w+)\s+|\W)(?:(?:la|une|cette|sa|ma|ta|notre|votre|leur)\s+|l')([\w-]+)"),
@@ -158,7 +171,7 @@ fn things<'a>(s: &'a str, det: &str) -> impl Iterator<Item = &'a str> {
         .filter_map(|c| c.get(2).map(|w| w.as_str())).filter(|w| !crate::re!(NO_THING).is_match(w))
 }
 /// Does the text name something that is run, which "le", "la" or "les" may stand for? A file's name is a "le".
-fn run_named(s: &str, det: &str) -> bool {
+pub(super) fn run_named(s: &str, det: &str) -> bool {
     let files = crate::re!(&format!(r"(?:^|[\s(«]){FILE}")).find_iter(s).count();
     things(s, det).any(|w| crate::re!(RUN).is_match(w) && (det == "les" || crate::re!(RUN_LA).is_match(w) == (det == "la"))) || (det == "le" && files > 0) || (det == "les" && files > 1)
 }
