@@ -95,10 +95,10 @@ pub fn send_error_noted(id: &str, note: &str) -> Res<Said> {
     let cur = flow::dialog::settle(&find(id)?);
     assert_unarchived(&cur)?;
     let cid = cur.t("id");
-    if let Some(s) = crate::finish::review_limit::retry(&cur, note)? { return Ok(s); } // at the review limit, the human's
+    if let Some(s) = crate::finish::review_limit::retry(&cur, note)? { return Ok(s); } else if let Some(s) = super::review_lost::retry(&cur)? { return Ok(s); } // at the review limit, the human's; at a reviewer's dialog
     if stopped_at_limit(&cur) { return carry_on(&cid, false); }
     if crate::limits::usage::of(&cur).is_some() || gone(&cur) { return retry(&cid); } // a usage limit, a terminal gone
-    if cur.s("stage") == "failed" && cur.at("failure").s("stage") == "send" { return retry(&cid); }
+    if super::review_lost::failed(&cur) || (cur.s("stage") == "failed" && cur.at("failure").s("stage") == "send") { return retry(&cid); }
     if wrong_branch_settled(&cur) { return retry(&cid); } // workspace.branch now names the branch: the board follows it, no agent needed
     if awaits_plan(&cur) && cur.at("plan").b("reviewFailed") { return review_again(&cid); } else if review_failed(&cur) && crate::finish::coordinator_yes::delegated() { return send_review_noted(&cid, note); } // a plan whose review could not run; under approve.coordinator yes, a coordinator's retry of a failed review
     if cur.s("stage") == "nosummary" || (cur.s("stage") == "failed" && cur.at("failure").b("auth") && cur.at("failure").s("stage") == "agent") {
@@ -215,7 +215,7 @@ pub fn retry(id: &str) -> Res<Said> {
     let cur = flow::dialog::settle(&find(id)?);
     assert_unarchived(&cur)?;
     let cid = cur.t("id");
-    if let Some(s) = crate::finish::review_limit::retry(&cur, "")? { return Ok(s); }
+    if let Some(s) = crate::finish::review_limit::retry(&cur, "")? { return Ok(s); } else if let Some(s) = super::review_lost::retry(&cur)? { return Ok(s); }
     // A merge that failed: the yes was given before it. Not one GitHub's failed checks stopped: that takes `--anyway`.
     if cur.s("stage") == "approval" { return approve_as(&cid, None, cur.b("mergeFailed") && crate::land::checks::failed_on(&cur).is_none(), ""); }
     if stopped_at_limit(&cur) { return carry_on(&cid, false); }
