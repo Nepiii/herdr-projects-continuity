@@ -11,7 +11,7 @@ fn parent_of(pid: i32) -> Option<i32> {
     #[cfg(not(target_os = "linux"))] { std::process::Command::new("ps").args(["-o", "ppid=", "-p", &pid.to_string()]).output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok()) }
 }
 /// A process and the ones it runs under, up to the first.
-fn line_of(pid: i32) -> Vec<i32> {
+pub fn line_of(pid: i32) -> Vec<i32> {
     let mut v = vec![pid];
     for _ in 0..64 { match parent_of(*v.last().unwrap()) { Some(up) if up > 1 && !v.contains(&up) => v.push(up), _ => break } }
     v

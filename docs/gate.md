@@ -76,7 +76,10 @@ The severity says what the fault does:
   under this [motif](waiting-for-you.md#the-motif-of-a-wait), which only the board sets (`blocked.motif` of the task).
   Its line gives the rounds by reason, `board.notify` tells you (`needs you`), and the other tasks go on. Your
   `herdr-projects retry <id>` sends what is open to its agent with every count at 0; `approve --anyway` merges it.
-  A session's `tell`, `retry`, `fix` or `review` is refused, also where nothing says who it is, and an autopilot wake starts nothing of it again; a coordinator's pass as yours only under `approve.coordinator yes` ([who speaks](who-speaks.md#a-coordinator-says-your-yes)). A report
+  A session's `tell`, `retry`, `fix` or `review` is refused, also where nothing says who it is, and an autopilot wake starts nothing of it again. Under `approve.coordinator yes` a coordinator's pass as yours ([who speaks](who-speaks.md#a-coordinator-says-your-yes)),
+  and so do the `tell` and `retry` of a session you talk to, once until you or a coordinator start the task again
+  ([a session you talk to](who-speaks.md#a-session-you-talk-to-starts-a-task-again)); any other refusal names the way
+  through the repo's coordinator. A report
   whose review still fails there is not done: it waits the same way.
 - **`review.rounds 0`** sends nothing back by itself: findings wait for you (`Ctrl+R` sends them). The review is still
   judged at `review.mustFix`, and a failed one never merges by itself.

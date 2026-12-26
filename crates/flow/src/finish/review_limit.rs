@@ -1,6 +1,6 @@
 //! The review limit (`limite-revue`): the stop of a task whose automatic rounds are used up, under the motif that only
-//! the board sets (`blocked.motif`, with no `at`: it is no report of its agent's), and the human's retry of it (or a
-//! coordinator's under `approve.coordinator yes`, finish/coordinator_yes.rs).
+//! the board sets (`blocked.motif`, with no `at`: it is no report of its agent's), and the human's retry of it (or, under
+//! `approve.coordinator yes`, a coordinator's, finish/coordinator_yes.rs, and once a session's, session_restart.rs).
 use super::rounds;
 use crate::actions::shared::{say, Said};
 use crate::err::Res;
@@ -36,21 +36,25 @@ pub fn no_round_for_fallback(t: &Obj) -> bool { has_fallback(t) && rounds::spent
 /// Nothing goes back by itself any more: `review.total` is reached, or the fallback's own rounds too.
 pub fn used_up(t: &Obj) -> bool { setting("review.rounds", Some(t)).as_i64() != Some(0) && (rounds::at_cap(t) || has_fallback(t)) }
 
-/// Only the human sends a task that is stopped at the limit back to its agent, or a coordinator under
-/// `approve.coordinator yes`.
+/// Only the human sends a task that is stopped at the limit back to its agent, or who may in their place.
 pub fn refuse_session(t: &Task) -> Res<()> {
-    if stopped(t) && !super::coordinator_yes::as_yours() { crate::fail!("{} is stopped at the review limit ({MOTIF}): only the human starts it again.", t.s("id")); }
+    if stopped(t) && !crate::who_speaks::you() && in_your_place(t).is_none() { crate::fail!("{}", super::session_restart::refusal(t)); }
     Ok(())
 }
-/// A coordinator starts it again in your place (`approve.coordinator yes`): its counts start again as for you, the
-/// restart is kept on the task and told.
-pub fn by_coordinator(cur: &Obj) -> bool { stopped(cur) && !crate::who_speaks::you() && super::coordinator_yes::delegated() }
+/// Who starts it again in your place, as the task keeps it (`approve.coordinator yes`): a coordinator, or an ordinary
+/// session by `tell` or `retry` (`session`). Its counts start again as for you, the restart is kept on the task and told.
+pub fn in_your_place(cur: &Obj) -> Option<Value> {
+    if !stopped(cur) || crate::who_speaks::you() { return None; }
+    if super::coordinator_yes::delegated() { return Some(json!({})); }
+    super::session_restart::who(cur)
+}
 /// The human's retry of a task stopped at the limit: what is open goes to its agent, with every count at 0. None: it is
 /// not stopped there.
 pub fn retry(t: &Task, note: &str) -> Res<Option<Said>> {
+    let _open = super::session_restart::open();
     refuse_session(t)?;
     if !stopped(t) { return Ok(None); }
-    let (id, co) = (t.s("id"), by_coordinator(t));
+    let (id, for_you) = (t.s("id"), in_your_place(t).is_some());
     let (rv, owed) = (t.at("review"), t.b("requireApproval"));
     let note = if note.trim().is_empty() { String::new() } else { format!("\n\n{}", note.trim()) };
     let out = if t.s("stage") == "approval" && review_failed(t) && gate::sendable(rv) {
@@ -60,7 +64,7 @@ pub fn retry(t: &Task, note: &str) -> Res<Option<Said>> {
         if !f.b("agentCanFix") { crate::fail!("{id}: {}", if f.b("next") { f.s("next") } else { "this needs you first." }); }
         crate::actions::talk::tell(id, &format!("{}\n\n{}\n\n{}{note}", f.s("title"), f.s("detail"), f.s("next")), false)?
     };
-    update(id, |t| { rounds::reset(t); if co { t.put(rounds::KEY, Value::Null); } t.put("requireApproval", owed); Ok(Change::Write) })?;
+    update(id, |t| { rounds::reset(t); if for_you { t.put(rounds::KEY, Value::Null); } t.put("requireApproval", owed); Ok(Change::Write) })?;
     let msg = if out.msg.starts_with("queued") { out.msg } else { format!("{id}: sent back to the agent, its rounds start again") };
     Ok(Some(say(get(id).unwrap_or(out.task), msg)))
 }
