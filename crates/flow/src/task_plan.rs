@@ -4,7 +4,7 @@ use crate::after::far::is_far;
 use crate::delegate::from::base_ref;
 use crate::err::Res;
 use crate::json::*;
-use crate::store::repos::{folder_of, git_ok, git_out, git_root};
+use crate::store::repos::{folder_of, git_ok, git_out, git_root, NO_READ_LOCKS};
 use crate::store::tasks::get;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -24,7 +24,7 @@ fn inside(path: &Path) -> Option<String> {
 pub fn git_read(root: &Path, args: &[&str]) -> Res<Vec<u8>> {
     let mut a = args.to_vec();
     if ["diff", "status"].contains(&args[0]) { a.insert(1, "--ignore-submodules=none"); }
-    let out = Command::new("git").args(&a).current_dir(root).stdin(Stdio::null()).output()?;
+    let out = Command::new("git").args(&a).current_dir(root).env(NO_READ_LOCKS.0, NO_READ_LOCKS.1).stdin(Stdio::null()).output()?;
     if !out.status.success() { crate::fail!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim()); }
     Ok(out.stdout)
 }

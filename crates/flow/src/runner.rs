@@ -89,6 +89,16 @@ pub fn detached_sh(cmd: &str, env: &[(&str, String)]) -> u32 {
     start_reaped(&mut c)
 }
 pub fn runner_alive(t: &Task) -> bool { marker_alive(t.at("runner")) }
+/// Stop a task's runner, unless it is this process: it asks what it runs to end (jobs.rs), and is waited for, so that
+/// its marker is free and its git's locks are gone when this returns.
+pub fn stop_runner(t: &Task) {
+    let r = t.at("runner");
+    if !r.is_object() || mine(r) || !marker_alive(r) { return; }
+    let pid = r.i("pid");
+    unsafe { if libc::kill(-pid as i32, libc::SIGTERM) != 0 { libc::kill(pid as i32, libc::SIGTERM); } }
+    let until = std::time::Instant::now() + std::time::Duration::from_millis(crate::herdr::procs::GRACE_MS + 1000);
+    while std::time::Instant::now() < until && crate::herdr::procs::running(pid) { std::thread::sleep(std::time::Duration::from_millis(10)); }
+}
 pub fn mine(m: &Value) -> bool { m.i("pid") == std::process::id() as i64 }
 fn others(t: &Task) -> bool { t.at("runner").is_object() && !mine(t.at("runner")) && marker_alive(t.at("runner")) }
 /// Claim a task for this runner. Returns the task, or None when another live runner has it.
@@ -201,7 +211,8 @@ pub fn sh_code(cmd: &str, cwd: &std::path::Path, env: &[(String, String)], timeo
             while let Ok(n) = s.read(&mut chunk) { if n == 0 { break; } let mut b = b.lock().unwrap(); b.extend_from_slice(&chunk[..n]); if b.len() > 8 << 20 { let cut = b.len() - (4 << 20); b.drain(..cut); } }
         }));
     }
-    let kill = || unsafe { libc::kill(-pid, libc::SIGKILL); };
+    // Asked to end first: a git it runs takes its index.lock away then, never when it is ended outright.
+    let end = |child: &mut std::process::Child| { crate::herdr::procs::end_group(pid, || { let _ = child.try_wait(); }); let _ = child.wait(); };
     let mut until = std::time::Instant::now() + std::time::Duration::from_secs_f64(timeout_min * 60.0);
     let mut looked = std::time::Instant::now();
     let mut last_poll = std::time::Instant::now();
@@ -218,11 +229,11 @@ pub fn sh_code(cmd: &str, cwd: &std::path::Path, env: &[(String, String)], timeo
         let moment = std::time::Instant::now();
         if waiting.is_some_and(|w| w()) { until += moment - looked; }
         looked = moment;
-        if moment >= until { kill(); let _ = child.wait(); break (false, format!("stopped after {} minutes", timeout_min)); }
+        if moment >= until { end(&mut child); break (false, format!("stopped after {} minutes", timeout_min)); }
         if last_poll.elapsed() >= every {
             last_poll = std::time::Instant::now();
             let stop = alive.map(|a| !a()).unwrap_or(false) || tick.as_mut().map(|t| t().is_err()).unwrap_or(false);
-            if stop { kill(); let _ = child.wait(); break (false, "aborted".into()); }
+            if stop { end(&mut child); break (false, "aborted".into()); }
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     };

@@ -8,7 +8,23 @@ use crate::runner::inline;
 pub fn run_job(job: &str, id: &str, extra: &[String]) -> i32 {
     // A stop from the board ends this runner's own subprocesses with it: the runner leads its own process group.
     if !inline() {
-        extern "C" fn on_term(_: i32) { unsafe { libc::kill(0, libc::SIGKILL); libc::_exit(0); } }
+        // They are asked to end first: git takes its index.lock away then, never when it is ended outright. Only calls a
+        // signal handler may make: `waitpid(0)` says when none of the group's own children is left.
+        extern "C" fn on_term(_: i32) {
+            unsafe {
+                libc::signal(libc::SIGTERM, libc::SIG_IGN);
+                libc::kill(0, libc::SIGTERM);
+                let nap = libc::timespec { tv_sec: 0, tv_nsec: 10_000_000 };
+                for _ in 0..crate::herdr::procs::GRACE_MS / 10 {
+                    let mut p = 1;
+                    while p > 0 { p = libc::waitpid(0, std::ptr::null_mut(), libc::WNOHANG); }
+                    libc::nanosleep(&nap, std::ptr::null_mut()); // also after the last: what that one ran ends too
+                    if p < 0 { break; }
+                }
+                libc::kill(0, libc::SIGKILL);
+                libc::_exit(0);
+            }
+        }
         unsafe { libc::signal(libc::SIGTERM, on_term as *const () as usize); }
     }
     let has = |f: &str| extra.iter().any(|x| x == f);

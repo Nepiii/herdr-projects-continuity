@@ -9,6 +9,7 @@ use crate::finish::auto_merge::called_off;
 use crate::finish::line::take_turn;
 use crate::flow;
 use crate::flow::git::{gh, pr_number, CHECK_BAD, CHECK_GOOD};
+use crate::git_lock;
 use crate::json::*;
 use crate::runner::{claim, is_aborted, release, Guard};
 use crate::store::failures::{failure_patch, is_auth_failure};
@@ -254,7 +255,13 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
             let files = git_out(&root, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
             let detail = format!("{}Task branch: {}\nTarget branch: {onto}\nTarget commit: {target}\nCheckout: {}\n\nGit output:\n{}", if files.is_empty() { String::new() } else { format!("Conflicting files:\n{files}\n\n") }, t.s("branch"), root.display(), e.msg);
             // Save the evidence before restoring the initially clean checkout. Never delete untracked files.
-            let restored = git_out(&root, &["merge", "--abort"]).is_ok() || git_out(&root, &["reset", "--merge", "HEAD"]).is_ok();
+            let mut restored = git_out(&root, &["merge", "--abort"]).is_ok() || git_out(&root, &["reset", "--merge", "HEAD"]).is_ok();
+            let mut detail = detail;
+            if !restored { // a lock came meanwhile (git_lock.rs)
+                let f = git_lock::after_merge(&root, &target, String::new());
+                restored = f.restored && flow::git::dirty(&root).is_empty();
+                if f.lock.is_some() { detail = format!("{detail}\n\n{}", f.about); }
+            }
             fail(g, if files.is_empty() { "Merge failed" } else { "Merge conflict" }, &format!("{detail}{}", if restored { "\n\nThe merge attempt was rolled back; the human's checkout is unchanged." } else { "\n\nRollback failed. The human must inspect the checkout before retrying." }),
                 &if restored { format!("In your own worktree on {}, bring in target commit {target} ({onto}), resolve the conflicts, run the checks and commit. Do not change the human's checkout. Finish again for review, then ask for merge approval.", t.s("branch")) } else { "Inspect and restore the human's checkout before retrying. Do not let the agent reset or discard it.".into() },
                 Fail { agent_can_fix: restored, auth: Some(false), keep_intent: false })?;
@@ -265,6 +272,11 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
         let head = { let v = t.at("mergeIntent").t("verifiedHead"); if v.is_empty() { git_out(&root, &["rev-parse", "--verify", &format!("refs/heads/{}", t.s("branch"))])? } else { v } };
         if called_off(g) { return Ok(None); }
         g.check()?;
+        if let Err(f) = git_lock::before_merge(&root) {
+            let next = f.lock.as_deref().map(git_lock::next).unwrap_or_default();
+            fail(g, &format!("Merge failed: {}", git_lock::TITLE), &format!("Checkout: {}\n\n{}\n\nNothing was merged.", root.display(), f.words()), &format!("{next}, then approve again. The agent must not alter your checkout."), no_fix())?;
+            return Ok(None);
+        }
         if how == "squash" {
             if let Err(e) = git_out(&root, &["merge", "--squash", &head]) { return conflict(g, e); }
             if !git_out(&root, &["diff", "--cached", "--name-only"])?.is_empty() { if let Err(e) = git_out(&root, &["commit", "-m", &message]) { return conflict(g, e); } }

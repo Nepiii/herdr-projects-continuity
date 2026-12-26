@@ -91,7 +91,8 @@ pub fn launch(socket: Option<&str>, args: &[String], input: &str, timeout_ms: u6
     if let Some(mut si) = child.stdin.take() { let _ = si.write_all(input.as_bytes()); }
     wait_with_timeout(child, timeout_ms)
 }
-/// Waits for a child, reading what it writes; kills it after `timeout_ms` (one too long to count: never).
+/// Waits for a child, reading what it writes; ends it after `timeout_ms` (one too long to count: never), asked first (procs.rs: git
+/// takes its locks away then).
 pub fn wait_with_timeout(mut child: std::process::Child, timeout_ms: u64) -> HRes<Ran> {
     use std::io::Read;
     let mut out = child.stdout.take();
@@ -102,7 +103,7 @@ pub fn wait_with_timeout(mut child: std::process::Child, timeout_ms: u64) -> HRe
     let status = loop {
         match child.try_wait() {
             Ok(Some(st)) => break st.code().unwrap_or(-1),
-            Ok(None) if until.is_some_and(|u| std::time::Instant::now() >= u) => { let _ = child.kill(); let _ = child.wait(); return Err(herr("timeout", "herdr did not answer in time")); }
+            Ok(None) if until.is_some_and(|u| std::time::Instant::now() >= u) => { super::procs::end_child(&mut child); return Err(herr("timeout", "herdr did not answer in time")); }
             Ok(None) => std::thread::sleep(Duration::from_millis(5)),
             Err(e) => return Err(herr("spawn_failed", e.to_string())),
         }

@@ -37,6 +37,43 @@ pub fn signal(pid: i64, sig: i32) -> bool {
     if let Some(f) = super::cli::fake() { if f.alive(pid).is_some() { f.kill(pid); return true; } }
     pid > 1 && unsafe { libc::kill(pid as i32, sig) } == 0
 }
+/// How long what is asked to end (SIGTERM) has before it is ended (SIGKILL). Git takes its lock files away when it is
+/// asked, never when it is ended: a repo whose `index.lock` stays takes no write any more.
+pub const GRACE_MS: u64 = 3000;
+/// End a process group: asked first, ended after the grace. `reap` reads the end of the ones that are this process's own
+/// children, so that they do not count as running.
+pub fn end_group(pid: i32, mut reap: impl FnMut()) {
+    if pid <= 1 { return; }
+    unsafe { libc::kill(-pid, libc::SIGTERM); }
+    let until = std::time::Instant::now() + std::time::Duration::from_millis(GRACE_MS);
+    while std::time::Instant::now() < until {
+        reap();
+        if unsafe { libc::kill(-pid, 0) } != 0 { return; }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    unsafe { libc::kill(-pid, libc::SIGKILL); }
+}
+/// End a started program, and wait for it: asked first, ended after the grace.
+pub fn end_child(child: &mut std::process::Child) {
+    unsafe { libc::kill(child.id() as i32, libc::SIGTERM); }
+    let until = std::time::Instant::now() + std::time::Duration::from_millis(GRACE_MS);
+    while std::time::Instant::now() < until {
+        if !matches!(child.try_wait(), Ok(None)) { return; }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+/// The processes that have a file open (Linux: /proc, this user's; elsewhere `lsof`).
+pub fn with_open(file: &std::path::Path) -> Vec<i32> {
+    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    if !cfg!(target_os = "linux") {
+        let Ok(o) = Command::new("lsof").arg("-t").arg("--").arg(&file).output() else { return vec![] };
+        return String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.trim().parse().ok()).collect();
+    }
+    let has = |pid: i32| std::fs::read_dir(format!("/proc/{pid}/fd")).into_iter().flatten().flatten().any(|e| std::fs::read_link(e.path()).is_ok_and(|p| p == file));
+    std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).filter(|p| has(*p)).collect()
+}
 /// Does the process still run? A zombie that only waits for its parent to read it does not.
 pub fn running(pid: i64) -> bool {
     if let Some(a) = super::cli::fake().and_then(|f| f.alive(pid)) { return a; }

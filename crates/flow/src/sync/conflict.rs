@@ -4,6 +4,7 @@ use super::conflict_log::conflict_found;
 use super::{seen_patch, Synced};
 use crate::clock::now;
 use crate::flow;
+use crate::git_lock;
 use crate::json::*;
 use crate::runner::Guard;
 use crate::store::failures::failure_patch;
@@ -11,13 +12,23 @@ use crate::store::reviews::passed_review;
 use crate::store::settings::lookup::setting;
 use crate::store::settings::values::command_of;
 use crate::store::tasks::{update_wait, Change};
+use std::path::Path;
 
 pub fn conflict_failure(t: &Obj, tree: &str, r: &Synced) -> Obj {
+    if !r.lock.is_empty() && r.files.is_empty() { return locked_failure(t, tree, r); }
     obj(json!({ "stage": "merge", "phase": "sync", "target": r.target, "base": r.base, "agentCanFix": r.restored, "auth": false,
         "title": format!("{} {}", if r.files.is_empty() { "Could not update task from" } else { "Merge conflict with" }, super::main_word(t)),
         "detail": format!("Conflicting files:\n{}\n\nTask branch: {}\nTarget branch: {}\nTarget commit: {}\nWorktree: {tree}\n\nGit output:\n{}\n\n{}", if r.files.is_empty() { "none reported" } else { &r.files }, t.s("branch"), r.base, r.target, r.out,
             if r.restored { "The private merge attempt was rolled back. The human's checkout is unchanged." } else { "The private merge could not be rolled back; inspect it before continuing." }),
         "next": format!("In {tree} on {}, merge target commit {} ({}), resolve and commit the conflicts, then finish. The board checks the result again (and reviews it again, unless a review already passed and the merge is all that changed){}. Never alter the human's checkout.", t.s("branch"), r.target, r.base, if t.b("mergeIntent") { " and retries the approved merge" } else { "" }) }))
+}
+/// Main was not merged for a lock on the worktree's index: nothing to resolve, a lock file to look at.
+fn locked_failure(t: &Obj, tree: &str, r: &Synced) -> Obj {
+    obj(json!({ "stage": "merge", "phase": "sync", "target": r.target, "base": r.base, "agentCanFix": r.restored, "auth": false,
+        "title": format!("Could not update task from {}: {}", super::main_word(t), git_lock::TITLE),
+        "detail": format!("{}\n\nTask branch: {}\nTarget branch: {}\nTarget commit: {}\nWorktree: {tree}\n\n{}", r.out, t.s("branch"), r.base, r.target,
+            if r.restored { "No merge is under way: the branch is where it was." } else { "A merge is still under way in the worktree; inspect it before continuing." }),
+        "next": format!("{}, then finish again: the board merges {} itself.", git_lock::next(Path::new(&r.lock)), r.base) }))
 }
 fn passed_before(t: &Obj) -> bool { passed_review(t).is_some() && !command_of(&setting("check.command", Some(t))).is_empty() && !crate::finish::auto_merge::merges_itself(t) }
 /// What the agent is told: the facts, and nothing else.
@@ -32,7 +43,7 @@ pub fn conflict_message(t: &Obj, tree: &str, r: &Synced) -> String {
 /// repair), at most `review.rounds` times in a row; after that, or when it cannot be sent, the human is asked. `held`
 /// puts the task where the human sees the blocker when nothing was sent. Returns "sent", "asked" or "held".
 pub fn conflict_back(id: &str, g: &mut Guard, tree: &str, r: &Synced, held: &mut dyn FnMut(&mut Guard, Obj, Obj)) -> &'static str {
-    let Ok(t) = g.set(|t| conflict_found(t, &r.files)) else { return "held" }; // kept for the record of conflicts
+    let Ok(t) = g.set(|t| if r.lock.is_empty() { conflict_found(t, &r.files) }) else { return "held" }; // kept for the record of conflicts
     let rounds = setting("review.rounds", Some(&t)).as_i64().unwrap_or(3);
     let repairs = t.i("syncRepairs");
     let failure = conflict_failure(&t, tree, r);
