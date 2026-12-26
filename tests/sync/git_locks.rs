@@ -171,7 +171,9 @@ fn a_lock_that_comes_during_the_merge_leaves_no_merge_half_done() {
     git(&w.root, &["checkout", "-qb", "side"]); std::fs::write(w.root.join("s.txt"), "s\n").unwrap(); git(&w.root, &["add", "-A"]); git(&w.root, &["commit", "-qm", "side"]);
     git(&w.root, &["checkout", "-q", "-"]); std::fs::write(w.root.join("m.txt"), "m\n").unwrap(); git(&w.root, &["add", "-A"]); git(&w.root, &["commit", "-qm", "main"]);
     let (head, lock) = (git(&w.root, &["rev-parse", "HEAD"]), lock_of(&w.root));
-    let half = || { std::fs::write(&lock, "").unwrap(); let e = sw::store::repos::git_out(&w.root, &["merge", "--no-edit", "side"]).unwrap_err(); assert!(merging(&w.root), "git leaves one"); e.msg };
+    // What git 2.43 leaves in front of a lock, written by hand: a newer git (2.56) leaves no MERGE_HEAD there.
+    let side = git(&w.root, &["rev-parse", "side"]);
+    let half = || { std::fs::write(&lock, "").unwrap(); std::fs::write(w.root.join(".git/MERGE_HEAD"), format!("{side}\n")).unwrap(); assert!(merging(&w.root)); "error: Unable to write index.".to_string() };
     // One that stays: the merge is forgotten, the lock is said and left.
     let f = sw::git_lock::after_merge(&w.root, &head, half());
     assert!(f.restored && !merging(&w.root) && lock.exists());
