@@ -45,6 +45,8 @@ fn pass(socket: &str, force: Force) {
         for t in every.iter().filter(|t| !is_agent_task(t) && same_socket(t.at("link").s("socket"), socket) && RUNNER_STAGES.contains(&t.s("stage")) && !t.b("archivedAt")) {
             if let Some(t) = get(t.s("id")) { crate::hook::retry_lost(&t); }
         }
+        // A queued task whose herdr session is gone goes to the one that runs (flow/lost_session.rs).
+        crate::flow::lost_session::pass(&every, socket);
         // A task that waited for others to be done goes on to a slot once they are (after.rs).
         let woke = crate::after::pass::after_pass(&tasks, socket);
         if woke || every.iter().any(|t| t.s("stage") == "queued") { start_queued(socket); }

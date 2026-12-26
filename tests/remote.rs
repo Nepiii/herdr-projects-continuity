@@ -7,6 +7,8 @@ use sw::json::*;
 use sw::remote::why::{known_host, not_list, unanswered, why_not, Ended};
 mod mute;
 mod same_socket;
+/// A queued task whose herdr session does not exist, as one sent from another machine could be.
+mod lost_session;
 
 fn end(code: i32, stdout: &str, stderr: &str) -> Ended { Ended { code: Some(code), stdout: stdout.into(), stderr: stderr.into(), timed_out: false, error: String::new(), ms: 0 } }
 

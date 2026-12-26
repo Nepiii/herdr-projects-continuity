@@ -17,7 +17,7 @@ pub fn said(t: &Task) -> String {
     if all.is_empty() { return format!("{}: waits for nothing", t.s("id")); }
     let (left, broken) = standing(t);
     let each: Vec<String> = all.iter().map(|i| if left.contains(i) { say(i) } else { format!("{} (done)", say(i)) }).collect();
-    format!("{}: {} for {}{}", t.s("id"), if t.s("stage") == STAGE { "waits" } else { "is to wait" }, each.join(", "), broken.map(|w| format!(". It waits for you: {w}")).unwrap_or_default())
+    format!("{}: {} for {}{}", t.s("id"), if super::waiting(t) { "waits" } else { "is to wait" }, each.join(", "), broken.map(|w| format!(". It waits for you: {w}")).unwrap_or_default())
 }
 /// `refs`: the tasks to wait for from now (None: show what it waits for; an empty list: wait for nothing).
 pub fn change(id: &str, refs: Option<Vec<String>>) -> Res<(Task, String)> {
@@ -44,9 +44,10 @@ pub fn change(id: &str, refs: Option<Vec<String>>) -> Res<(Task, String)> {
     let started = refresh(&cid) || t.s("stage") == "queued";
     if started { start_queued(&socket); }
     let t = get(&cid).unwrap_or(t);
-    let msg = if deps.is_empty() { format!("{cid}: waits for nothing{}", if started { ", so it starts now" } else { "" }) }
+    let then = match crate::flow::lost_session::why(&t) { Some(w) => format!("but it cannot start: {w}"), None => "so it starts now".into() };
+    let msg = if deps.is_empty() { format!("{cid}: waits for nothing{}", if started { format!(", {then}") } else { String::new() }) }
         else if t.s("stage") == STAGE { format!("{}; it starts by itself once {} {} done", said(&t), if deps.len() == 1 { "that" } else { "they" }, if deps.len() == 1 { "is" } else { "are" }) }
-        else if started { format!("{cid}: everything it waits for ({}) is done, so it starts now", names(&deps)) }
+        else if started { format!("{cid}: everything it waits for ({}) is done, {then}", names(&deps)) }
         else { format!("{}, from when it is delegated", said(&t)) };
     Ok((t, msg))
 }

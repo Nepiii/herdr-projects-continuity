@@ -4,6 +4,7 @@ pub mod dialog;
 pub mod git;
 pub mod handled_turn;
 pub mod live;
+pub mod lost_session;
 pub mod pane_owner;
 pub mod ready;
 pub mod requests;
