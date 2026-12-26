@@ -375,6 +375,8 @@ task has its percent: `Q#1` gets the next free slot, `Q#2` the one after.
 - **The same place is said everywhere**: the task panel's State line (`◷ waiting for a free slot, Q#2`), `list`
   (`· waiting for a free slot, Q#2`; `--json` has `queue: 2`), `details` (`queue: { place, words }`), the message when you
   start it, Herdr's sidebar ([sidebar](sidebar.md)) and the web Board.
+- **Its herdr session does not run**: then no slot is what it waits for. It says so instead and has no `Q#`
+  ([what happens to it](several-boards.md#a-queued-task-whose-herdr-session-does-not-run)).
 - **A narrow board** keeps it too: there `Q#2` stands with the time at the end of the row's second line, so a waiting
   task's row is two lines, not three.
 

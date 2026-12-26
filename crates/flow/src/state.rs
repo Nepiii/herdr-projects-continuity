@@ -106,7 +106,7 @@ pub fn show(t: &Obj, live: &Value, now: i64) -> Show {
         "todo" => return out("idle", &|_| {}),
         // delegated, and queued after other tasks (after.rs): its line says after which, or why it waits for you
         // One it waits for failed or stopped: it waits on that task, with whoever waits on others (after.rs: `afterHeld`).
-        "after" => return if t.b("afterBlocked") { out("blocked", &|s| s.kind = Some("question".into())) } else if t.b("afterHeld") { out("blocked", &|s| s.kind = Some("other".into())) } else { out("working", &|_| {}) },
+        "after" => return if t.b("archivedAt") { out("idle", &|_| {}) } else if t.b("afterBlocked") { out("blocked", &|s| s.kind = Some("question".into())) } else if t.b("afterHeld") { out("blocked", &|s| s.kind = Some("other".into())) } else { out("working", &|_| {}) },
         // your own task: the progress and the minutes left you reported
         "progress" => return out("working", &|s| { s.app = t.t("owner"); s.progress = pct(t.at("watch")); s.eta = t.at("watch").at("eta").is_number().then(|| t.at("watch").i("eta")); }),
         "done" => return out("done", &|_| {}),

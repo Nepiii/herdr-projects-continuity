@@ -2,7 +2,7 @@
 //! whose tasks are all done goes on to a slot by itself, one whose task went wrong waits for you with the reason, and
 //! the words on its row stay current. Nothing is kept of a reason: once that task is set going again and done after
 //! all, the wait goes on by itself.
-use super::{handed::hand_over, standing_held, waits_line, STAGE};
+use super::{handed::hand_over, note_wait, standing_held, STAGE};
 use crate::json::*;
 use crate::store::tasks::{update, Change, Task};
 
@@ -23,15 +23,10 @@ pub fn refresh(id: &str) -> bool {
         if t.s("stage") != STAGE || t.b("archivedAt") { return Ok(Change::Keep); }
         let (left, broken, held) = standing_held(t);
         if left.is_empty() { hand_over(t, false); queued = true; return Ok(Change::Write); }
-        // A task it waits for was removed or archived: yours to decide. One that failed or was stopped: it waits on
-        // that task, apart from "needs you", and goes on once that one is done.
-        let held = held.filter(|_| broken.is_none());
-        let msg = broken.clone().or(held.clone()).unwrap_or_else(|| waits_line(&left));
-        let blocked = broken.map(Value::from).unwrap_or(Value::Null);
-        let held = held.map(Value::from).unwrap_or(Value::Null);
-        if t.s("msg") == msg && t.at("afterBlocked") == &blocked && t.at("afterHeld") == &held && t.at("afterLeft") == &json!(left) { return Ok(Change::Keep); }
-        if t.at("afterBlocked") != &blocked || t.at("afterHeld") != &held { t.put("at", crate::clock::now()); } // it waits from now on another, or no more
-        t.put("msg", msg); t.put("afterBlocked", blocked); t.put("afterHeld", held); t.put("afterLeft", left);
+        let was = t.clone();
+        note_wait(t, left, broken, held);
+        if *t == was { return Ok(Change::Keep); }
+        if ["afterBlocked", "afterHeld"].iter().any(|k| t.at(k) != was.at(k)) { t.put("at", crate::clock::now()); } // it waits from now on another, or no more
         Ok(Change::Write)
     });
     queued
