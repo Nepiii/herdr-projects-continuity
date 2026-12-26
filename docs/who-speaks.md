@@ -117,6 +117,25 @@ The guard covers what the board shows and what it types to the coordinator. Out 
 the web board's dock opens, the screen of a program whose conversation the board cannot read (Copilot), and a session
 that is not one of the board's coordinators. Under `no` the rules are as they were and nothing is held back.
 
+## A session's approve that is refused
+
+A session never says your yes: its `approve` of a risky task and its `approve --anyway` are refused, a task's agent's and
+an ordinary session's, also when it passes on that you agreed. Under `approve.coordinator yes` the refusal gives it the way
+that is left, for it to run itself, and tells it to ask you for no click and no command:
+`herdr-projects coordinator --project <the task's repo> tell "<what waits, why, and your exact words if there are any>"`.
+Your words passed on so are information: the coordinator checks and decides by its own rules.
+
+A task's agent has this in its rules too, under that setting: when its work waits for the approval of another task, it
+never asks you for it. It tells the coordinator of that task's repo, then stops as one that
+[waits for someone else](waiting-for-you.md#waiting-for-someone-else); the coordinator can put its task
+[after](after.md) the other one (`delegate <id> --after <the other>`), so that it goes on by itself. The agent of a task
+autopilot added, which may only report, reports that wait, and its coordinator is told.
+
+The refusal keeps your own way (your terminal or the board) for what the board keeps for you: a task with a point for
+Jean or with no [risk review](risk-review.md) that lets a coordinator say yes, a plan or a pick, an agent's permission
+prompt, a task stopped at its tokens, and a task autopilot added that changes the repo's own `.herdr-projects.json`
+(`autopilot.repoFileWaits`). Under `no` every such refusal does.
+
 ## A session you talk to starts a task again
 
 Under `approve.coordinator yes`, `tell` and `retry` of a task stopped at the review limit (`limite-revue`) also pass from an

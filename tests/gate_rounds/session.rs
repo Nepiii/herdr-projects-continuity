@@ -154,7 +154,7 @@ fn an_ordinary_session_still_cannot_review_fix_approve_nor_pass_a_limit_of_token
     let id = stopped_task(&w, true);
     for cmd in ["review", "fix"] { let why = in_session(&[], || stays(&id, &[cmd, &id])); points_to_the_coordinator(&why, &id); }
     let why = in_session(&[], || stays(&id, &["approve", &id, "--anyway"]));
-    assert!(why.contains("Jean's own"), "{why}");
+    assert!(why.contains("coordinator --project proj tell") && !why.contains("Jean's own"), "{why}");
     in_session(&[], || { stays(&id, &["approve", &id]); stays(&id, &["set", "approve.coordinator", "no"]); });
     // approve answers an agent's permission prompt by a message to it: not a restart either
     let set = |v: Value| { sw::store::tasks::reopen(&id, |t| { for (k, x) in obj(v) { t.insert(k, x); } Ok(sw::store::tasks::Change::Write) }).unwrap(); };

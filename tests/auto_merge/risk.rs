@@ -19,6 +19,8 @@ mod jean;
 mod points;
 /// origin/main, read again before a merge.
 mod reread;
+/// What a session that may not say yes is told.
+mod session_way;
 /// What a yes covers.
 mod yes;
 

@@ -32,7 +32,7 @@ pub fn approve(id: &str, seen: Option<(Value, Value)>, anyway: bool) -> Res<Said
 /// The same with its reason (`--why`), kept with a coordinator's yes: one over a risk review that found the risks not
 /// handled needs it (finish/risk_review.rs).
 pub fn approve_with(id: &str, seen: Option<(Value, Value)>, anyway: bool, why: &str) -> Res<Said> {
-    if anyway && !crate::finish::coordinator_yes::as_yours() { crate::fail!("{id} was not merged: approve --anyway, over a failed review or GitHub's failed checks, is Jean's own, from Jean's own terminal or the board."); }
+    if anyway && !crate::finish::coordinator_yes::as_yours() { crate::fail!("{}", crate::finish::approve_refused::anyway(id)); }
     approve_as(id, seen, anyway, why)
 }
 /// The same, for a retry of a merge that failed after its yes: `anyway` there is that yes, given before.
@@ -55,7 +55,7 @@ fn approve_as(id: &str, seen: Option<(Value, Value)>, anyway: bool, why: &str) -
         moved(t).and_then(|_| crate::store::reviews::recommendations::require_covered(t))?;
         // A risky task, or one whose class is missing or unreadable, merges on the human's own yes only (docs/risk.md).
         if let Some(why) = (!crate::risk_class::ordinary(t) && !crate::who_speaks::you() && crate::finish::coordinator_yes::delegated()).then(|| crate::finish::risk_review::refusal(t, anyway, why)).flatten() { crate::fail!("{} was not merged: {why}.", t.s("id")); }
-        if !crate::risk_class::ordinary(t) && !crate::finish::coordinator_yes::as_yours() { crate::fail!("{0} was not merged: it is risky, and a risky task waits for Jean's approval, from Jean's own terminal or the board: herdr-projects approve {0}", t.s("id")); }
+        if !crate::risk_class::ordinary(t) && !crate::finish::coordinator_yes::as_yours() { crate::fail!("{}", crate::finish::approve_refused::risky(t)); }
         if review_failed(t) && !anyway {
             let tally = review_tally(t);
             crate::fail!("{0} was not merged: its last review failed{1}. Send the review back with: herdr-projects review {0}. To merge it all the same: herdr-projects approve {0} --anyway", t.s("id"), if tally.is_empty() { tally } else { format!(" ({tally})") });
