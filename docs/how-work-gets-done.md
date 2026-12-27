@@ -343,6 +343,12 @@ ask for your eyes again.
 agent as a plain message: the conflicting files, the target commit, and that it should resolve them in its own worktree
 and finish again.
 
+**A lock on the index is not a conflict.** In front of an `index.lock` the board waits about four seconds. If it stays,
+nothing is merged (also not into your checkout) and no `MERGE_HEAD` is left behind. The failure names the lock file, its
+size and age, and the process that holds it, or says that none does: then a Git command was most likely cut short, and
+you delete the file. The board never deletes a lock. It makes none itself: it reads Git's state without taking the lock,
+and what it stops (a check, a push, a runner) is asked to end, and only ended by force three seconds later.
+
 - Until it has, the task is not waiting for approval: its row says "resolving a conflict with main".
 - After `review.rounds` repairs in a row that still conflict, you are asked, with the details kept. `review.rounds 0` on a
   task keeps its conflicts for you to send with `Ctrl+R`.

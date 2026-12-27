@@ -14,7 +14,6 @@ use crate::json::*;
 use crate::limits::run::granted;
 use crate::runner::{runner_alive, spawn_runner};
 use crate::store::attempts::attempts_of;
-use crate::store::files::marker_alive;
 use crate::store::handovers::fresh_list;
 use crate::store::inbox::queue_text;
 use crate::store::tasks::{assert_unarchived, change_as, change_with, find, get, update, Change, Task};
@@ -193,13 +192,6 @@ pub fn rearm(t: &mut Task, keep_intent: bool, live: bool, chat: bool) -> Res<()>
     t.put("stage", "working"); t.put("msg", ""); t.del("kind"); t.del("suggest"); t.del("question"); t.put("watch", Value::Null); t.put("app", app); t.put("since", now()); t.put("mergeFailed", false);
     Ok(())
 }
-fn kill_runner(t: &Task) {
-    let r = t.at("runner");
-    if r.is_object() && r.i("pid") != std::process::id() as i64 && marker_alive(r) {
-        let pid = r.i("pid") as i32;
-        unsafe { if libc::kill(-pid, libc::SIGTERM) != 0 { libc::kill(pid, libc::SIGTERM); } }
-    }
-}
 /// Stop: the stage is set first and the pane's state_change_seq recorded, then the interrupt key is sent, so a late
 /// hook cannot undo the stop; then what the agent started is ended, the agent kept (stop_ends.rs): `msg` says what went,
 /// and what still runs for you to end. Your stop of a task that was asking you is you stepping in: its next round asks
@@ -222,7 +214,7 @@ pub(crate) fn stop_as(id: &str, yours: bool) -> Res<(Task, Ended)> {
         let (n, mut ended) = (now(), Ended::default());
         for c in attempts_of(&cur) { if ["works", "needs", "waits"].contains(&standing_of(&c, n)) { if let Ok((_, e)) = stop_as(c.s("id"), yours) { ended.add(e); } } }
         let t = update(&cid, |t| { t.put("stage", "stopped"); t.put("limiting", !yours); t.put("stoppedAt", now()); t.put("msg", ""); t.put("comparing", Value::Null); t.put("watch", Value::Null); Ok(Change::Write) })?;
-        kill_runner(&t);
+        crate::runner::stop_runner(&t);
         if t.at("link").at("reviewer").b("pane") { flow::tabs::close_reviewer_tab(&flow::task::h(&t), t.at("link").at("reviewer")); }
         return Ok((get(&cid).unwrap_or(t), ended));
     }
@@ -247,7 +239,7 @@ pub(crate) fn stop_as(id: &str, yours: bool) -> Res<(Task, Ended)> {
         t.put("turnOpen", false); t.put("msg", "");
         Ok(Change::Write)
     })?;
-    kill_runner(&t);
+    crate::runner::stop_runner(&t);
     if crate::plan::open(&t) && t.at("plan").b("locked") { crate::plan::lock::set_locked(&cid, false); } // stopped in its plan step: writable again until it starts once more
     if let Some(a) = &a { if ["working", "blocked", "unknown"].contains(&a.s("agent_status")) { let _ = flow::task::h(&t).agent_keys(t.at("link").s("pane"), &[interrupt_key(t.s("agent"))]); } }
     let ended = if live { end_launched(&t, a.as_ref().map(|a| a.s("agent"))) } else { Ended::default() };

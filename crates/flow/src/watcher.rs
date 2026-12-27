@@ -47,12 +47,14 @@ fn run_helper(cmd: OneShot, extra_env: &[(&str, &str)], done: impl FnOnce(i32, S
         let Ok(mut child) = child else { return done(1, String::new(), String::new()) };
         if let Some(mut i) = child.stdin.take() { let _ = i.write_all(cmd.stdin.unwrap_or_default().as_bytes()); }
         let pid = child.id() as i32;
-        let killer = std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(one::CALL_MS as u64)); unsafe { libc::kill(-pid, libc::SIGKILL); } });
+        // Ended at its time, asked first; never once it is over: its number may be another's by then.
+        let (over, ended) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || if ended.recv_timeout(std::time::Duration::from_millis(one::CALL_MS as u64)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) { crate::herdr::procs::end_group(pid, || {}); });
         let mut out = String::new(); let mut err = String::new();
         if let Some(mut o) = child.stdout.take() { let _ = o.read_to_string(&mut out); }
         if let Some(mut e) = child.stderr.take() { let _ = e.read_to_string(&mut err); }
         let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(1);
-        drop(killer);
+        drop(over);
         let n = err.chars().count();
         done(code, out, err.chars().skip(n.saturating_sub(4000)).collect());
     });

@@ -2,12 +2,11 @@
 //! (its index.lock; a repo gate's `git status`, an editor) the board waits a moment and tries again, and only a lock
 //! that stays is a failure, which names the lock file.
 use super::shared::failure;
+use crate::git_lock::WAITS_MS;
 use crate::json::*;
 use crate::store::repos::git_out;
 use std::path::Path;
 
-/// The waits before each new try while the index is held: under four seconds in all.
-const WAITS_MS: [u64; 4] = [250, 500, 1000, 2000];
 
 /// The lock file a Git error names when another Git process holds the index; None for any other error.
 pub fn index_lock(said: &str) -> Option<String> {

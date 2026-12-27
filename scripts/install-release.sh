@@ -28,6 +28,12 @@
 # A release put in place and taken out again is written in install-taken-out and not tried again as the newest (a
 # download or a checksum that failed is tried again at the next run). Each try is also a job on
 # GitHub, install-report.yml, started with the board user's gh: it fails when the install failed.
+# The copy the timer runs (bin/install-release.sh in the data folder) keeps itself up to date: each run (but a rollback)
+# ends by comparing it with this same file at the tag of the version that runs, so an update brings its script and an older copy on a board
+# up to date is caught up. A new one is put in place by a rename, after `sh -n`: the run going on keeps the old file. One
+# that cannot be fetched or is not valid changes nothing, is a line in keeper.log, and is tried again at the next run. A
+# tag from before this (no own_script in its file) is never taken: it could not replace itself again. The timer and its
+# settings are not touched.
 # Run by the machine's own timer (scripts/install-updater.sh), as the board's user: no root.
 set -eu
 
@@ -56,7 +62,23 @@ fail() {
   if [ -n "${taken_out:-}" ]; then printf '%s\n' "$v" > "$data/install-taken-out"; fi
   afterwards; exit 1
 }
-afterwards() { behind; if [ -n "$lost" ]; then lost_repo; else missing; fi; }
+afterwards() { own_script; behind; if [ -n "$lost" ]; then lost_repo; else missing; fi; }
+# Puts the install-release.sh of the version that runs in place of the timer's copy (see the comment at the top). Never
+# fails the run; with no copy there (no timer set up), nothing. The line `own_script() {` never changes: the copies
+# already installed look for it in every later version, and one without it would no longer be taken.
+own_script() {
+  mine=$data/bin/install-release.sh next=$data/bin/install-release.sh.new.$$
+  if [ ! -f "$mine" ] || [ -z "${now:-}" ]; then return 0; fi
+  if ! gh api "repos/$REPO/contents/scripts/install-release.sh?ref=v$now" -H 'Accept: application/vnd.github.raw' > "$next" 2>/dev/null; then
+    journal "cannot fetch install-release.sh of v$now from $REPO: the one there stays"
+  elif [ "$(head -n 1 "$next")" != '#!/bin/sh' ] || ! /bin/sh -n "$next" 2>/dev/null; then
+    journal "install-release.sh of v$now is not a valid script: the one there stays"
+  elif ! grep -q '^own_script() {' "$next"; then echo "install-release.sh of v$now cannot replace itself: the one there stays"
+  elif cmp -s "$next" "$mine"; then :
+  elif mv -f "$next" "$mine"; then journal "install-release.sh is now the one of v$now"
+  else journal "cannot put install-release.sh of v$now in place: the one there stays"; fi
+  rm -f "$next"
+}
 # Whether $1 was already written in keeper.log as told to nobody (TELL_PROJECT unset), in install-untold.
 untold() { [ -z "$TELL_PROJECT" ] && grep -qxF "$1" "$data/install-untold" 2>/dev/null; }
 # Tells $TELL_PROJECT's coordinator $1, with a line in keeper.log; fails when it is not told. With no project named,

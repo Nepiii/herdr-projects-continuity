@@ -7,9 +7,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 // ---- git plumbing -----------------------------------------------------------------------------------------------------
+/// Set to 0 for every git the board runs: one that only reads (`status`, `diff`) then never takes the index's lock to
+/// note what it saw. A git that writes takes it all the same.
+pub const NO_READ_LOCKS: (&str, &str) = ("GIT_OPTIONAL_LOCKS", "0");
 /// `git <args>` in a folder: its output, trimmed, or the error it said.
 pub fn git_out(cwd: &Path, args: &[&str]) -> Res<String> {
-    let out = Command::new("git").args(args).current_dir(cwd).stdin(Stdio::null()).output()?;
+    let out = Command::new("git").args(args).current_dir(cwd).env(NO_READ_LOCKS.0, NO_READ_LOCKS.1).stdin(Stdio::null()).output()?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         return Err(crate::err::Error::new(if err.is_empty() { format!("git {} failed", args.join(" ")) } else { err }));
@@ -176,7 +179,7 @@ pub fn folder_for(reference: &str, fallback: &Path) -> Res<PathBuf> {
 /// `git <args>` with its status, output and error output, whatever it ended with; never asks for a password. Stopped
 /// at `timeout_ms`, it says so in git's own name (`git push did not end within 2m`), never as herdr's.
 pub fn git_full(cwd: &Path, args: &[&str], timeout_ms: u64) -> (i32, String, String) {
-    let child = Command::new("git").args(args).current_dir(cwd).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let child = Command::new("git").args(args).current_dir(cwd).env("GIT_TERMINAL_PROMPT", "0").env(NO_READ_LOCKS.0, NO_READ_LOCKS.1).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
     let late = |e: crate::herdr::cli::HerdrError| if e.code == "timeout" { stopped(&format!("git {}", args.first().unwrap_or(&"")), timeout_ms) } else { e.message };
     match child.map_err(|e| e.to_string()).and_then(|c| crate::herdr::cli::wait_with_timeout(c, timeout_ms).map_err(late)) {
         Ok(r) => (r.status, r.stdout, r.stderr),

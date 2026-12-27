@@ -10,6 +10,7 @@ pub mod probe;
 pub use conflict::{conflict_back, conflict_failure, conflict_message};
 pub use merge_only::merge_only;
 use crate::flow::git::{has_origin, head_of};
+use crate::git_lock;
 use crate::json::*;
 use crate::store::fetch;
 use crate::store::repos::{branch_of, folder_of, git_out};
@@ -93,9 +94,10 @@ fn remote_main(root: &Path, t: &Obj, tree: &Path) -> Result<(String, String), St
         (Ok(()), Err(e)) => Err(format!("origin/{b} could not be read after the fetch.\n\nWhat git said:\n{}", e.msg)),
     }
 }
-/// What a sync found: current, merged, conflict, skip or error (and clean, for a test merge), with what it looked at.
+/// What a sync found: current, merged, conflict, skip or error (and clean, for a test merge), with what it looked at. `lock`: the index lock that was in
+/// the way of the merge (git_lock.rs), which is no conflict.
 #[derive(Clone, Debug, Default)]
-pub struct Synced { pub status: &'static str, pub target: String, pub seen: String, pub base: String, pub onto: Option<String>, pub adopt: bool, pub head: String, pub before: String, pub overlap: Option<Vec<String>>, pub files: String, pub restored: bool, pub out: String, pub want: String, pub detail: String }
+pub struct Synced { pub status: &'static str, pub target: String, pub seen: String, pub base: String, pub onto: Option<String>, pub adopt: bool, pub head: String, pub before: String, pub overlap: Option<Vec<String>>, pub files: String, pub restored: bool, pub out: String, pub want: String, pub detail: String, pub lock: String }
 /// Fetch main and merge it into the task's branch. Every result that looked at main carries `seen`: where main stood in
 /// the form known_target gives it, for exactly the commit that was merged here.
 pub fn sync_main(t: &Task, tree: &str) -> Synced { look(t, tree, false) }
@@ -129,12 +131,12 @@ fn look(t: &Task, tree: &str, test: bool) -> Synced {
     let r = Synced { target: target.clone(), seen, base, onto, adopt, ..Default::default() };
     if git_out(tree, &["merge-base", "--is-ancestor", &target, &tip]).is_ok() { return Synced { status: "current", head: before, ..r }; }
     if test { return probe::test_merge(tree, &tip, Synced { before, ..r }); }
+    let failed = |f: git_lock::Failed, files: String, r: Synced| Synced { status: "conflict", files, restored: f.restored, before: before.clone(), out: f.words(), lock: f.lock.map(|l| l.display().to_string()).unwrap_or_default(), ..r };
+    if let Err(f) = git_lock::before_merge(tree) { return failed(f, String::new(), r); }
     if let Err(e) = git_out(tree, &["merge", "--no-edit", &target]) {
         let files = git_out(tree, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
         // Rolled back means: no merge is in progress any more and the branch is where it was.
-        let _ = git_out(tree, &["merge", "--abort"]);
-        let restored = head_of(tree) == before && git_out(tree, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_err();
-        return Synced { status: "conflict", files, restored, before, out: e.msg, ..r };
+        return failed(git_lock::after_merge(tree, &before, e.msg), files, r);
     }
     let head = head_of(tree);
     // What the update changed here, against what the task itself changed. Unknown counts as overlapping.
