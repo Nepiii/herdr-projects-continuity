@@ -68,9 +68,11 @@ main's: an update brings its own script, and an older copy on a board already up
 - The new file is checked (`sh -n`) and put in place by a rename: the run going on finishes on the old one, the next run
   uses the new one. The timer and its settings (`REPO`, `TELL_PROJECT`) are not touched.
 - It cannot be fetched, or is not valid: the script there stays, a line in `keeper.log` says so, the next run tries again.
-- After a `rollback`, the next run updates as before. The script of a version from before scripts replaced themselves is
+- After a `rollback`, the next run updates as before; one that stays on the older version takes that version's script, as
+  the program did. The script of a version from before scripts replaced themselves is
   never taken: it would never be replaced again.
-- A change to `scripts/` alone makes no release (above): it reaches the machines with the next one.
+- A change to `scripts/` alone makes no release (above): it reaches the machines with the next one. A copy of main's put
+  there by `install-updater.sh` lasts one run only, so an urgent correction needs a release (push a tag, above).
 
 A release put in place and taken out again (step 7) is written in `install-taken-out` in the data folder and not tried
 again as the newest: the next try is the next release (or `install-release.sh <version>` by hand). A download or a

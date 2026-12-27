@@ -64,7 +64,8 @@ fail() {
 }
 afterwards() { own_script; behind; if [ -n "$lost" ]; then lost_repo; else missing; fi; }
 # Puts the install-release.sh of the version that runs in place of the timer's copy (see the comment at the top). Never
-# fails the run; with no copy there (no timer set up), nothing.
+# fails the run; with no copy there (no timer set up), nothing. The line `own_script() {` never changes: the copies
+# already installed look for it in every later version, and one without it would no longer be taken.
 own_script() {
   mine=$data/bin/install-release.sh next=$data/bin/install-release.sh.new.$$
   if [ ! -f "$mine" ] || [ -z "${now:-}" ]; then return 0; fi

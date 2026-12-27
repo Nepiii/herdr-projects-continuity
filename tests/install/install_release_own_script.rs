@@ -98,6 +98,36 @@ fn real_programs_a_rollback_leaves_the_next_update_working() {
 }
 
 #[test]
+fn real_programs_after_a_rollback_the_script_follows_the_program_down_then_up() {
+    let b = with_timer();
+    assert_eq!(run(&b, &["latest"]).0, 0);
+    assert_eq!(run(&b, &["rollback", "1.2.46"]).0, 0);
+    put(&b, "offline", "");
+    assert_eq!(run(&b, &["latest"]).0, 1);
+    assert_eq!((says(&b), mark(&b)), ("1.2.45".to_string(), "v1.2.45".to_string()));
+    std::fs::remove_file(b.base.join("offline")).unwrap();
+    assert_eq!(run(&b, &["latest"]).0, 0);
+    assert_eq!((says(&b), mark(&b)), ("1.2.46".to_string(), "v1.2.46".to_string()));
+}
+
+/// The scripts already installed look for this exact line in every later one: renamed, no machine would take it.
+#[test]
+fn the_line_installed_scripts_look_for_is_there() {
+    assert_eq!(script("").lines().filter(|l| *l == "own_script() {").count(), 1);
+}
+
+#[test]
+fn real_programs_github_down_keeps_the_script_and_the_twelve_runs_before_it_is_told() {
+    let b = with_timer();
+    for f in ["repo-error", "api-down", "script-down"] { put(&b, f, "error connecting to api.github.com\n"); }
+    for n in 1..=12 {
+        assert_eq!(run(&b, &["latest"]).0, 1);
+        assert_eq!(super::install_release::calls(&b).matches("illisible 12 fois de suite").count(), usize::from(n == 12), "run {n}");
+    }
+    assert_eq!((says(&b), read(&installed(&b))), ("1.2.45".to_string(), script("old")));
+}
+
+#[test]
 fn real_programs_a_release_taken_out_keeps_the_script_of_the_version_put_back() {
     let b = with_timer();
     put(&b, "script-v1.2.48", &script("v1.2.48"));
