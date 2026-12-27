@@ -10,7 +10,9 @@
 # Linux (herdr-projects-update.timer, with linger the timer runs with no one logged in), a LaunchAgent on macOS
 # (herdr-projects.update, while its user is logged in; it touches no other LaunchAgent: one an older install made under
 # another label is taken out by hand, docs/releases.md). Its output goes to the data folder's install-release.log.
-# Then it runs it once, now: the release waiting is installed. Run it again to take a newer install-release.sh.
+# Then it runs it once, now: the release waiting is installed. From then on install-release.sh keeps itself on the version
+# of the board installed (its own comment says how): this one is run again only to change REPO or TELL_PROJECT, or on a
+# machine whose install-release.sh is from before it did.
 set -eu
 REPO=${REPO:-Nepiii/herdr-projects-continuity}
 # The project whose coordinator install-release.sh tells what goes wrong, kept in the timer. A run given TELL_PROJECT

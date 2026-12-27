@@ -61,6 +61,17 @@ Each run, `install-release.sh`:
 6. checks that `herdr-projects version` says that version and that `herdr-projects list --json` works;
 7. if 5 or 6 fails, puts the kept program back (and its version in `<program>.version`), and fails.
 
+**The script keeps itself up to date.** Each run (but a `rollback`) ends by comparing the copy the timer runs
+(`bin/install-release.sh` in the data folder) with `scripts/install-release.sh` at the tag of the version that runs, not
+main's: an update brings its own script, and an older copy on a board already up to date is caught up.
+
+- The new file is checked (`sh -n`) and put in place by a rename: the run going on finishes on the old one, the next run
+  uses the new one. The timer and its settings (`REPO`, `TELL_PROJECT`) are not touched.
+- It cannot be fetched, or is not valid: the script there stays, a line in `keeper.log` says so, the next run tries again.
+- After a `rollback`, the next run updates as before. The script of a version from before scripts replaced themselves is
+  never taken: it would never be replaced again.
+- A change to `scripts/` alone makes no release (above): it reaches the machines with the next one.
+
 A release put in place and taken out again (step 7) is written in `install-taken-out` in the data folder and not tried
 again as the newest: the next try is the next release (or `install-release.sh <version>` by hand). A download or a
 checksum that failed (the network down, GitHub away) is tried again at the next run.
@@ -100,7 +111,8 @@ gh api -H 'Accept: application/vnd.github.raw' repos/Nepiii/herdr-projects-conti
 ```
 
 It puts `install-release.sh` in the data folder's `bin/`, sets the timer, and runs it once at once: the release
-waiting is installed. Run it again to take a newer `install-release.sh`. `TELL_PROJECT=<project>` in front of it names
+waiting is installed. The script then keeps itself up to date; one from before it did (it has no `own_script`) needs
+`install-updater.sh` run once more. `TELL_PROJECT=<project>` in front of it names
 the project whose coordinator hears what goes wrong (a machine behind, a repo that cannot be read, a release without its file); the timer keeps it,
 and a run again without `TELL_PROJECT` keeps the project the timer has (`TELL_PROJECT=` empty takes it away).
 
