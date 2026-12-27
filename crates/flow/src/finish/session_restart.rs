@@ -1,7 +1,7 @@
 //! An ordinary session (who_speaks/ordinary.rs) starts a task stopped at the review limit again in your place, under
 //! `approve.coordinator yes`: by `tell` and `retry` only, and once between two restarts of yours or of a coordinator, so
 //! that no session goes round without you. And what a session that is refused is told.
-use super::coordinator_yes::allowed;
+use super::coordinator_yes::{allowed, way};
 use crate::json::*;
 use std::cell::Cell;
 
@@ -23,5 +23,5 @@ pub fn refusal(t: &Obj) -> String {
     let (id, limit) = (t.s("id"), super::review_limit::MOTIF);
     if !allowed() { return format!("{id} is stopped at the review limit ({limit}): only the human starts it again."); }
     let why = if t.b(KEY) { "a session already started it again since the human or a coordinator last did" } else { "this command from this session does not start it again" };
-    format!("{id} is stopped at the review limit ({limit}): {why}. The repo's coordinator can; tell it yourself, with no command for the human to type: herdr-projects coordinator --project {} tell \"<what to do on {id}>\"", id.split('/').next().unwrap_or_default())
+    format!("{id} is stopped at the review limit ({limit}): {why}. The repo's coordinator can; tell it yourself, with no command for the human to type: {}", way(t, &format!("what to do on {id}")))
 }

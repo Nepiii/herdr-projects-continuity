@@ -51,7 +51,7 @@ fn under_no_a_coordinators_approve_of_a_risky_task_and_its_anyway_are_refused() 
 fn under_yes_a_session_stays_refused_and_a_coordinators_yes_merges_a_risky_task_kept_and_told() {
     let (w, id) = reviewed(true);
     let e = as_session(|| approve(&id, None, false)).err().expect("a session is refused under yes").msg;
-    assert!(e.contains("Jean's approval"), "{e}");
+    assert!(e.contains("coordinator --project proj tell"), "{e}");
     assert!(as_session(|| approve(&id, None, true)).is_err(), "a session's --anyway too");
     // Said to be a coordinator, but from a task's own pane (a session whose folder is a coordinator's): a session still.
     let pane = task(&id).at("link").t("pane");
@@ -59,7 +59,7 @@ fn under_yes_a_session_stays_refused_and_a_coordinators_yes_merges_a_risky_task_
     in_pane(&w, &pane);
     let e = as_coordinator(|| approve(&id, None, false)).err().expect("a task's pane is refused under yes").msg;
     in_pane(&w, "");
-    assert!(e.contains("Jean's approval"), "{e}");
+    assert!(e.contains("coordinator --project proj tell"), "{e}");
     as_coordinator(|| approve(&id, None, false)).unwrap();
     let kept = task(&id).arr("coordinatorApprovals").to_vec();
     assert_eq!(kept.len(), 1, "{kept:?}");

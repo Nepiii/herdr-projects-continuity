@@ -27,6 +27,8 @@ pub fn by_coordinator() -> bool {
 pub fn delegated() -> bool { allowed() && by_coordinator() }
 /// Is `approve.coordinator` `yes`?
 pub fn allowed() -> bool { setting_text(SETTING, None) == "yes" }
+/// How a session that is refused takes it to the coordinator of the task's repo: the command it runs itself.
+pub fn way(t: &Obj, what: &str) -> String { format!("herdr-projects coordinator --project {} tell \"<{what}>\"", t.s("id").split('/').next().unwrap_or_default()) }
 /// May this yes be given as yours: yours, or a coordinator's under `approve.coordinator yes`.
 pub fn as_yours() -> bool { crate::who_speaks::you() || delegated() }
 /// Only you change `approve.coordinator`. `names`: the settings a command changes.

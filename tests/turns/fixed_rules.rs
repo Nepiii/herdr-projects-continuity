@@ -161,6 +161,38 @@ fn the_command_the_required_line_gives_is_taken_and_so_is_the_choice() {
     in_pane(&w, "");
 }
 
+/// Never the human for another task's approval (docs/who-speaks.md).
+const APPROVAL: &str = "When your work waits for the approval of another task";
+#[test]
+fn under_approve_coordinator_yes_an_agent_takes_another_tasks_approval_to_the_coordinator_not_to_the_human() {
+    let w = world();
+    let id = w.add("Add a page");
+    assert!(!rules(&task(&id)).contains(APPROVAL), "as before without the setting");
+    in_pane_none();
+    ok(&["set", "approve.coordinator", "yes"]);
+    let said = rules(&task(&id));
+    let line = said.lines().find(|l| l.contains(APPROVAL)).unwrap_or_else(|| panic!("{said}"));
+    for part in ["never ask the human", " coordinator --project <that task's repo> tell \"", "--kind other", " delegate proj/1 --after <that task>"] { assert!(line.contains(part), "{part}: {line}"); }
+    // An agent of a task autopilot added may only report: it is given no command it is refused.
+    sw::store::tasks::patch(&id, |t| { t.put("autopilot", json!({ "coordinator": "project:proj" })); }).unwrap();
+    let said = rules(&task(&id));
+    let line = said.lines().find(|l| l.contains(APPROVAL)).unwrap_or_else(|| panic!("{said}"));
+    assert!(line.contains("never ask the human") && line.contains("--kind other") && !line.contains(" tell ") && !line.contains("--after"), "{line}");
+}
+/// What the rule says the coordinator can do for it: the task that waits for someone else is put after the other one.
+#[test]
+fn a_task_that_stopped_waiting_on_another_is_delegated_again_after_it() {
+    let w = world();
+    let other = w.add("The other");
+    let id = started(&w);
+    in_pane(&w, &task(&id).at("link").t("pane"));
+    ok(&["report", &id, "--state", "blocked", "--motif", "message-tiers", "--kind", "other", "--msg", "Waits for the approval of the other", "--question", "Wait for it?", "--suggest", "Yes.", "--pourquoi", "The coordinator decides."]);
+    in_pane(&w, "");
+    assert_eq!((task(&id).s("stage"), task(&id).s("kind")), ("asks", "other"), "{}", json!(task(&id)));
+    ok(&["delegate", &id, "--after", &other]);
+    assert_eq!(task(&id).s("stage"), "after", "{}", json!(task(&id)));
+}
+
 #[test]
 fn a_chat_only_task_gets_the_same_blocked_report_form() {
     let w = world();
