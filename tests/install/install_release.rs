@@ -27,6 +27,8 @@ pub(crate) struct Bench { pub base: PathBuf, pub exe: PathBuf, pub log: PathBuf 
 /// A fake `gh`: every call written in `asked`; `release view` says the file `latest`; `api` (the releases) serves
 /// releases.json, or else each tag of the file `tags` holding this machine's file (fails when `api-down` is there);
 /// `api repos/o/r` (the repo itself) serves repo.json, or else a repo in order, and fails with what `repo-error` says;
+/// the update script of a tag (`contents/scripts/install-release.sh?ref=<tag>`) is the file `script-<tag>`, and fails
+/// with GitHub's own JSON when `script-down` is there;
 /// `run list` serves runs.json and `run view <id>` run-<id>.json; each through the real `jq` with the script's own
 /// `-q`. `release download` copies a release's folder, and fails when the file `offline` is there.
 const GH: &str = r#"#!/bin/sh
@@ -41,6 +43,8 @@ case "$1 $2" in
   'release view') cat "$B/latest" ;;
   'api repos/o/r') [ -e "$B/repo-error" ] && { cat "$B/repo-error" >&2; exit 1; }
     { cat "$B/repo.json" 2>/dev/null || echo '{"archived":false,"full_name":"o/r"}'; } | jq -r "$q" ;;
+  'api repos/o/r/contents/scripts/install-release.sh?ref=v'*) [ -e "$B/script-down" ] && { echo '{"message":"Not Found"}'; exit 1; }
+    cat "$B/script-${2##*=}" ;;
   'api '*) [ -e "$B/api-down" ] && exit 1; releases | jq -r "$q" ;;
   'run list') { cat "$B/runs.json" 2>/dev/null || echo '[]'; } | jq -r "$q" ;;
   'run view') jq -r "$q" "$B/run-$3.json" ;;
@@ -76,7 +80,9 @@ pub(crate) fn run(b: &Bench, args: &[&str]) -> (i32, String) { run_telling(b, ar
 /// The same, with TELL_PROJECT naming the project whose coordinator is told ("": none).
 pub(crate) fn run_telling(b: &Bench, args: &[&str], project: &str) -> (i32, String) {
     let _one = crate::common::one_at_a_time(); // other tests of install.rs change PATH and HOME
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/install-release.sh");
+    // the copy a timer runs when the test put one there, else the repo's own
+    let installed = b.base.join("sw/data/bin/install-release.sh");
+    let script = if installed.exists() { installed } else { Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/install-release.sh") };
     let path = format!("{}:{}", b.base.join("bin").display(), std::env::var("PATH").unwrap_or_default());
     let o = Command::new("sh").arg(script).args(args).env("PATH", path).env("HOME", b.base.join("home"))
         .env("HERDR_PROJECTS_HOME", b.base.join("sw")).env("TMPDIR", &b.base).env("REPO", "o/r").env("TELL_PROJECT", project).env("CALLS", b.base.join("calls")).output().unwrap();

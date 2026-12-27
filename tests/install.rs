@@ -11,6 +11,8 @@ mod tag_release;
 pub(crate) mod install_release;
 /// The same script when the newest release has no file for this machine yet: waited for, started again, or told.
 mod install_release_missing;
+/// The same script keeping the copy the timer runs on the version of the board installed.
+mod install_release_own_script;
 /// The repo's own workflows: a pull request waits for the VM's check only, the Mac checks each version after the merge.
 mod ci_workflows;
 /// release.yml's own macOS steps, run with a fake gh: each target attached by itself, only what is missing.
