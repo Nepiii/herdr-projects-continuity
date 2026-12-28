@@ -9,7 +9,7 @@ use crate::json::*;
 use crate::plan;
 use crate::runner::Guard;
 use crate::store::files::dir_of;
-use crate::store::inbox::queue_text;
+use crate::store::inbox::{queue_text, take_words, untake_text};
 use crate::store::marks::set_token;
 use crate::store::repos::{cwd_of, folder_of};
 use crate::store::settings::lookup::{setting_text, work};
@@ -111,7 +111,11 @@ fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>, settle: b
     if settle && !blocked { let launch = std::iter::once(crate::agents::kinds::program(&kind).to_string()).chain(used).collect::<Vec<_>>().join(" "); crate::submit::settle(&api, &pane, &launch); }
     // The send time arms the pipeline: nothing older than this counts as the turn's end.
     let (session, version, boxed) = (resume.map(String::from).or(x.session.clone()), x.version.clone(), plan::sandbox::boxed(&t));
-    let t = g.set(|t| {
+    // Words that came for it since its prompt was made (actions/starting.rs) are taken in the change that says it is up:
+    // none can come between the two.
+    let mut late: Vec<String> = vec![];
+    let set = g.set(|t| {
+        if !prompt.is_empty() { late = take_words(id).unwrap_or_default(); }
         if !keep_wait {
             if t.s("stage") != "done" { t.put("stage", "working"); } // a done one whose terminal you open is asked nothing
             crate::flow::ready::cancel(t); t.put("armedAt", now()); t.put("expectedWake", Value::Null); t.put("turnOpen", true); t.put("turnBy", "start"); t.put("msg", "");
@@ -129,14 +133,19 @@ fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>, settle: b
             t.put("session", s); t.put("transcript", Value::Null);
             let h = t.obj_mut("handled"); h.put("msg", Value::Null); h.put("pos", 0);
         }
-    })?;
+    });
+    let n = late.len();
+    let back = || if n > 0 { untake_text(id, n) } else { Ok(()) };
+    let t = match set { Ok(t) => t, Err(e) => { back()?; return Err(e); } };
     if prompt.is_empty() { return Ok("started"); }
+    let prompt = &std::iter::once(prompt.to_string()).chain(late).collect::<Vec<_>>().join("\n\n");
     let mut extra = Obj::new();
     if resume.is_none() { extra.put("first", true); }
     if blocked { queue_text(id, prompt, extra)?; return Ok("queued"); }
     let r = flow::send::deliver(&t, prompt, None, resume.is_none());
     // Its program ended before anything was typed in: the same as one that ended with the text in its box.
     if r.is_err() && resume.is_some() && api.agent_get(&pane).is_ok_and(|a| a.is_none()) { crate::submit::note_ended(id, prompt); return Ok("sent"); }
+    if r.is_err() { back()?; }
     r
 }
 /// Which program works on the task is `worker.agent` as it reads when the agent starts, not when it was queued. Only

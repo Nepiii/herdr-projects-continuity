@@ -1,4 +1,5 @@
 //! The finish line's keys: approve, send the review or the failure back, finish anyway, retry.
+use super::exited::{gone, start_again};
 use super::limits::{carry_on, take_as_is};
 pub use super::approve_ask::{ask_approve, take_approve};
 pub use super::send_review::{send_review, send_review_noted};
@@ -97,7 +98,8 @@ pub fn send_error_noted(id: &str, note: &str) -> Res<Said> {
     let cid = cur.t("id");
     if let Some(s) = crate::finish::review_limit::retry(&cur, note)? { return Ok(s); } else if let Some(s) = super::review_lost::retry(&cur)? { return Ok(s); } // at the review limit, the human's; at a reviewer's dialog
     if stopped_at_limit(&cur) { return carry_on(&cid, false); }
-    if crate::limits::usage::of(&cur).is_some() || gone(&cur) { return retry(&cid); } // a usage limit, a terminal gone
+    if crate::limits::usage::of(&cur).is_some() { return retry(&cid); }
+    if gone(&cur) { return if note.trim().is_empty() { start_again(&cid) } else { tell(&cid, note.trim(), false) }; } // started again, with the note
     if super::review_lost::failed(&cur) || (cur.s("stage") == "failed" && cur.at("failure").s("stage") == "send") { return retry(&cid); }
     if wrong_branch_settled(&cur) { return retry(&cid); } // workspace.branch now names the branch: the board follows it, no agent needed
     if awaits_plan(&cur) && cur.at("plan").b("reviewFailed") { return review_again(&cid); } else if review_failed(&cur) && crate::finish::coordinator_yes::delegated() { return send_review_noted(&cid, note); } // a plan whose review could not run; under approve.coordinator yes, a coordinator's retry of a failed review
@@ -196,8 +198,6 @@ pub fn finish_anyway(id: &str) -> Res<Said> {
     let msg = if chat(&cur) { format!("{}: ending the chat", t.s("id")) } else { format!("{}: taking the work as it is", t.s("id")) };
     Ok(say(t, msg))
 }
-/// At work, and herdr saw its agent's terminal go (hook/reconcile.rs).
-fn gone(t: &Task) -> bool { t.s("stage") == "working" && t.at("last").b("gone") && flow::task::is_agent_task(t) && !t.b("archivedAt") }
 fn go_on(cur: &Task) -> Res<Said> {
     let out = tell(cur.s("id"), &flow::send::with_tail(cur, "You stopped before the work was finished. Continue the task where you left off."), false)?;
     Ok(say(out.task, format!("{}: told the agent to continue", cur.s("id"))))
@@ -221,8 +221,8 @@ pub fn retry(id: &str) -> Res<Said> {
     if stopped_at_limit(&cur) { return carry_on(&cid, false); }
     // Its provider's usage limit stopped it: told to look at where things stand, then to carry on (actions/usage.rs).
     if crate::limits::usage::of(&cur).is_some() { return super::usage::continue_after_limit(&cid, false); }
-    // Its agent's terminal is gone: the agent is started again in its conversation, nothing sent to it.
-    if gone(&cur) { let t = update(&cid, |t| { if runner_alive(t) { crate::fail!("{cid} is busy. Try again in a moment."); } t.put("msg", "Starting the agent again"); Ok(Change::Write) })?; spawn_runner("restart", &cid, &[]); return Ok(say(t, format!("{cid}: starting its agent again"))); }
+    // Its agent has exited, or its terminal is gone: the agent is started again in its conversation.
+    if gone(&cur) { return start_again(&cid); }
     // The agent said it needs a login: you have signed in, and it is told to carry on.
     // It asks you in a window of its own: that window is closed and it is told to carry on.
     if cur.s("stage") == "asks" && (cur.s("kind") == "auth" || (flow::dialog::question(&cur) && flow::dialog::open(&cur) == Some(true))) { return go_on(&cur); }

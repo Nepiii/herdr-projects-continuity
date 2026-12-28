@@ -21,6 +21,8 @@ pub fn take_text(id: &str) -> Res<Vec<Value>> {
     write_json(&offset_file(id), &json!(all.len()))?;
     Ok(all[off..].to_vec())
 }
+/// The same, its words alone.
+pub fn take_words(id: &str) -> Res<Vec<String>> { Ok(take_text(id)?.iter().map(|m| m.t("text")).collect()) }
 /// Put taken text back (the delivery failed after all).
 pub fn untake_text(id: &str, count: usize) -> Res<()> { write_json(&offset_file(id), &json!(offset(id).saturating_sub(count))) }
 

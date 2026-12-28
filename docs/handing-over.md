@@ -40,6 +40,23 @@ While it waits, the row never says `working` or `finishing`.
 ("the reviewer did not start"); retry runs it again. Words the Coordinator did not take are named in its chat ("your
 message sits unsent in its box"). They are not typed again.
 
+## A message to a task whose agent is not up yet
+
+**It is kept, and goes in with the first text the agent is given**, once and in the order it was sent: `its agent is not up
+yet. Your message is kept, and goes to it once it is.` That holds from the queue to the moment its program is up
+(`Waiting for a free slot`, `Starting`, `Setting up`), and while an exited agent is started again. The message starts
+nothing itself and the task stays where it stands. A start that fails keeps it for the next one.
+
+- **A task done several times at once**: each attempt's agent gets it.
+- **A pull request taken over** ([from a pull request](from-pr.md)): an agent starts on it, with your message.
+
+The code is `crates/flow/src/actions/starting.rs`.
+
+## An agent that has exited
+
+`The agent has exited` on a row: `Ctrl+R`, or `herdr-projects retry <id>`, starts it again, in the same conversation
+when it was saved. With a note (`retry <id> <note>`) or a reply, it is started again with those words.
+
 ## Why this exists
 
 On a busy machine, a task's text once sat in its agent's box for twenty minutes while the board said "working".

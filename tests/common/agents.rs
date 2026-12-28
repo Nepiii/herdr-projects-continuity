@@ -13,6 +13,8 @@ use sw::json::*;
 thread_local! {
     /// What happens right after the next prompt is played, once (an agent's report while the board hands it a text).
     pub static ON_PROMPT: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = std::cell::RefCell::new(None);
+    /// What happens while the next program comes up, once: herdr has started it, and the board has typed nothing yet.
+    pub static ON_START: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = std::cell::RefCell::new(None);
 }
 
 pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str) -> Option<String>) -> Out {
@@ -81,6 +83,8 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
             let d = st.at("dialogs").i(&kind);
             if d > 0 { st["dialogs"][&kind] = json!(d - 1); st["panes"][pi]["agent"]["status"] = json!("blocked"); return fail("agent_not_ready", &format!("agent {arg2} is blocked during startup and is not ready for prompts")); }
             let p = st["panes"][pi].clone();
+            drop(st);
+            if let Some(then) = ON_START.with(|c| c.borrow_mut().take()) { then(); }
             return ok(json!({ "type": "agent_started", "agent": F::agent_out(&p) }));
         }
         _ => {}

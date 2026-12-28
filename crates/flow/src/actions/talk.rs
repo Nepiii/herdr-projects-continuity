@@ -2,6 +2,7 @@
 use super::plan::{awaits_plan, plan_reply, sent_back};
 use super::shared::{is_agent_stage, say, Said};
 use super::start::{delegate, delegate_with};
+use super::starting;
 use super::stop_ends::{end_launched, Ended};
 use crate::agents::installed::interrupt_key;
 use crate::attempts::words::standing_of;
@@ -116,6 +117,8 @@ pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said>
     }
     if cur.s("stage") == "pick" { crate::fail!("{cid} waits for you to pick one of its attempts. Pick first: your words then go to that one's agent."); }
     cleaning_up(&cur)?;
+    // Its agent is not up yet: the start under way takes the words. Up by the time they are kept: told as any other.
+    if starting::on_its_way(&cur) { return match starting::keep(&cur, &words)? { Some(said) => Ok(said), None => tell_as(id, text, keep_intent, chat) }; }
     // The board's own words never start a done task again: refused before they are queued for its agent.
     if cur.s("stage") == "done" && !chat { return update(&cid, |t| { if t.s("stage") != "done" { crate::fail!("{cid} was started again meanwhile: nothing was sent."); } t.put("stage", "working"); Ok(Change::Write) }).map(|t| say(t, String::new())); }
     // A reply to work that ended and was cleaned up starts a new round with that message, in a fresh worktree.
@@ -152,6 +155,7 @@ fn cleaning_up(t: &Task) -> Res<()> {
 /// is started again once, by the human (or who may in their place: its counts start again too, and it is kept).
 pub fn rearm_from(cur: &Task, t: &mut Task, keep_intent: bool, live: bool, chat: bool) -> Res<()> {
     refuse_session(t)?;
+    if starting::on_its_way(t) { return Err(Error::busy(format!("{}: its agent has just been asked to start, and nothing was sent. Try again in a moment.", t.s("id")))); }
     if stopped_at_review(cur) && !stopped_at_review(t) { crate::fail!("{} was started again meanwhile: nothing was sent.", t.s("id")); }
     let (at_limit, for_you) = (stopped_at_review(t), in_your_place(t));
     rearm(t, keep_intent, live, chat)?;

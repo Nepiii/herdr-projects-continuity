@@ -127,6 +127,7 @@ pub fn hints(s: &State, r: Option<&Obj>, who: Option<&Who>) -> (Vec<Hint>, Optio
         else if st("stopped") && r.b("limitStop") { let rev = r.at("limitStop").s("role") == "reviewer"; vec![Some(hk(K::SendBack, if rev { "carry on with this task" } else { "tell this task's agent to continue" })), opt(!rev, hk(K::Yes, "use its work as it is")), Some(reply.clone())] }
         else if crate::shown::states::limited(r) { vec![Some(hk(K::Yes, "continue it now, before the reset")), Some(reply.clone()), Some(open.clone())] }
         else if r.b("terminalGone") { vec![Some(hk(K::SendBack, "start its agent again")), Some(hk(K::Yes, "finish it as it is")), Some(reply.clone())] }
+        else if r.b("exited") { vec![Some(hk(K::SendBack, "start its agent again")), Some(reply.clone()), Some(open.clone())] }
         else if st("nosummary") { vec![Some(hk(K::SendBack, "tell this task's agent to continue")), Some(hk(K::Yes, "use its work as it is")), Some(open.clone())] }
         // Dropped by its agent: yes ends it, your words start it again (actions/dropped.rs).
         else if st("asks") && r.at("dropped").is_object() && !crate::chat_only::is_chat(r) { vec![Some(Hint { short: "end it".into(), ..hk(K::Yes, "end this task: done, as its agent dropped it") }), Some(hk(K::Talk, "tell its agent what is left")), Some(open.clone())] }

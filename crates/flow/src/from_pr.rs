@@ -9,6 +9,7 @@ use crate::flow::git::{gh, has_origin, pr_number, remote_head};
 use crate::json::*;
 use crate::runner::Guard;
 use crate::store::fetch;
+use crate::store::inbox::pending_text;
 use crate::store::repos::{git_out, primary_root};
 use crate::store::settings::places::repo_file;
 use crate::store::tasks::{find, update_wait, Change, Task};
@@ -85,11 +86,14 @@ pub fn worktree(root: &Path, t: &Task, make: impl FnOnce(&str, &str) -> Res<Valu
     Ok((res, obj(json!({ "worktree": dir, "branch": branch, "from": from, "baseSha": base, "repoFile": facts, "repoRefused": refused, "fresh": true, "ownNote": true,
         "pr": p.at("url"), "prHead": head, "prSeen": "", "prState": "waiting" }))))
 }
-/// Its start, in place of an agent's: the finish line.
-pub fn begin(id: &str, g: &mut Guard) -> Res<()> {
-    let t = g.set(|t| { t.put("stage", "checking"); t.put("msg", "Checking the pull request"); })?;
+/// Its start, in place of an agent's: the finish line. False: words came for its agent meanwhile (actions/starting.rs),
+/// so an agent starts on it with them.
+pub fn begin(id: &str, g: &mut Guard) -> Res<bool> {
+    let t = g.set(|t| { if pending_text(id).is_empty() { t.put("stage", "checking"); t.put("msg", "Checking the pull request"); } })?;
+    if t.s("stage") != "checking" { return Ok(false); }
     flow::sidebar::tell_sidebar(&t);
-    crate::finish::pipeline::pipeline(id, g, &format!("{}, opened outside the board: {}", t.at(KEY).s("url"), t.s("title")), false, "", None)
+    crate::finish::pipeline::pipeline(id, g, &format!("{}, opened outside the board: {}", t.at(KEY).s("url"), t.s("title")), false, "", None)?;
+    Ok(true)
 }
 /// The fields of the turn about to come, put back once the program is started (as sleep/wake.rs does).
 const KEPT: [&str; 6] = ["stage", "armedAt", "expectedWake", "turnOpen", "turnBy", "msg"];
@@ -105,7 +109,7 @@ pub fn first_agent(id: &str, text: &str, wake: Option<Value>) -> Res<&'static st
     started?;
     flow::send::deliver(&t, &prompt, wake, true)
 }
-fn told(t: &Obj) -> String { format!("The work is already on your branch, {}, the branch of the pull request {}, opened by someone else. Look at it first (git log, git diff), and go on from where it stands: do not start over, and do not rewrite its commits.", t.s("branch"), t.s("pr")) }
+pub fn told(t: &Obj) -> String { format!("The work is already on your branch, {}, the branch of the pull request {}, opened by someone else. Look at it first (git log, git diff), and go on from where it stands: do not start over, and do not rewrite its commits.", t.s("branch"), t.s("pr")) }
 
 /// What origin holds of the pull request's branch, with the commits the worktree lacks brought in: its head, and whether
 /// there were some. None: origin cannot be reached, or has no such branch (nothing is put there: `lease`). Commits it
