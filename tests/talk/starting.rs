@@ -6,6 +6,8 @@ use serde_json::{json, Value};
 use sw::actions::{finish_line, talk};
 use sw::json::*;
 
+mod yes;
+
 fn say(id: &str, text: &str) -> String { talk::tell_as(id, text, false, true).unwrap_or_else(|e| panic!("tell {id}: {}", e.msg)).msg }
 fn quiet() -> World { let w = world_with(Opts { repo: true, settings: json!({ "review.when": "never" }), ..Default::default() }); w.script(json!({ "worker": [{ "status": "working" }] })); w }
 fn stage(id: &str) -> String { task(id).t("stage") }

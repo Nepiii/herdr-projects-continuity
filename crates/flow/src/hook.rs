@@ -120,8 +120,11 @@ pub fn apply(id: &str, a: &Value, api: &Herdr) {
             if status != "working" { if seq > t.i("stopSeq") { t.put("sawIdleAfterStop", true); } return Ok(Change::Write); }
             if !(seq > t.i("stopSeq") && t.b("sawIdleAfterStop")) { return Ok(Change::Write); }
         }
-        // Its agent is on its way, also one started again (at work by its stage): that start hands over what waits.
-        if ["todo", "progress", "done"].contains(&t.s("stage")) || crate::actions::starting::on_its_way(t) { return Ok(Change::Write); }
+        // Its agent is on its way, also one started again (at work by its stage): that start hands over what waits. Typed in
+        // its terminal meanwhile: a yes given before that is taken back, as below.
+        if ["todo", "progress", "done"].contains(&t.s("stage")) || crate::actions::starting::on_its_way(t) {
+            if status == "working" && t.s("stage") == "working" && !t.b("expectedWake") && !t.b("turnOpen") && after_handled(t, a, prev_same) { crate::actions::talk::take_back_yes(t); stale_review(t); }
+            return Ok(Change::Write); }
         if status == "working" {
             // It reported itself blocked or finished and has not stopped yet: still that same turn. Once herdr counted a
             // turn finished after its `ready`, this is a new one (typed in its terminal): that report no longer stands.

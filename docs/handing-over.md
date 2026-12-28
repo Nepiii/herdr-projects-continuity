@@ -45,7 +45,7 @@ message sits unsent in its box"). They are not typed again.
 **It is kept, and goes in with the first text the agent is given**, once and in the order it was sent: `its agent is not up
 yet. Your message is kept, and goes to it once it is.` That holds from the queue to the moment its program is up
 (`Waiting for a free slot`, `Starting`, `Setting up`), and while an exited agent is started again. The message starts
-nothing itself and the task stays where it stands. A start that fails keeps it for the next one.
+nothing itself and the task stays where it stands. A yes given before it does not cover it: the merge asks again. A start that fails keeps it for the next one.
 
 - **A task done several times at once**: each attempt's agent gets it.
 - **A pull request taken over** ([from a pull request](from-pr.md)): an agent starts on it, with your message.
