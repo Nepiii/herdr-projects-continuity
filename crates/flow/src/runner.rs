@@ -135,9 +135,10 @@ pub fn aborted(why: &str) -> Error { Error { msg: format!("aborted: {why}"), kin
 pub fn is_aborted(e: &Error) -> bool { e.msg.starts_with("aborted: ") }
 /// Before every later step a runner re-reads the task under the lock and aborts if the stage is no longer the one it
 /// set or `armedAt` moved, or the agent finished a new turn.
-pub struct Guard { id: String, stages: Vec<String>, armed: Value, seen: f64, reports: i64, free: bool }
+/// `checked`: what the full check this runner ran last proved (land/same_content.rs), known to this process only.
+pub struct Guard { id: String, stages: Vec<String>, armed: Value, seen: f64, reports: i64, free: bool, pub checked: Option<crate::land::same_content::Proof> }
 impl Guard {
-    pub fn new(id: &str) -> Self { Guard { id: id.into(), stages: vec![], armed: Value::Null, seen: f64::INFINITY, reports: i64::MAX, free: false } }
+    pub fn new(id: &str) -> Self { Guard { id: id.into(), stages: vec![], armed: Value::Null, seen: f64::INFINITY, reports: i64::MAX, free: false, checked: None } }
     /// A guard that only changes the task, with no runner of its own to check (a start that is no job's).
     pub fn free(id: &str) -> Self { Guard { free: true, ..Guard::new(id) } }
     /// A turn of a chat that began while a review was under way, and changed nothing it looks at, is no new turn here.

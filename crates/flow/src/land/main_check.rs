@@ -1,7 +1,10 @@
 //! After a merge, the repo's check (`check.command`) on the commit it made, in a clean worktree of its own. Red, one
 //! line goes to `board.notify` with the repo, the commit and the `git revert` that undoes it; nothing is undone, and the
 //! task stays done. A check that could not be run is told as well, never taken for green. It is a job of its own that
-//! holds no task and no place in the merge line; a repo's checks go one at a time. docs/main-check.md.
+//! holds no task and no place in the merge line; a repo's checks go one at a time. It is skipped, and counts as passed,
+//! when the board just checked that very content (same_content.rs). docs/main-check.md.
+use super::same_content::{same, Proof};
+use crate::clock::now;
 use crate::delegate::worktree::copy_includes;
 use crate::err::{Error, Res};
 use crate::finish::check_run::PROGRESS_ENV;
@@ -14,7 +17,7 @@ use crate::store::repos::{folder_of, git_ok, git_out, git_slow};
 use crate::store::settings::lookup::{setting_text, work};
 use crate::store::settings::places::repo_file;
 use crate::store::settings::values::{command_of, list_of, ms};
-use crate::store::tasks::{get, Task};
+use crate::store::tasks::{get, update_wait, Change, Task};
 use std::path::Path;
 
 /// How long a check waits for the ones before it in its repo.
@@ -26,8 +29,13 @@ const TURN_MS: i64 = 24 * 3_600_000;
 pub struct Made<'a> { pub commit: &'a str, pub branch: &'a str, pub base: &'a str, pub head: &'a str }
 /// The branch a pull request was merged into, as GitHub's answer `seen` names it.
 pub fn onto(root: &Path, t: &Task, seen: &Value) -> String { if seen.b("baseRefName") { seen.t("baseRefName") } else { crate::sync::main_branch(root, t) } }
-/// Called once for each merge. Whether there is a check is the merged commit's to say, so the job looks.
-pub fn start(id: &str, m: Made) { spawn_runner("maincheck", id, &[m.commit, m.branch, m.base, m.head]); }
+/// Called once for each merge. Whether there is a check is the merged commit's to say, so the job looks. `proof`: what
+/// the check that the merging runner ran itself proved.
+pub fn start(id: &str, m: Made, proof: Option<&Proof>) {
+    let mut args = vec![m.commit, m.branch, m.base, m.head];
+    if let Some(p) = proof { args.extend(p.args()); }
+    spawn_runner("maincheck", id, &args);
+}
 /// The job (jobs.rs), given what `start` was.
 pub fn main_check_job(id: &str, extra: &[String]) {
     let Some(t) = get(id) else { return };
@@ -35,13 +43,38 @@ pub fn main_check_job(id: &str, extra: &[String]) {
     let at = |i: usize| extra.get(i).map(|s| s.as_str()).unwrap_or("");
     let m = Made { commit: at(0), branch: at(1), base: at(2), head: at(3) };
     super::then::run::main_started(id);
+    if Proof::of_args(extra).is_some_and(|p| as_of(&t, &root, m.commit).is_ok_and(|now| same(&root, &m, &check_of(&now), &p))) {
+        note(id, m.commit, "skipped", None);
+        return super::then::run::after_main(id, false);
+    }
     let verdict = green(&t, &root, m.commit);
     match &verdict {
-        Ok(true) => {}
-        Ok(false) => tell(&t, &format!("{} rouge", m.branch), &format!("commit {} : {}", m.commit, revert(&t, &root, &m))),
+        Ok(None) => {}
+        Ok(Some(r)) => note(id, m.commit, if r.ok { "green" } else { "red" }, Some(r.ms)),
+        Err(_) => note(id, m.commit, "not run", None),
+    }
+    match &verdict {
+        Ok(r) if passes(r) => {}
+        Ok(_) => tell(&t, &format!("{} rouge", m.branch), &format!("commit {} : {}", m.commit, revert(&t, &root, &m))),
         Err(e) => tell(&t, &format!("{} non contrôlé", m.branch), &format!("{} : {}", if m.commit.is_empty() { "commit de fusion inconnu" } else { m.commit }, first_line(&e.msg))),
     }
-    super::then::run::after_main(id, !matches!(verdict, Ok(true))); // the after-merge step goes after it (then.rs)
+    super::then::run::after_main(id, !verdict.is_ok_and(|r| passes(&r))); // the after-merge step goes after it (then.rs)
+}
+/// Kept on the task (`mainCheck`): what became of its merge's check on main, and how long the command ran. A skipped one
+/// is said on the task's line.
+fn note(id: &str, commit: &str, result: &str, ms: Option<i64>) {
+    let _ = update_wait(id, 10000, |t| {
+        if t.s("mergeCommit") != commit { return Ok(Change::Keep); }
+        t.put("mainCheck", json!({ "commit": commit, "result": result, "ms": ms, "at": now() }));
+        let said = skipped(t);
+        if !said.is_empty() && super::then::merged(t) { let m = format!("{}{said}", t.s("msg").trim_end_matches('.')); t.put("msg", m); }
+        Ok(Change::Write)
+    });
+}
+/// The words for the task's line when the check on main of its last merge was skipped (empty: it was not).
+pub fn skipped(t: &Obj) -> &'static str {
+    let c = t.at("mainCheck");
+    if c.s("result") == "skipped" && c.s("commit") == t.s("mergeCommit") { " · check on main skipped: same files, same main and same command as the check that had just passed" } else { "" }
 }
 /// The command that undoes all the merge brought: its commit, a merge commit against its first parent (git refuses it
 /// without `-m`), and of a rebase each commit, the newest first.
@@ -85,24 +118,28 @@ fn as_of(t: &Task, root: &Path, commit: &str) -> Res<Task> {
 }
 fn check_of(t: &Task) -> String { command_of(&json!(setting_text("check.command", Some(t)))) }
 /// Whether the check passes on the commit (or there is none), asked again for a step held by a red main (then/run.rs).
-pub fn green_at(t: &Task, commit: &str) -> bool { matches!(green(t, &folder_of(t.s("id")), commit), Ok(true)) }
-/// Whether the check passed on the commit, or there is none; an error when it could not be run.
-fn green(t: &Task, root: &Path, commit: &str) -> Res<bool> {
+pub fn green_at(t: &Task, commit: &str) -> bool { green(t, &folder_of(t.s("id")), commit).is_ok_and(|r| passes(&r)) }
+/// A run of the check: whether it passed, and how long its command took, in milliseconds.
+struct Run { ok: bool, ms: i64 }
+/// It passed, or there is none.
+fn passes(r: &Option<Run>) -> bool { r.as_ref().is_none_or(|r| r.ok) }
+/// The check run on the commit, None when there is none; an error when it could not be run.
+fn green(t: &Task, root: &Path, commit: &str) -> Res<Option<Run>> {
     let now = match as_of(t, root, commit) {
         Ok(now) => now,
-        Err(_) if !git_ok(root, &["cat-file", "-e", &format!("{commit}^{{commit}}")]) && check_of(t).is_empty() => return Ok(true), // a repo without a check, as far as it is known
+        Err(_) if !git_ok(root, &["cat-file", "-e", &format!("{commit}^{{commit}}")]) && check_of(t).is_empty() => return Ok(None), // a repo without a check, as far as it is known
         Err(e) => return Err(e),
     };
-    if check_of(&now).is_empty() { return Ok(true); }
+    if check_of(&now).is_empty() { return Ok(None); }
     let _turn = hold_lock(&format!("maincheck:{}", root.display()), env_ms("HERDR_PROJECTS_MAIN_TURN_MS", TURN_MS))?;
     // One folder for a repo: what a run that was cut off left there goes before the next.
     let dir = data_dir().join("main-checks").join(t.s("repo"));
     remove(root, &dir);
     let ran = in_worktree(&now, root, &dir, commit);
     remove(root, &dir);
-    ran
+    ran.map(Some)
 }
-fn in_worktree(t: &Task, root: &Path, dir: &Path, commit: &str) -> Res<bool> {
+fn in_worktree(t: &Task, root: &Path, dir: &Path, commit: &str) -> Res<Run> {
     let at = dir.display().to_string();
     git_slow(root, &["worktree", "add", "--detach", &at, commit], 120000)?;
     let ch = work(Some(t));
@@ -116,12 +153,14 @@ fn in_worktree(t: &Task, root: &Path, dir: &Path, commit: &str) -> Res<bool> {
     }
     let _ = std::fs::remove_file(&file);
     let waiting = || crate::check_progress::read_report(&std::fs::read_to_string(&file).unwrap_or_default()).is_some_and(|r| r.s("state") == "waiting");
+    let began = now();
     let r = sh(&command_of(ch.at("check.command")), dir, &env, ms(ch.s("check.timeout")) as f64 / 60000.0, None, None, Some(&waiting));
+    let ms = now() - began;
     let _ = std::fs::remove_file(&file);
     if !r.ok { eprintln!("check failed on {commit}\n{}", r.out); } // kept in the task's runner.log
     let teardown = command_of(ch.at("workspace.teardown"));
     if !teardown.is_empty() { sh(&teardown, dir, &env, 5.0, None, None, None); }
-    Ok(r.ok)
+    Ok(Run { ok: r.ok, ms })
 }
 fn remove(root: &Path, dir: &Path) {
     let _ = git_out(root, &["worktree", "remove", "--force", &dir.display().to_string()]);

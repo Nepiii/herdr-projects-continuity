@@ -50,7 +50,7 @@ pub fn land(id: &str, g: &mut Guard, t: &Task, tree: &str, b: &str, how: &str) -
     let most = match ms(&setting_text("merge.pushTimeout", Some(t))) { 0 => u64::MAX, l => l as u64 };
     g.check()?;
     let said = match git_slow(tp, &["push", "origin", &format!("{new}:refs/heads/{b}")], most) {
-        Ok(_) => { landed(id, g, t, &format!("Merged into {b} at origin."), &head, &new)?; super::main_check::start(id, super::main_check::Made { commit: &new, branch: b, base: &parent, head: &head }); return Ok(()); }
+        Ok(_) => { landed(id, g, t, &format!("Merged into {b} at origin."), &head, &new)?; super::main_check::start(id, super::main_check::Made { commit: &new, branch: b, base: &parent, head: &head }, super::same_content::of(g, t)); return Ok(()); }
         Err(e) if e.msg.contains(TIMED_OUT) => format!("{} (merge.pushTimeout): a slow pre-push hook? Raise it with herdr-projects set merge.pushTimeout 10m --repo {}", e.msg, t.s("repo")),
         Err(e) => e.msg,
     };
