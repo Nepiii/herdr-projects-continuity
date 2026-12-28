@@ -171,7 +171,7 @@ fn ready(cur: &Task, r: &Report) -> Res<Task> {
         let n = flow::ready::next_report(t);
         t.del("etaWake");
         let comp = if t.at("last").has("comp") { t.at("last").at("comp").clone() } else { t.at("handled").at("comp").clone() };
-        t.put("ready", json!({ "n": n, "at": crate::clock::now(), "msg": one_line(&r.msg, 2048), "comp": comp }));
+        t.put("ready", json!({ "n": n, "at": crate::clock::now(), "msg": one_line(&r.msg, 2048), "text": r.msg.trim(), "comp": comp }));
         for k in ["selfBlocked", "blocked", "suggest", "question"] { t.put(k, Value::Null); }
         // A chat while its review goes on (flow/chat.rs) is no new finish: the review's end decides.
         if crate::flow::chat::during(t) && ["reviewing", "reviewneeds"].contains(&t.s("stage")) { return Ok(Change::Write); }

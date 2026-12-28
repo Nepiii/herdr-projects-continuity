@@ -11,6 +11,8 @@ use sw::housekeeping::poll_prs;
 use sw::json::*;
 use sw::store::tasks::{update, Change};
 
+mod body;
+
 fn pr_world(more: serde_json::Value) -> World {
     let mut s = json!({ "review.when": "never" });
     for (k, v) in more.as_object().cloned().unwrap_or_default() { s[k] = v; }
