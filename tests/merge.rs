@@ -9,6 +9,7 @@ use sw::json::*;
 
 /// The check on main after a merge.
 mod main_check;
+mod over_check;
 /// The after-merge step (`merge.then`), after it.
 mod then;
 

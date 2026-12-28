@@ -161,10 +161,32 @@ pub fn failed_on(t: &Obj) -> Option<String> {
 /// The board has waited for GitHub's checks longer than `check.timeout`.
 pub fn overdue(t: &Obj) -> bool { let l = ms(&setting_text("check.timeout", Some(t))); l > 0 && now() - t.at("checksWait").i("since") >= l }
 
+/// Do GitHub's checks vouch for `head` by themselves? What a merge over the board's own failed check needs
+/// (finish/over_check.rs), whatever `merge.checks` says. Err: what is missing.
+pub fn green_on(t: &Obj, head: &str, read: &readable::Read, root: &Path, base: &str) -> Result<(), String> {
+    if !read.fault.is_empty() { return Err(format!("GitHub's checks could not be read ({})", crate::store::tasks::one_line(&read.fault, 200))); }
+    // A workflow that may not run on this commit had its while to start since the check failed (expected.rs).
+    let mut t = t.clone();
+    if t.at("checksWait").s("head") != head { let at = [t.at("failure").i("at"), t.at("overCheck").i("at")].into_iter().max(); t.put("checksWait", json!({ "head": head, "since": at })); }
+    let j = judge(&t, head, read, root, base);
+    match j.look {
+        Look::Failed(l) => { let n = unique(l.iter().map(name)); Err(format!("GitHub's checks failed on it: {}. One that fails for a reason outside the work is left out by its name: herdr-projects set merge.ignoreChecks {} --repo {}", n.join(", "), n.join(","), t.s("repo"))) }
+        Look::Running(r) => { let n = unique(r.into_iter().chain(j.flows)); Err(if n.is_empty() { "no GitHub check is listed on it yet".into() } else { format!("GitHub's checks are not all through: {}", n.join(", ")) }) }
+        Look::Passed => vouched(&t, read, &j.unread),
+    }
+}
+/// None failed and none is waited for: one at least passed, and none the branch requires went unread.
+fn vouched(t: &Obj, read: &readable::Read, unread: &[String]) -> Result<(), String> {
+    if !unread.is_empty() { return Err(format!("this GitHub token cannot read required checks: {}", unread.join(", "))); }
+    if !ignored::kept(t, read.listed()).iter().any(|c| word(c) == "SUCCESS") { return Err("no GitHub check passed on it, so nothing vouches for it but the board's own check, which failed".into()); }
+    Ok(())
+}
+
 /// Asked by the land step right before a pull request merges. True: it may merge now. False: it waits for the
 /// checks, or they failed, and that was dealt with here.
 pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool> {
-    if !looked_at(t) || t.at("mergeIntent").b("anyway") { return Ok(true); }
+    let over = crate::finish::over_check::under_way(t); // over the board's own failed check: GitHub's are all there is
+    if !over && (!looked_at(t) || t.at("mergeIntent").b("anyway")) { return Ok(true); }
     let pr = t.t("pr");
     let read = match readable::pr_view(root, &pr, "headRefOid,baseRefName") {
         Ok(r) => r,
@@ -190,6 +212,10 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
         else { Judged { look: Look::Running(vec![]), flows: vec![format!("the checks of {reviewed} (GitHub still gives those of {head})")], unread: vec![] } };
     match look {
         Look::Passed => {
+            if let Some(why) = vouched(t, &read, &unread).err().filter(|_| over) {
+                fail(g, "GitHub's checks do not vouch for it", &format!("Pull request: {pr}\n\nThis merge was approved over the board's failed check, and {why}.\n\nNothing was merged."), "Send the work back to its agent, or see to GitHub's checks and approve again.", no_fix())?;
+                return Ok(false);
+            }
             // What could not be read is said on the task (merge.rs adds it to "Merged"), never asked of you as a login.
             let note = unread_note(&read.unread, &unread);
             // They passed on the commit that merges: a record of failed checks, of an older one, is over.

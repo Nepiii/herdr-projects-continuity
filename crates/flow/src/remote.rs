@@ -237,7 +237,7 @@ pub fn door_with(what: &str, req: &Value, bytes: &[u8]) -> Res<Value> {
                 // From another machine's autopilot turn: never for a change to the repo's own settings file or a risky task, never --anyway.
                 "approve" | "pilot-approve" if (req.b("autopilot") || req.s("action") == "pilot-approve") && (crate::autopilot::care::touches_repo_file(&t) || crate::autopilot::care::held_for_you(&t) || req.b("anyway")) => Ok(json!({ "ok": false, "msg": format!("{id}: refused in an autopilot wake: its change touches the repo's .herdr-projects.json (or it is risqué, or it was --anyway): only the human says yes to that.") })),
                 "pilot-approve" => ok(finish_line::approve(&id, None, false)?.msg),
-                "approve" => { let seen = if req.at("seen").is_array() { Some((req.at("seen").get(0).cloned().unwrap_or_default(), req.at("seen").get(1).cloned().unwrap_or_default())) } else { None }; ok(finish_line::approve(&id, seen, *req.at("anyway") == json!(true))?.msg) }
+                "approve" => { let seen = if req.at("seen").is_array() { Some((req.at("seen").get(0).cloned().unwrap_or_default(), req.at("seen").get(1).cloned().unwrap_or_default())) } else { None }; ok(finish_line::approve_with(&id, seen, *req.at("anyway") == json!(true), req.s("why"))?.msg) }
                 "pick" => ok(crate::attempts::settle::pick(&id, &req.t("letter"))?.msg),
                 "fix" => ok(finish_line::send_failure(&id)?.msg),
                 "retry" => ok(finish_line::send_error_noted(&id, req.s("text"))?.msg),

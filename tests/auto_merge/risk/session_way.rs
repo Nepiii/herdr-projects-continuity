@@ -53,7 +53,7 @@ fn as_before(said: &[String; 2], id: &str) {
     assert_eq!(said[0], format!("{id} was not merged: it is risky, and a risky task waits for Jean's approval, from Jean's own terminal or the board: herdr-projects approve {id}"));
     anyway_as_before(&said[1], id);
 }
-fn anyway_as_before(said: &str, id: &str) { assert_eq!(said, format!("{id} was not merged: approve --anyway, over a failed review or GitHub's failed checks, is Jean's own, from Jean's own terminal or the board.")); }
+fn anyway_as_before(said: &str, id: &str) { assert_eq!(said, format!("{id} was not merged: approve --anyway, over a failed review or failed checks, is Jean's own, from Jean's own terminal or the board.")); }
 fn anyway(id: &str) -> String { sw::who_speaks::set_terminal(Some(false)); let e = refused(&["approve", id, "--anyway"]); sw::who_speaks::set_terminal(Some(true)); e }
 
 #[test]

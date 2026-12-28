@@ -58,7 +58,8 @@ Its limits:
 `approve.coordinator yes` (a board setting, `no` as it comes) a coordinator's are taken as yours: it may `approve` and
 `approve --anyway` any task that waits for a merge, a risky one too, also in an autopilot turn, where none of autopilot's
 own rules on `approve` then apply to that merge. A plan or an agent's permission prompt is not that yes: autopilot's
-rules still hold for them. The same goes for a task stopped at the review limit (`limite-revue`, [the gate](gate.md)):
+rules still hold for them. One that the board's own failed check stopped takes `approve --anyway --why`, with GitHub's checks
+green ([a yes over the board's failed check](approve-over-check.md)). The same goes for a task stopped at the review limit (`limite-revue`, [the gate](gate.md)):
 under `yes` a coordinator's `retry`, `tell`, `review` and `fix` of it start it again as yours do, its counts at 0 (in an
 autopilot turn, `retry` and `tell`); under `no` they are refused, as a session's are. An ordinary session may do it once
 ([below](#a-session-you-talk-to-starts-a-task-again)). It is a coordinator when its pane is a coordinator's (or, from another machine, the command says so), and
