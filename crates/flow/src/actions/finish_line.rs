@@ -259,7 +259,7 @@ pub fn details(id: &str) -> Res<Value> {
     let t = flow::live::stands_now(&find(id)?);
     let plan = if t.at("plan").is_object() { let mut p = t.o("plan").cloned().unwrap_or_default(); p.del("home"); p.put("text", crate::plan::read_plan(&t)); Value::Object(p) } else { Value::Null };
     let mut out = obj(json!({
-        "task": { "id": t.at("id"), "title": t.at("title"), "stage": t.at("stage"), "msg": t.at("msg"), "description": t.at("description") },
+        "task": { "id": t.at("id"), "title": t.at("title"), "stage": t.at("stage"), "kind": if t.s("stage") == "asks" { t.at("kind").clone() } else { Value::Null }, "msg": t.at("msg"), "description": t.at("description") },
         "failure": failure_of(&t),
         "review": current_review(&t).cloned(),
         "reviews": review_history(&t),

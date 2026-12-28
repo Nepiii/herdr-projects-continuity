@@ -1,7 +1,7 @@
 //! Reopening a finished task in its own conversation (`herdr-projects reopen <id>`): a task that is done or dropped,
 //! archived or not, or archived before it was through, gets a window again, its agent's last conversation resumed in it (the same id, its history on
 //! screen), in the folder that conversation ran in, made again from the repo when the clean-up removed it. It is then a chat: every
-//! stop of its agent waits for the human, nothing is checked, reviewed, pushed or merged, and `finish` puts the task back
+//! finished answer of its agent rests (chat_rest.rs), nothing is checked, reviewed, pushed or merged, and `finish` puts the task back
 //! as it stood (finish/chat_only.rs). A task still under way, not archived, is reopened as going into it is (jobs.rs:
 //! `reopen`). Only the task's own conversation is taken: one started for it by the board, its line naming it.
 //! docs/reopen.md.
@@ -103,7 +103,7 @@ fn reopen_one(id: &str, session: Option<&str>) -> Res<Reopened> {
         let from: Obj = KEPT.iter().filter(|k| t.contains_key(**k)).map(|k| (k.to_string(), t.at(k).clone())).collect();
         t.put("reopened", json!({ "at": now(), "session": session, "head": head, "mark": mark, "from": from })); // `head`: what the chat's changes count from
         t.put("archivedAt", Value::Null); t.put("tidy", Value::Null); t.del("researchOpen");
-        t.put("chatRun", true); // its agent is told the chat's rules, and its stops wait for the human (chat_only.rs)
+        t.put("chatRun", true); // its agent is told the chat's rules, and it rests until the human writes (chat_rest.rs)
         if session != t.s("session") { t.put("session", session.clone()); t.put("transcript", Value::Null); }
         if let Some(w) = &tree { t.put("worktree", w.display().to_string()); }
         Ok(Change::Write)
@@ -119,7 +119,7 @@ fn reopen_one(id: &str, session: Option<&str>) -> Res<Reopened> {
     };
     // A done task is started again only by what a person or a session asked for: this is that (store/tasks.rs).
     let t = crate::store::tasks::reopen(&cid, |c| {
-        c.put("stage", "asks"); c.put("kind", "question"); c.put("msg", WAITS); c.put("since", now());
+        c.put("stage", "asks"); c.put("kind", crate::chat_rest::KIND); c.put("msg", WAITS); c.put("since", now());
         c.put("turnOpen", false); c.put("turnBy", Value::Null); c.put("expectedWake", Value::Null); c.put("failure", Value::Null); c.put("mergeIntent", Value::Null);
         Ok(Change::Write)
     })?;

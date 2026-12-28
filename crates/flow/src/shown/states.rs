@@ -66,6 +66,7 @@ pub fn standing(r: &Obj) -> String {
     if !archived && failed_review(r) { return words::REVIEW_FAILED.into(); }
     if r.s("state") == "blocked" && r.s("stage") != "approval" && !archived && (failure_for(r).is_none() || r.s("kind") == "auth") { if let Some(w) = needs(r.s("kind")) { return w.into(); } }
     if queued(r) { return super::queue::words(r); }
+    if !archived && r.s("state") == "idle" && crate::chat_rest::at_rest(r) { return words::REST.into(); }
     group_of(r).into()
 }
 /// Who is on a task and where it stands, for herdr's sidebar.

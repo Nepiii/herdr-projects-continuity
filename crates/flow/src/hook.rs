@@ -105,7 +105,7 @@ pub fn apply(id: &str, a: &Value, api: &Herdr) {
         let term_v = if term.is_empty() { Value::Null } else { json!(term) };
         let same = same_term && prev.is_object() && prev.s("status") == status && prev.i("seq") == seq && *prev.at("comp") == comp && *prev.at("term") == term_v && prev.has("at");
         t.put("last", json!({ "status": status, "seq": seq, "comp": comp, "term": term_v, "at": if same { prev.at("at").clone() } else { json!(now()) }, "compAt": comp_at, "seqAt": seq_at }));
-        crate::flow::requests::pane(t, &status, &prev);
+        crate::chat_rest::seen(t); crate::flow::requests::pane(t, &status, &prev);
         if !["working", "unknown"].contains(&status.as_str()) && seq != t.i("pausedSeq") { t.put("pausedSeq", seq); } // a dialog or a rest, for the time of a turn (codex_turn.rs)
         if status == "working" { t.put("workedAt", now()); t.del("owedTurn"); } // herdr has seen it work: an idle after this is the end of a turn, not the wait before one (state.rs)
         // What the board typed in has been taken: the agent works, or has worked since.

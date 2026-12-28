@@ -46,8 +46,8 @@ fn near(t: &Obj) -> Vec<(PathBuf, Obj)> {
         .flat_map(|sub| sessions.iter().map(move |s| s.join(sub)))
         .map(|d| { let ap = read_obj(&d.join("state.json")).and_then(|c| c.o("autopilot").cloned()).unwrap_or_default(); (d, ap) }).collect()
 }
-/// Blocked for something else than a question or a permission (an access, someone else), or its reviewer needs you.
-pub fn blocked(t: &Obj) -> bool { !t.b("archivedAt") && ((t.s("stage") == "asks" && !["question", "permission"].contains(&t.s("kind"))) || t.s("stage") == "reviewneeds") }
+/// Blocked for something else than a question or a permission (an access, someone else; not a conversation at rest), or its reviewer needs you.
+pub fn blocked(t: &Obj) -> bool { !t.b("archivedAt") && ((t.s("stage") == "asks" && !["question", "permission", crate::chat_rest::KIND].contains(&t.s("kind"))) || t.s("stage") == "reviewneeds") }
 /// What a task of its area waits for, beyond what `need_of` says of its own: a merge's yes it may give (risky, or
 /// under `autopilot.approve no`, too), one held (a failure, main it could not be brought up to date with), or
 /// someone (blocked).

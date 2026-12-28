@@ -16,6 +16,8 @@ pub mod words {
     pub const UNDER_REVIEW: &str = "under review";
     pub const PLAN: &str = "plan ready";
     pub const TODO: &str = "to do";
+    /// A conversation whose agent answered and asks nothing (chat_rest.rs).
+    pub const REST: &str = "at rest";
     pub const DONE: &str = "done";
     pub const WRONG: &str = "went wrong";
     pub const BEHIND: &str = "behind main";

@@ -5,6 +5,7 @@ pub mod agents;
 pub mod board_rule;
 pub mod brief;
 pub mod chat_only;
+pub mod chat_rest;
 pub mod check_progress;
 pub mod clock;
 pub mod disk;

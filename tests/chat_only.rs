@@ -1,4 +1,4 @@
-//! Chat only (chat.only, --chat): a conversation that ends only when you say. Every turn end of its agent waits for you,
+//! Chat only (chat.only, --chat): a conversation that ends only when you say. A finished answer rests, a question waits for you,
 //! with nothing checked, reviewed, pushed or merged; yes on the board or `finish` ends it as done with the agent's last
 //! message (or its report) as the summary; the row says `[chat]`; the setting is looked up like every other, wins over
 //! research only, and an automation's tasks have it as their own.
@@ -11,6 +11,8 @@ use sw::chat_only::is_chat;
 use sw::json::*;
 use sw::store::settings::{change::{set_value, unset_value}, lookup::{lookup, Scope}, places::yours};
 
+/// A chat whose agent answered is at rest, and tells nobody.
+mod rest;
 /// A finished task reopened in its own conversation, as a chat (`reopen <id>`).
 mod reopen;
 mod reopen_own;
@@ -36,25 +38,25 @@ fn rules_of(w: &World, t: &Obj) -> String {
 }
 
 #[test]
-fn every_turn_end_of_a_chat_waits_for_you_and_nothing_is_checked_reviewed_or_pushed_whatever_the_review_settings_say() {
+fn every_turn_end_of_a_chat_leaves_it_open_and_nothing_is_checked_reviewed_or_pushed_whatever_the_review_settings_say() {
     let w = world_with(Opts { repo: true, origin: true, settings: json!({ "review.when": "always" }), repo_settings: Some(json!({ "check.command": "exit 1" })) });
-    w.script(json!({ "worker": [{ "note": "Here is how I see it.\nThree options: A, B and C." }, { "note": "Then B it is.\nShall I go deeper on its risks" }] }));
+    w.script(json!({ "worker": [{ "note": "Here is how I see it.\nThree options: A, B and C." }, { "note": "Then B it is.\nShall I go deeper on its risks?" }] }));
     let id = add_chat(&w, "Talk the design through");
     delegate(&id);
     let t = settle(&id);
-    assert_eq!((t.s("stage"), t.s("kind"), t.s("msg")), ("asks", "question", "Three options: A, B and C."), "{}", t.at("failure"));
-    assert_eq!(row(&id).s("state"), "blocked");
+    assert_eq!((t.s("stage"), t.s("kind"), t.s("msg")), ("asks", "rest", "Three options: A, B and C."), "{}", t.at("failure"));
+    assert_eq!(row(&id).s("state"), "idle");
     let none = |t: &Obj| t.arr("reviews").is_empty() && !t.b("pr") && !t.b("checked") && !t.b("checkFails") && t.at("failure").is_null();
     assert!(none(&t), "{t:?}");
     assert_eq!(reviewers(&w), 0);
-    // What its agent was told: a conversation, no change, every stop waits; nothing about a check or finishing work.
+    // What its agent was told: a conversation, no change, how to ask; nothing about a check or finishing work.
     let rules = rules_of(&w, &t);
     assert!(rules.contains("This task is chat only: it is a conversation with the human") && rules.contains("Commit nothing on this branch"), "{rules}");
-    assert!(rules.contains("Every stop of yours waits for the human") && !rules.contains("Your work only counts as done") && !rules.contains("Do not stop until the work is finished") && !rules.contains("research only") && !rules.contains("Do not end with a question"), "{rules}");
-    // Your answer starts its next turn, and that turn's end waits again: still no review, no check.
+    assert!(rules.contains("A finished answer needs no command") && !rules.contains("Your work only counts as done") && !rules.contains("Do not stop until the work is finished") && !rules.contains("research only") && !rules.contains("Do not end with a question"), "{rules}");
+    // Your answer starts its next turn, and that turn's end is a question: still no review, no check.
     sw::actions::talk::tell(&id, "B, I think.", false).unwrap();
     let t = settle(&id);
-    assert_eq!((t.s("stage"), t.s("msg")), ("asks", "Shall I go deeper on its risks"), "{}", t.at("failure"));
+    assert_eq!((t.s("stage"), t.s("kind"), t.s("msg")), ("asks", "question", "Shall I go deeper on its risks?"), "{}", t.at("failure"));
     assert!(none(&t), "{t:?}");
     assert_eq!(reviewers(&w), 0);
     assert_eq!(git(&w.root, &["ls-remote", "origin"]).lines().filter(|l| l.contains("work/")).count(), 0, "nothing pushed");

@@ -1,5 +1,5 @@
 //! Who a task waits for, for herdr's sidebar: the `waiting` token on the task's pane, beside `activity`. `jean`: a real
-//! question or decision of the human's (a conversation's stop too); `coordinator`: what a coordinator may settle;
+//! question or decision of the human's (a conversation's too, never one at rest: chat_rest.rs); `coordinator`: what a coordinator may settle;
 //! `board`: something runs without the agent (what `activity` names); none otherwise. `jean` is also the one test of
 //! "this task waits for the human" for herdr's state labels (flow/sidebar.rs) and the escalation (escalate.rs). Each answer follows the board's own rule on who may act
 //! (finish/coordinator_yes.rs, finish/review_limit.rs, limits/budget.rs, actions/closing.rs). The token's contract, for
@@ -25,9 +25,6 @@ fn yours_or_its() -> &'static str { if setting_text(SETTING, None) == "yes" { CO
 /// Its agent's own `blocked` report is the wait it is in now: an agent's report has `at` (the board's motifs have none),
 /// and the task still shows its words (a later turn's last message replaced them).
 fn own_report(t: &Obj) -> bool { t.at("blocked").b("at") && t.at("blocked").s("msg") == t.s("msg") }
-/// A message that asks something: its last line ends with a question mark (a chat's turn end keeps its last line as the
-/// task's words; an agent's last message is its `said`).
-pub fn asks_in_words(msg: &str) -> bool { msg.trim_end_matches(|c: char| c.is_whitespace() || "*_)»\"'".contains(c)).ends_with('?') }
 
 /// `t`: the task as the board shows it (its own fields, with `state` and `kind`). `activity`: what runs on it without
 /// its agent (flow/sidebar_stage.rs).
@@ -50,7 +47,8 @@ pub fn waits_for(t: &Obj, activity: &str) -> &'static str {
         "asks" if t.at("dropped").is_object() => COORDINATOR,
         "asks" if t.s("kind") == "other" => "",
         "asks" if own_report(t) => JEAN,
-        // A conversation waits for you at each of its stops: its next message is yours (docs/chat.md).
+        // A conversation at rest waits for nobody; one that asks is yours (docs/chat.md).
+        "asks" if crate::chat_rest::at_rest(t) => "",
         "asks" if crate::chat_only::is_chat(t) || t.at("chat").is_object() => JEAN,
         // A failure the board stopped on (a conflict with main its agent could not resolve): to send back.
         "asks" if t.at("failure").is_object() => COORDINATOR,

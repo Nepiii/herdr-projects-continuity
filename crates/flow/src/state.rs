@@ -74,7 +74,7 @@ fn at_rest(t: &Obj, now: i64, out: &dyn Fn(&'static str, &dyn Fn(&mut Show)) -> 
     let w = if crate::flow::ready::pending(t) { FINISHING } else { NO_REPORT };
     // Its turn ended on a question, with no report: it waits for your answer (its last line is the question). As a stop
     // past `board.stuckAfter`, the yes key still finishes it as it is.
-    if w == NO_REPORT && crate::flow::sidebar_waits::asks_in_words(t.s("said")) {
+    if w == NO_REPORT && crate::chat_rest::asks_in_words(t.s("said")) {
         let q = crate::store::tasks::one_line(t.s("said").trim().lines().last().unwrap_or(""), 2048);
         return out("blocked", &|s| { s.kind = Some("question".into()); s.msg = q.clone(); s.stuck = true; });
     }
@@ -115,6 +115,8 @@ pub fn show(t: &Obj, live: &Value, now: i64) -> Show {
         "failed" if crate::limits::usage::of(t).is_some() => { let u = crate::limits::usage::of(t).unwrap(); let mut j = u.json(); j["auto"] = json!(crate::limits::usage_tick::goes_on(&u, now)); return out("error", &|s| s.usage = Some(j.clone())); }
         "failed" => return if t.at("failure").b("auth") { out("blocked", &|s| s.kind = Some("auth".into())) } else { out("error", &|_| {}) },
         "approval" => return out("blocked", &|s| { s.kind = Some("permission".into()); s.review = !t.b("mergeFailed") && !t.b("syncBlocked"); }),
+        "asks" if crate::chat_rest::at_rest(t) => return out("idle", &|s| s.kind = Some(crate::chat_rest::KIND.into())),
+        "asks" if crate::chat_rest::dialog(t) => return out("blocked", &|s| { s.kind = Some("question".into()); s.msg = crate::chat_rest::DIALOG.into(); }),
         "asks" => return out("blocked", &|s| s.kind = Some(if t.b("kind") { t.t("kind") } else { "question".into() })),
         "plan" => return out("blocked", &|s| { s.kind = Some("permission".into()); s.plan = true; }),
         "nosummary" => return out("error", &|s| if s.msg.is_empty() { s.msg = "Stopped without a summary".into(); }),
