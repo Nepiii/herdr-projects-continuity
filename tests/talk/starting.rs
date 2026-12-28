@@ -206,3 +206,52 @@ fn a_message_while_an_approved_plans_build_starts_goes_in_with_it() {
     assert!(task(&id).at("plan").b("built"));
     once_in_order(&given(&w, &id), &["WORD-ONE"]);
 }
+
+/// The board's own pass, as it comes while a program draws its screen, idle.
+fn pass() { sw::housekeeping::housekeeping(&sw::herdr::cli::current_socket(), sw::housekeeping::Force::Yes); }
+
+#[test]
+fn a_pass_of_the_board_while_an_exited_agent_is_started_again_hands_nothing_over_before_that_start() {
+    for (told, resumes) in [(true, false), (true, true), (false, false), (false, true)] {
+        let w = quiet();
+        let id = w.add("Passes");
+        delegate(&id); settle(&id);
+        if resumes { saved(&id); }
+        exits(&w, &id);
+        w.script(json!({ "worker": [{ "status": "working" }] }));
+        if told { say(&id, "WORD-ONE"); } else { finish_line::retry(&id).unwrap(); }
+        let (me, pane) = (id.clone(), task(&id).at("link").t("pane"));
+        during_start(move || { assert!(say(&me, "WORD-TWO").contains("kept")); pass(); sw::hook::on_pane(&sw::herdr::cli::current_socket(), &pane); });
+        settle(&id);
+        for _ in 0..3 { pass(); settle(&id); }
+        let all = given(&w, &id);
+        assert_eq!((starts(&w).len(), prompts(&w, task(&id).at("link").s("pane")).len()), (2, 1), "{told} {resumes}: {all}");
+        once_in_order(&all, if told { &["WORD-ONE", "WORD-TWO"] } else { &["WORD-TWO"] });
+        assert!(resumes || all.contains("role: agent"), "{all}");
+        assert!(sw::store::inbox::pending_text(&id).is_empty());
+    }
+}
+
+#[test]
+fn words_put_back_are_the_ones_that_were_taken_whatever_was_handed_over_since() {
+    use sw::store::inbox::{pending_text, queue_text, take_text, take_words, untake_words};
+    let w = quiet();
+    let id = w.add("Inbox");
+    let q = |x: &str, extra: Value| queue_text(&id, x, extra.as_object().cloned().unwrap()).unwrap();
+    let left = || pending_text(&id).iter().map(|m| m.t("text")).collect::<Vec<_>>();
+    q("one", json!({ "wake": { "reason": "review" } }));
+    let one = take_words(&id).unwrap();
+    q("two", json!({}));
+    let two = take_words(&id).unwrap();
+    q("three", json!({}));
+    untake_words(&id, &one).unwrap(); // "two" was handed over meanwhile
+    assert_eq!(left(), ["one", "three"]);
+    assert_eq!(pending_text(&id)[0].at("wake").s("reason"), "review");
+    take_text(&id).unwrap();
+    // taken in two steps, put back in the other order
+    q("four", json!({})); let four = take_words(&id).unwrap();
+    q("five", json!({})); let five = take_words(&id).unwrap();
+    untake_words(&id, &five).unwrap(); untake_words(&id, &four).unwrap();
+    assert_eq!(left(), ["four", "five"]);
+    assert_eq!(two, ["two"]);
+}

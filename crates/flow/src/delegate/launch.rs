@@ -9,7 +9,7 @@ use crate::json::*;
 use crate::plan;
 use crate::runner::Guard;
 use crate::store::files::dir_of;
-use crate::store::inbox::{queue_text, take_words, untake_text};
+use crate::store::inbox::{queue_text, take_words, untake_words};
 use crate::store::marks::set_token;
 use crate::store::repos::{cwd_of, folder_of};
 use crate::store::settings::lookup::{setting_text, work};
@@ -134,18 +134,16 @@ fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>, settle: b
             let h = t.obj_mut("handled"); h.put("msg", Value::Null); h.put("pos", 0);
         }
     });
-    let n = late.len();
-    let back = || if n > 0 { untake_text(id, n) } else { Ok(()) };
-    let t = match set { Ok(t) => t, Err(e) => { back()?; return Err(e); } };
+    let t = match set { Ok(t) => t, Err(e) => { untake_words(id, &late)?; return Err(e); } };
     if prompt.is_empty() { return Ok("started"); }
-    let prompt = &std::iter::once(prompt.to_string()).chain(late).collect::<Vec<_>>().join("\n\n");
+    let prompt = &std::iter::once(prompt.to_string()).chain(late.iter().cloned()).collect::<Vec<_>>().join("\n\n");
     let mut extra = Obj::new();
     if resume.is_none() { extra.put("first", true); }
     if blocked { queue_text(id, prompt, extra)?; return Ok("queued"); }
     let r = flow::send::deliver(&t, prompt, None, resume.is_none());
     // Its program ended before anything was typed in: the same as one that ended with the text in its box.
     if r.is_err() && resume.is_some() && api.agent_get(&pane).is_ok_and(|a| a.is_none()) { crate::submit::note_ended(id, prompt); return Ok("sent"); }
-    if r.is_err() { back()?; }
+    if r.is_err() { untake_words(id, &late)?; }
     r
 }
 /// Which program works on the task is `worker.agent` as it reads when the agent starts, not when it was queued. Only
