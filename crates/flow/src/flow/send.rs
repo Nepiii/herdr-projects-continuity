@@ -39,7 +39,7 @@ pub fn deliver(t: &Task, text: &str, wake: Option<Value>, first: bool) -> Res<&'
 /// only for kinds without one; kinds with no launch flag for standing rules also get a short form of the rules.
 pub fn prompt_tail(t: &Task) -> String {
     let rules = if has_standing(t.s("agent")) { String::new() } else if crate::chat_only::is_chat(t) {
-        "Rules still apply: this task is chat only, a conversation: change nothing in the repo, never push or merge. Every stop of yours waits for the human's next message.".to_string()
+        format!("Rules still apply: this task is chat only, a conversation: change nothing in the repo, never push or merge. A finished answer rests and nobody is told. For a question you cannot go on without, run: {} report {} --state blocked {} {}.", shim().display(), t.s("id"), motifs::flag(), blocked::FLAGS)
     } else {
         format!("Rules still apply: do the work yourself on your own branch, never push or merge.{}\nWhen your work is finished, run: {1} report {2} --state ready --msg \"<one-line summary>\" and stop (a stop without a report starts nothing); when it ends with nothing for a human to do, run {1} report {2} --state dropped --msg \"<the reason>\" instead. If you cannot continue without the human, run: {1} report {2} --state blocked {3} {4}. {5} {6} For a result you can check yourself, run {1} report {2} --state working --eta <minutes> and end your turn. The board wakes you at that time.",
             if is_research(t) { " This task is research only: change nothing in the repo, and keep your report out of it." } else { "" }, shim().display(), t.s("id"), motifs::flag(), blocked::FLAGS, blocked::INSTRUCTIONS, blocked::RECOMMENDATION_RULE)

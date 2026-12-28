@@ -35,6 +35,7 @@ fn now(t: &Obj) -> String {
     let n = news_of(t);
     if !n.is_empty() { return what_of(t, n); }
     if t.b("archivedAt") { return "archived".into(); }
+    if crate::chat_rest::at_rest(t) { return crate::status_words::words::REST.into(); }
     match t.s("stage") { "working" => "at work", "todo" => "to do", "queued" => "queued", "after" => "waiting for another task", "stopped" => "stopped", "failed" => "at a usage limit", _ => "with the board" }.into()
 }
 /// What was so, in the past.

@@ -1,5 +1,5 @@
 //! A task that waits for the human is `needs you` everywhere the board shows it, herdr included (PRJ-115): its agent's
-//! own question, a turn that ended on a question with no report, a conversation's stop (a chat only task). Its pane
+//! own question, a turn that ended on a question with no report, a conversation's (a chat only task) too, never one at rest. Its pane
 //! gets `waiting=jean` and herdr's status words relabelled `needs you` (idle, done, unknown, blocked: never a shell or
 //! an agent at rest); a wait a coordinator settles, or nobody's, gets neither.
 use crate::common;
@@ -16,17 +16,19 @@ fn labelled(a: &str) -> bool { !a.contains("--clear-state-labels") && ["idle", "
 fn chat(msg: &str) -> Value { json!({ "stage": "asks", "state": "blocked", "kind": "question", "chatOnly": true, "msg": msg, "note": msg }) }
 
 #[test]
-fn a_chat_that_waits_for_jean_is_needs_you_in_herdr_whatever_its_last_line_says() {
+fn a_chat_that_asks_jean_is_needs_you_in_herdr_and_one_at_rest_is_not() {
     let w = world();
     let b = base(&w);
-    for msg in ["La demande est terminée : le résultat est dans le Drive. Tu peux fermer cette session.", "On garde le sable ou les galets ?"] {
-        let t = with(&b, chat(msg));
-        assert_eq!(sw::shown::states::group_of(&sw::shown::states::as_row(&t)), "needs you", "{msg}");
-        assert_eq!(entry_of(&t, "", sw::clock::now()).waiting, "jean", "{msg}");
-        let a = args(&t);
-        assert!(a.contains("--token waiting=jean") && labelled(&a), "{a}");
-        assert!(a.contains("--display-agent asks you"), "{a}");
-    }
+    let t = with(&b, chat("On garde le sable ou les galets ?"));
+    assert_eq!(sw::shown::states::group_of(&sw::shown::states::as_row(&t)), "needs you");
+    assert_eq!(entry_of(&t, "", sw::clock::now()).waiting, "jean");
+    let a = args(&t);
+    assert!(a.contains("--token waiting=jean") && labelled(&a), "{a}");
+    assert!(a.contains("--display-agent asks you"), "{a}");
+    let mut t = with(&b, chat("La demande est terminée. Tu peux fermer cette session."));
+    t.put("state", "idle"); t.put("kind", "rest");
+    let a = args(&t);
+    assert!(a.contains("--display-agent at rest") && !a.contains("waiting=jean") && !labelled(&a), "{a}");
 }
 
 #[test]

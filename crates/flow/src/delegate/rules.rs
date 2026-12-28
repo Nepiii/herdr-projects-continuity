@@ -43,7 +43,7 @@ pub fn rules(t: &Obj) -> String { rules_as(t, hook_usable(t.s("agent"))) }
 pub fn rules_as(t: &Obj, hooked: bool) -> String {
     let guarded = hooked && has_guards(t.s("agent"));
     let research = r::is_research(t);
-    let chat = c::is_chat(t); // a conversation: it changes nothing, and every stop waits for the human (chat_only.rs)
+    let chat = c::is_chat(t); // a conversation: it changes nothing, and a finished answer rests (chat_only.rs)
     let planner = plan::planner(t); // a planner of its own builds nothing: it has the plan's rule, and none about the work
     let w = work(Some(t));
     let check = command_of(w.at("check.command"));

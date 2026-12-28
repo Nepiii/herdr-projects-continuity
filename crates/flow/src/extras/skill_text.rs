@@ -33,7 +33,7 @@ Every command accepts `--json`. Below, `herdr-projects` stands for that path.
   the setting `research.only`: `--research.only true`, or `set research.only true --task <id>` (`--repo <name>`
   for every new task of a repo; `--no-research` on one task says otherwise).
   Add `--chat` when the human plainly asked for a conversation with nothing to build (a consulting session, a
-  discussion): the agent changes nothing, every stop of it waits for the human, and the task ends only when the human
+  discussion): the agent changes nothing, a finished answer rests and tells nobody, and the task ends only when the human
   says so (`finish <id>`, also once stopped). Short for the setting `chat.only`; with `research.only` on too, chat wins.
   Add a task only when the human asked for it: nothing adds tasks by itself.
   A task for GitHub issues of its own repo: add `--merge.closes <n>[,<n>…]`, and the board closes them when its work lands.
@@ -94,7 +94,7 @@ Every command accepts `--json`. Below, `herdr-projects` stands for that path.
 - `herdr-projects reopen <id> [--session <conversation id>]`: when the human asks to reopen a task that is done,
   dropped or archived, run it yourself; never hand them a command to run. Its window opens again with its agent
   resumed in its own last conversation (the same id, its history on screen), in the folder it worked in (made again
-  if it was cleaned up, its `workspace.setup` run there). It is then a chat: every stop waits for the human, nothing is checked, reviewed, pushed or
+  if it was cleaned up, its `workspace.setup` run there). It is then a chat: it rests until the human writes, nothing is checked, reviewed, pushed or
   merged, and `finish <id>` ends it and puts the task back as it was. `--session`: an older conversation of that task,
   by its id (a task delegated again since has a new one); only one the board started for that task is taken. Refused,
   with nothing changed, when that conversation is not on this machine. A task archived before it was through is

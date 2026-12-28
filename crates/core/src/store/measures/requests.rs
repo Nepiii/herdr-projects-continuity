@@ -40,13 +40,13 @@ pub fn live(t: &mut Obj, wait: Option<(&str, &str)>) -> bool {
 fn current(t: &Obj) -> Option<Value> {
     if t.b("archivedAt") || t.b("dropped") || waiting_of(t).is_some() { return None; }
     if let Some((kind, words)) = silent_coordinator_wait(t) {
-        let own = t.s("stage") == "asks" && t.s("kind") != "other";
+        let own = t.s("stage") == "asks" && !["other", crate::chat_rest::KIND].contains(&t.s("kind"));
         let motif = if own { t.at("question").so("motif").unwrap_or_else(|| t.at("blocked").s("motif")) } else { "" };
         return Some(detail(kind, motif, &words));
     }
     if usage_error(t).is_some() { return None; }
     let kind = match t.s("stage") {
-        "asks" if t.s("kind") == "other" => return None,
+        "asks" if t.s("kind") == "other" || crate::chat_rest::at_rest(t) => return None,
         "asks" if t.b("kind") => t.s("kind"),
         "approval" | "plan" | "pick" => "permission",
         "failed" if t.at("failure").b("auth") => "auth",

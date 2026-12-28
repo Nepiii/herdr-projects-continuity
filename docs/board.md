@@ -91,7 +91,7 @@ Tasks stand in six groups, in the order they need you:
 | `waiting on others` | its agent waits for someone who is not you, a client or a colleague ([waiting for someone else](waiting-for-you.md#waiting-for-someone-else)) |
 | `ready to approve` | finished work that passed its review (or had none) and waits for your yes |
 | `working` | an agent or the reviewer is on it |
-| `to do` | nobody has started it |
+| `to do` | nobody has started it, you stopped it, or it is a [conversation at rest](chat.md) (`at rest`) |
 | `done` | finished, newest first |
 
 - **First what waits for you**, then what is being worked on (the agent, the reviewer, the board's check), then to do,

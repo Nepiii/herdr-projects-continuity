@@ -9,10 +9,11 @@ This holds for every task, [research-only](research.md) ones too:
 - however many times in a row the agent asks (an interview of fifteen questions is fifteen waits and no review);
 - whether or not a report or a closing note is already there.
 
-## A chat-only task always waits
+## A chat-only task waits only on a question
 
-A [chat-only task](chat.md) is a conversation. Its agent's stops wait for you unless it has scheduled an ETA reminder.
-Nothing is ever checked, reviewed, pushed or merged for it, and it is done only when you end it (yes on the board,
+A [chat-only task](chat.md) is a conversation. A finished answer puts it [at rest](chat.md#a-finished-answer-rests-a-question-waits-for-you):
+it does not need you and nobody is told. It waits for you when its agent reports `blocked`, or when its last line ends
+with `?`. Nothing is ever checked, reviewed, pushed or merged for it, and it is done only when you end it (yes on the board,
 `herdr-projects finish <id>`).
 
 ## How an agent says it waits, or that it is finished
@@ -176,7 +177,7 @@ Older waits keep their original view. Where a suggestion is available, `Ctrl+Y` 
 
 **A task that has waited for your answer for `needsYou.escalateAfter` (5 minutes unless you set another; `none`: never)
 is told to this machine's coordinator, once per wait**: the top-level Coordinator of the herdr session the task runs in,
-on the Mac and on the VM alike, a [chat-only task](chat.md) included, board open or closed (the keeper's tick). One
+on the Mac and on the VM alike, a question of a [chat-only task](chat.md) included (never one at rest), board open or closed (the keeper's tick). One
 message, under the board's name:
 
 ```
@@ -189,8 +190,8 @@ Every wait due at one look goes in one message, a line each (`Board: 4 tasks hav
 waits from before this version, or from while the keeper was off, cost the coordinator one turn, not one each.
 
 - **Waits for you** is one test, the one that makes it `needs you` in herdr ([herdr's sidebar](sidebar.md#who-it-waits-for-the-waiting-token),
-  `waiting` is `jean`, under needs you): its agent's own `blocked` report, a turn that ended on a question, a
-  conversation's stop, a plan or attempts to pick, a login. What a coordinator settles (a failed check, a dropped
+  `waiting` is `jean`, under needs you): its agent's own `blocked` report, a turn that ended on a question (a
+  conversation's too), a plan or attempts to pick, a login. What a coordinator settles (a failed check, a dropped
   task), a merge's yes (its [task news](task-news.md)) or what waits on someone else is never told this way.
 - **What the coordinator may do** follows `approve.coordinator`. Under `yes` it answers itself, with `board tell <id>
   "<answer>"`, each one its rules let it answer, and says in one line what it answered; a real decision of yours (something

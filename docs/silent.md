@@ -37,7 +37,7 @@ A report of the agent, words sent to it by anyone, or a turn typed in its termin
 - a coordinator, about a task that waits for you or someone else, is queued, after another, or at a usage limit;
 - a session in a turn, or with a helper of its own still at work;
 - a task that waits for you or someone else, or is with the board (check, review, approval, merge);
-- a [chat-only task](chat.md), and a chat with reviewed work: each stop there is yours;
+- a [chat-only task](chat.md), and a chat with reviewed work: the next word there is yours;
 - a task that is queued, after another, stopped, done or archived;
 - one a provider's usage limit stopped, or whose provider is at a limit that has not reset;
 - a coordinator you stopped (but for what was typed in and never taken: news starts it), and an autopilot wake of turning on or of its timer (no event waits in it);

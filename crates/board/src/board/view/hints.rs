@@ -112,6 +112,7 @@ pub fn hints(s: &State, r: Option<&Obj>, who: Option<&Who>) -> (Vec<Hint>, Optio
     let reply = if agent_on { h(K::Talk, None) } else { hk(K::Talk, "talk about this task") };
     let retry = if r.s("stage") == "failed" { h(K::Yes, None) } else { hk(K::Yes, "tell this task's agent to try again") };
     let as_is = hk(K::Yes, "retry as it is");
+    let end_chat = Hint { short: "end the chat".into(), ..hk(K::Yes, "end the chat (it asks first)") };
     // The answer its agent suggests: what that key sends is in the task panel (panel/status.rs).
     let suggested = crate::board::update::suggest::of(r).map(|_| Hint { short: "yes to the suggestion".into(), ..h(K::Suggested, None) });
     let st = |x: &str| r.s("stage") == x;
@@ -136,8 +137,9 @@ pub fn hints(s: &State, r: Option<&Obj>, who: Option<&Who>) -> (Vec<Hint>, Optio
         else if r.s("state") == "error" && can_send_error(r) { vec![Some(fix.clone()), opt(st("failed"), as_is.clone()), Some(reply.clone())] }
         else if st("plan") && r.s("state") == "blocked" { vec![Some(Hint { short: "approve the plan".into(), ..hk(K::Yes, "approve this task's plan") }), Some(hk(K::Talk, "send the plan back with your words")), Some(hk(K::Panel, "read the whole plan"))] }
         else if stuck_finishing(r) { vec![Some(hk(K::Yes, "finish with what its agent said last")), Some(open.clone()), Some(reply.clone())] }
+        else if agent_on && crate::chat_rest::at_rest(r) { vec![Some(reply.clone()), Some(end_chat.clone()), Some(open.clone())] }
         else if agent_on && r.s("state") == "blocked" && r.s("kind") == "permission" { vec![Some(hk(K::Yes, "say yes to this task's agent")), suggested.clone(), Some(reply.clone()), Some(open.clone())] }
-        else if agent_on && r.s("state") == "blocked" && st("asks") && r.s("kind") != "auth" && crate::chat_only::is_chat(r) { vec![suggested.clone(), Some(hk(K::Talk, "answer this task's agent")), Some(Hint { short: "end the chat".into(), ..hk(K::Yes, "end the chat (it asks first)") }), Some(open.clone())] }
+        else if agent_on && r.s("state") == "blocked" && st("asks") && r.s("kind") != "auth" && crate::chat_only::is_chat(r) { vec![suggested.clone(), Some(hk(K::Talk, "answer this task's agent")), Some(end_chat.clone()), Some(open.clone())] }
         else if agent_on && r.s("state") == "blocked" { vec![suggested.clone(), Some(if r.s("kind") == "question" { hk(K::Talk, "answer this task's agent") } else { reply.clone() }), Some(open.clone())] }
         else if let Some((what, _)) = crate::board::update::link::of(r).filter(|_| st("done")) { vec![Some(hk(K::OpenLink, &format!("open its {what}"))), Some(reply.clone()), opt(agent_on, open.clone())] }
         else if agent_on && r.s("state") == "working" { vec![Some(open.clone()), Some(reply.clone()), Some(stop.clone())] }

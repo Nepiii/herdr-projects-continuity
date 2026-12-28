@@ -15,25 +15,40 @@ herdr-projects add "Talk the pricing model through" --chat
 - Talk, read, look things up, answer. It may write notes or a report into the task's own folder among the board's
   reports (`~/.herdr-projects/reports/<repo>/<number>/`) when that helps. It never has to.
 - Work that should follow from the conversation it suggests in words, in its answer. It adds no task for it.
-- Every stop of its own waits for you. It needs the report command only for a permission or a login, never to say
-  that it waits.
+- A finished answer needs no command: the conversation rests and nobody is told. An optional offer ("if you have more,
+  send it") is no question.
+- A question it cannot go on without, a permission or a login it declares, each time, with
+  `report --state blocked` ([waiting for you](waiting-for-you.md)).
 
-## Every turn end waits for you
+## A finished answer rests, a question waits for you
 
-When its agent stops, the task waits for your next message ([waiting for you](waiting-for-you.md)). Its row says the last
-line the agent wrote, with the question mark of a task that asks you something.
+When its agent stops, the conversation is **at rest**: it stays open, its row says `at rest` on its State line and the
+last line the agent wrote, and it stands with the tasks to do (`○`), never folded away with them. Nobody is told: it is
+not under **needs you**, the coordinator hears nothing of it, then or later, `board.notify` stays silent and no
+`needs-you` automation starts. `herdr-projects list` says `idle rest`, and
+`details` has the kind `rest`.
+
+It **waits for you**, and is told as any task that does, when:
+
+- its agent declared it: `report --state blocked` (a question, a permission, a login);
+- the last line it wrote ends with `?`, the same test as for [any task that stops on a question](waiting-for-you.md#a-stop-with-no-report);
+- it shows a dialog of its own, also one that opens while the chat is at rest (`Its agent shows a dialog: open it and
+  answer`; at rest again once it is gone), lost its login, was cut off or reached a limit.
+
+In doubt, it rests. A chat that an older version of the board kept as a question, with none of these, is at rest as soon
+as the new version reads it; its agent is not started again.
 
 - **Nothing follows a stop**: no check, no review (whatever `reviewer.*` and `review.*` say), no push, no pull request,
   no merge, no "done".
-- Reply from the board, or type in the agent's own terminal: its next turn starts, and its end waits again.
+- Reply from the board, or type in the agent's own terminal: its next turn starts, and its end rests or waits again.
 - The board's pushes towards finishing do not apply: the agent is never told to finish, sent back or reviewed.
 - Its limits (`limit.time`, `limit.tokens`) still apply as for any task ([limits](limits.md)).
-- A report it saved has its link in the task panel while the task waits.
+- A report it saved has its link in the task panel meanwhile.
 
 ## It ends when you say
 
-- On the board and on the web Board: **yes** (`Ctrl+L`, `end the chat (it asks first)`), while the task waits for
-  your answer: the board asks `End the chat with …?` first, and only `y` ends it.
+- On the board and on the web Board: **yes** (`Ctrl+L`, `end the chat (it asks first)`), while the task rests or
+  waits for your answer: the board asks `End the chat with …?` first, and only `y` ends it.
 - On the command line: `herdr-projects finish <id>`, also once you stopped it (`stop`).
 
 The task is then **done**, with the agent's last message as its summary, or `Chat ended. Report: <link>` when it wrote a
@@ -67,7 +82,7 @@ setting is, nearest answer first: **the task → your entry for that repo → yo
 ## Chat only and research only together
 
 **Chat wins.** A task with both is chat only: it is research that never finishes by itself. Its agent gets the chat's
-rules, its turn ends wait for you, and its row says `[chat]`, not `[research]`.
+rules, its finished answers rest, and its row says `[chat]`, not `[research]`.
 
 ## On the board
 

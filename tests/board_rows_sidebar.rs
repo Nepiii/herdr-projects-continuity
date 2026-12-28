@@ -213,8 +213,9 @@ fn every_wait_says_whether_it_is_jeans_the_coordinators_the_boards_or_nobodys() 
         (json!({ "stage": "checking", "state": "working" }), "board"),
         (json!({ "stage": "reviewing", "state": "working", "reviewRound": 1 }), "board"),
         (json!({ "stage": "merging", "state": "working" }), "board"),
-        // a conversation's stop is yours, whatever its last line says (PRJ-115)
-        (json!({ "stage": "asks", "state": "blocked", "kind": "question", "chatOnly": true, "msg": "Le tableau est à jour.", "note": "Le tableau est à jour." }), "jean"),
+        // a conversation that ended on a question is yours; one at rest is nobody's
+        (json!({ "stage": "asks", "state": "blocked", "kind": "question", "chatOnly": true, "msg": "On archive ?", "note": "On archive ?" }), "jean"),
+        (json!({ "stage": "asks", "state": "idle", "kind": "rest", "chatOnly": true, "msg": "Le tableau est à jour.", "note": "Le tableau est à jour." }), ""),
         // nobody: at work, waiting on others, archived
         (json!({ "stage": "working", "state": "working", "note": "Reading" }), ""),
         (json!({ "stage": "asks", "state": "blocked", "kind": "other", "msg": "Waits for the client", "blocked": { "at": 5, "kind": "other", "msg": "Waits for the client" } }), ""),
@@ -224,17 +225,12 @@ fn every_wait_says_whether_it_is_jeans_the_coordinators_the_boards_or_nobodys() 
 }
 
 #[test]
-fn a_conversation_waits_for_jean_at_every_stop_whatever_its_last_line_says() {
+fn a_conversation_waits_for_jean_on_a_question_and_for_nobody_at_rest() {
     let w = world();
     let b = waiting_base(&w);
-    let chat = |msg: &str| json!({ "stage": "asks", "state": "blocked", "kind": "question", "chatOnly": true, "msg": msg, "note": msg });
-    assert_eq!(waiting(&with(&b, chat("On garde le sable ou les galets ?"))), "jean");
-    assert_eq!(waiting(&with(&b, chat("J'ai fini la relecture, rien à signaler."))), "jean");
-    // Its agent asked once, you answered in its terminal, and its turn ended with information: still a stop of yours.
-    let mut t = with(&b, reported("question", json!("client"), "Sand or pebbles?"));
-    t.put("chatOnly", true);
-    t.put("msg", "Done: sand it is.");
-    assert_eq!(waiting(&t), "jean");
+    let chat = |kind: &str, state: &str, msg: &str| json!({ "stage": "asks", "state": state, "kind": kind, "chatOnly": true, "msg": msg, "note": msg });
+    assert_eq!(waiting(&with(&b, chat("question", "blocked", "On garde le sable ou les galets ?"))), "jean");
+    assert_eq!(waiting(&with(&b, chat("rest", "idle", "J'ai fini la relecture, rien à signaler."))), "");
 }
 
 #[test]
