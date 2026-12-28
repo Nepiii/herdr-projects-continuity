@@ -51,6 +51,27 @@ fn a_check_proves_nothing_where_main_was_not_taken_in_or_the_files_are_not_the_c
 }
 
 #[test]
+fn a_clean_up_put_off_and_tried_again_keeps_the_words_of_the_skipped_check_on_the_task_s_line() {
+    let w = world_of(json!({ "check.command": GREEN }), false);
+    let id = to_approval(&w, "Work");
+    let at = |s: String| { sw::store::tasks::patch(&id, |t| t.obj_mut("link").put("socket", s.clone())).unwrap(); };
+    at(w.base.join("gone.sock").display().to_string()); // its herdr session is down: nothing is cleaned up yet
+    let mut args = merge_keeping(&id)[0].1.clone();
+    args.extend([git(&w.root, &["rev-parse", &format!("{}^{{tree}}", args[0])]), args[2].clone(), GREEN.to_string()]);
+    assert!(task(&id).at("tidy").b("msg"), "put off: {}", task(&id).s("msg"));
+    main_check_job(&id, &args);
+    assert!(skipped(&task(&id)));
+    sw::land::cleanup_job(&id, "always");
+    let t = task(&id);
+    assert!(skipped(&t) && t.s("msg").contains("Kept: "), "put off again: {}", t.s("msg"));
+    at(w.socket.clone());
+    sw::land::cleanup_job(&id, "always");
+    let t = task(&id);
+    assert!(t.b("cleaned") && skipped(&t), "{}", t.s("msg"));
+    assert_eq!(t.s("msg").matches("check on main skipped").count(), 1, "{}", t.s("msg"));
+}
+
+#[test]
 fn what_a_check_proved_is_never_taken_from_a_file_an_agent_can_write() {
     let w = world_of(json!({ "check.command": GREEN }), false);
     let (id, good) = made(&w, "squash");

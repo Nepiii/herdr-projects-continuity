@@ -227,6 +227,9 @@ pub fn tidy(id: &str, delete_branch: &str) {
     let _ = update_wait(id, 10000, |t| {
         if !same(t) { return Ok(Change::Keep); }
         let msg = prev.as_ref().filter(|p| p.has("msg")).map(|p| p.t("msg")).unwrap_or_else(|| t.t("msg"));
+        // Kept from before the check on main was skipped: its line says so all the same (main_check.rs).
+        let skipped = super::main_check::skipped(t);
+        let msg = if msg.contains(skipped) { msg } else { format!("{}{skipped}", msg.trim_end_matches('.')) };
         // In use: tried again by the housekeeping pass, and after a turn of the agent only once it has been quiet a while.
         // What kept it in use, every thing, is kept with it for `details`.
         let quiet_from = if kept.turn { now() } else { prev.as_ref().map(|p| p.i("quietFrom")).unwrap_or(0) };
