@@ -110,8 +110,8 @@ fn a_reviewer_left_over_from_before_a_restart_is_closed_its_tab_or_from_before_r
     sw::finish::review::close_reviewer(&id);
     assert!(api.pane_get(&split).is_none()); assert!(api.pane_get(t.at("link").s("pane")).is_some()); assert_eq!(tabs_of(&w, &t), vec!["Agent"]);
     // a space that is gone, or a herdr that opens no tab: said, not a pane somewhere else
-    let e = sw::flow::tabs::open_reviewer_tab(&api, &obj(json!({ "link": { "pane": "w9:p1" } })), 1, "", "", &[], None).err().unwrap().msg;
-    assert!(e.contains("space is gone"), "{e}");
+    let e = sw::flow::tabs::open_reviewer_tab(&api, &obj(json!({ "link": { "pane": "w9:p1" }, "worktree": "/nowhere/w" })), 1, "", "", &[], None).err().unwrap().msg;
+    assert_eq!(e, "the task's space is closed, and herdr could not open it again: its worktree /nowhere/w is gone");
     w.patch(|s| s["tabFails"] = json!(true));
     let e = sw::flow::tabs::open_reviewer_tab(&api, &t, 1, "", "", &[], None).err().unwrap().msg;
     assert!(e.contains("timed out"), "{e}"); assert_eq!(tabs_of(&w, &t), vec!["Agent"]);

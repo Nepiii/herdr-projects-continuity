@@ -76,7 +76,7 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
     let brief = format!("{}\n\n{body}{}", task_line_as(&t, "reviewer", round), if who.instructions.is_empty() { String::new() } else { format!("\n\n{}", start::own_words(&who.instructions)) });
     let head = if to_land { change.map(|c| c.t("head")).unwrap_or_default() } else { String::new() };
     let brief = if refused.is_empty() { brief } else { format!("{brief}\n\nThe verdict of this review was refused, and it starts over: {refused}.") };
-    let mut pane_tab: Option<(String, String)> = None;
+    let mut opened: Option<Value> = None; // its tab, as link.reviewer keeps it
     let (mut error, mut review, mut auth, mut cut, mut ended): (String, Option<Obj>, bool, Option<Cut>, bool) = (String::new(), None, false, None, false);
     let mut turned_down = false;
     let run = (|| -> Res<()> {
@@ -86,14 +86,15 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
         let label = if risk.is_some() { Some(flow::tabs::RISK_TAB) } else if qa { Some(flow::tabs::QA_TAB) } else if plan.is_some() { Some(flow::tabs::PLAN_REVIEW_TAB) } else { None };
         let made = flow::tabs::open_reviewer_tab(&api, &t, round, if other { &rkind } else { "" }, &folder.display().to_string(), &crate::temp::task_env(&t), label)?;
         let pane = made.pane.clone();
-        pane_tab = Some((made.pane.clone(), made.tab.clone()));
+        let mine = json!({ "pane": made.pane, "tab": made.tab, "terminal": made.terminal, "space": made.space, "kind": rkind, "qa": qa });
+        opened = Some(mine.clone());
         let taken: Vec<String> = api.agents().unwrap_or_default().iter().map(|a| a.t("name")).filter(|n| !n.is_empty()).collect();
         let base = if t.at("link").b("agent") { t.at("link").t("agent") } else { format!("sw-task-{}", t.t("n")) };
         let mut name: String = format!("{base}-{}", if risk.is_some() { "k" } else if qa { "q" } else { "r" }).chars().take(32).collect();
         if taken.contains(&name) { name = format!("{}-{:04}", name.chars().take(27).collect::<String>(), now() % 10000); }
         let started_at = now(); // a turn-end report older than this is from a try of this review that was cut off
         let x = launch_extras(&t, "reviewer", &rkind, round, "", None)?;
-        t = g.set(|t| { t.obj_mut("link").put("reviewer", json!({ "pane": pane, "tab": made.tab, "terminal": made.terminal, "agent": name, "kind": rkind, "qa": qa })); t.put("reviewSession", x.session.clone().map(Value::String).unwrap_or(Value::Null)); })?;
+        t = g.set(|t| { let l = t.obj_mut("link"); l.put("reviewer", mine); l.obj_mut("reviewer").put("agent", name.clone()); t.put("reviewSession", x.session.clone().map(Value::String).unwrap_or(Value::Null)); })?;
         flow::sidebar::tell_sidebar(&t); // the reviewer's pane has its entry in herdr's sidebar from the start
         let opts = |hook: Vec<String>| start::StartOpts { model: rmodel.clone(), effort: reffort.clone(), fast: Some(who.fast), access: who.access.clone(), session: x.session.clone().unwrap_or_default(), extra: hook, folder: folder.clone(), ..Default::default() };
         let start_with = |hook: Vec<String>| -> Res<()> {
@@ -199,17 +200,19 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
         Ok(())
     })();
     if let Err(e) = run {
-        if is_aborted(&e) { if let Some((p, tb)) = &pane_tab { flow::tabs::close_reviewer_tab(&api, &json!({ "tab": tb, "pane": p })); } return Ok(given_up(id, &e.msg)); }
+        if is_aborted(&e) { if let Some(o) = &opened { flow::tabs::close_reviewer_tab(&api, id, o); } return Ok(given_up(id, &e.msg)); }
         error = crate::text::squash(&e.msg).chars().take(400).collect();
     }
     // No verdict: what is on its screen says what stopped it (a dialog herdr did not see as one), read before its tab closes.
-    let screen = match (&pane_tab, &review, &cut) { (Some((p, _)), None, None) => last_screen(&api, p), _ => String::new() };
+    let screen = match (&opened, &review, &cut) { (Some(o), None, None) => last_screen(&api, o.s("pane")), _ => String::new() };
     if review.is_none() { crate::store::runner_log::note(id, &format!("review ended with no verdict: {}", if error.is_empty() { "no valid verdict" } else { &error })); }
     // Put back anything the reviewer changed: what you approve is exactly what the agent committed. Not while you chat
     // with the agent: what changed may be its (flow/chat.rs), and the end of its turn decides.
     if to_land && !get(id).map(|c| crate::flow::chat::during(&c)).unwrap_or(false) && (flow::git::head_of(&folder) != head || !flow::git::dirty(&folder).is_empty()) { if git_out(&folder, &["reset", "--hard", &head]).is_ok() { let _ = git_out(&folder, &["clean", "-fd"]); } }
     crate::limits::spent::count(id, "reviewer", 10000); // its tokens are the task's, read while the task still names its conversation
-    close_reviewer(id);
+    // Its agent woken meanwhile, the task no longer names its reviewer: that one's tab goes all the same.
+    let named = |o: &&Value| get(id).is_some_and(|c| c.at("link").at("reviewer").s("pane") == o.s("pane"));
+    match opened.as_ref().filter(|o| !named(o)) { Some(o) => flow::tabs::close_reviewer_tab(&api, id, o), None => close_reviewer(id) }
     if get(id).map(|c| c.s("stage") == "reviewneeds").unwrap_or(false) { if let Err(e) = g.set(|t| { t.put("stage", "reviewing"); t.put("msg", "Review complete"); }) { if is_aborted(&e) { return Ok(given_up(id, &e.msg)); } } }
     if review.is_none() && cut.is_some() {
         if let Some(c) = &cut { crate::limits::quota_told::measure(id, &rkind, &c.error, now()); }

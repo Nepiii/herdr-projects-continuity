@@ -44,6 +44,18 @@ be sent again once the cause is fixed.
 
 Approving its merge needs no agent: the merge runs, and the done task is cleaned up as usual.
 
+## A review while it sleeps
+
+An approved task may be reviewed again before it merges: main moved, and the branch was brought up to date. The review,
+the fidelity QA and the [risk review](risk-review.md) need no agent either. For each, the board opens a space on the
+task's worktree, with the reviewer in a tab of its own, and closes that space again after it. The agent sleeps on, and
+its row still says since when.
+
+- The same is done for a task whose space was closed by hand, or is gone after herdr restarted.
+- An agent woken meanwhile takes that space as its own: only the reviewer's tab closes. A space in which something of
+  yours runs stays open too, until the task's clean-up.
+- When herdr cannot open the space, the review fails with herdr's own reason.
+
 ## Why 60 minutes
 
 The provider's prompt cache keeps a conversation for about an hour. After that, the next turn reads the whole

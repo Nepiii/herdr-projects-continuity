@@ -224,7 +224,7 @@ pub(crate) fn stop_as(id: &str, yours: bool) -> Res<(Task, Ended)> {
         for c in attempts_of(&cur) { if ["works", "needs", "waits"].contains(&standing_of(&c, n)) { if let Ok((_, e)) = stop_as(c.s("id"), yours) { ended.add(e); } } }
         let t = update(&cid, |t| { t.put("stage", "stopped"); t.put("limiting", !yours); t.put("stoppedAt", now()); t.put("msg", ""); t.put("comparing", Value::Null); t.put("watch", Value::Null); Ok(Change::Write) })?;
         crate::runner::stop_runner(&t);
-        if t.at("link").at("reviewer").b("pane") { flow::tabs::close_reviewer_tab(&flow::task::h(&t), t.at("link").at("reviewer")); }
+        if t.at("link").at("reviewer").b("pane") { flow::tabs::close_reviewer_tab(&flow::task::h(&t), &cid, t.at("link").at("reviewer")); }
         return Ok((get(&cid).unwrap_or(t), ended));
     }
     if !flow::task::is_agent_task(&cur) || ["queued", "after"].contains(&cur.s("stage")) {
@@ -252,7 +252,7 @@ pub(crate) fn stop_as(id: &str, yours: bool) -> Res<(Task, Ended)> {
     if crate::plan::open(&t) && t.at("plan").b("locked") { crate::plan::lock::set_locked(&cid, false); } // stopped in its plan step: writable again until it starts once more
     if let Some(a) = &a { if ["working", "blocked", "unknown"].contains(&a.s("agent_status")) { let _ = flow::task::h(&t).agent_keys(t.at("link").s("pane"), &[interrupt_key(t.s("agent"))]); } }
     let ended = if live { end_launched(&t, a.as_ref().map(|a| a.s("agent"))) } else { Ended::default() };
-    if t.at("link").at("reviewer").b("pane") { flow::tabs::close_reviewer_tab(&flow::task::h(&t), t.at("link").at("reviewer")); }
+    if t.at("link").at("reviewer").b("pane") { flow::tabs::close_reviewer_tab(&flow::task::h(&t), &cid, t.at("link").at("reviewer")); }
     flow::sidebar::tell_sidebar(&t);
     Ok((get(&cid).unwrap_or(t), ended))
 }

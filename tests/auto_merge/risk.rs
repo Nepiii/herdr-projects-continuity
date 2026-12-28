@@ -9,6 +9,8 @@ use sw::json::*;
 
 /// A coordinator's yes, under `approve.coordinator yes`.
 mod coordinator;
+/// Its space closed (its agent asleep): the reviews run all the same, and one with no verdict is asked again.
+mod asleep;
 /// verify's output of an earlier commit.
 mod earlier;
 /// The risk review, at a high effort, before a yes.

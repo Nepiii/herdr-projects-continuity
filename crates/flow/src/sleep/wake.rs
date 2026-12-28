@@ -8,6 +8,7 @@ use crate::delegate::jobs::{link_pane, root_pane};
 use crate::delegate::start_agent_as;
 use crate::err::Res;
 use crate::flow;
+use crate::herdr::cli::HRes;
 use crate::herdr::Herdr;
 use crate::json::*;
 use crate::runner::Guard;
@@ -19,14 +20,18 @@ use std::path::Path;
 /// The fields of the turn about to come, put back once its program is started again.
 const KEPT: [&str; 6] = ["stage", "armedAt", "expectedWake", "turnOpen", "turnBy", "msg"];
 
+/// Its space opened again on its worktree, as herdr answers it; the task is not changed.
+pub fn open_space(api: &Herdr, t: &Obj) -> HRes<Value> {
+    let root = folder_of(t.s("id"));
+    let (wt, label) = (t.s("worktree"), flow::sidebar::space_label(t));
+    if !wt.is_empty() && Path::new(wt).exists() { return flow::spaces::opening_worktree(api, &root, || api.worktree_open(&root.display().to_string(), wt, &label)); }
+    api.workspace_create(&cwd_of(t).display().to_string(), &label, &board_env())
+}
 /// Open its space again, its pane the task's own (it no longer sleeps): the space's root pane and the task.
 pub fn reopen_space(id: &str) -> Res<(Herdr, Value, Task)> {
     let t = find(id)?;
     let api = flow::task::h(&t);
-    let root = folder_of(t.s("id"));
-    let wt = t.s("worktree");
-    let res = if !wt.is_empty() && Path::new(wt).exists() { flow::spaces::opening_worktree(&api, &root, || api.worktree_open(&root.display().to_string(), wt, &flow::sidebar::space_label(&t)))? }
-        else { api.workspace_create(&cwd_of(&t).display().to_string(), &flow::sidebar::space_label(&t), &board_env())? };
+    let res = open_space(&api, &t)?;
     let p = flow::pane_owner::free_pane(&api, &t, root_pane(&api, &res)?)?;
     let t = update_wait(t.s("id"), 10000, |c| { link_pane(c, &p, "", true); Ok(Change::Write) })?;
     flow::tabs::name_agent_tab(&api, p.s("tab_id"), Some(&t));

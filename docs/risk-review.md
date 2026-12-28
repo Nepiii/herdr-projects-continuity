@@ -8,7 +8,8 @@ client.
 
 When a risky task has passed its review (and the [fidelity QA](qa.md)) and is about to wait for its yes, the board starts
 one more pass of the reviewer's program: the risk review. It looks at the criteria that made the task risky, and only
-at them, at the effort `reviewer.riskEffort` (`high` by default). It gets a tab of its own (`Risk review`).
+at them, at the effort `reviewer.riskEffort` (`high` by default). It gets a tab of its own (`Risk review`). The task's agent is not needed: with its space closed (its agent [asleep](sleep.md#a-review-while-it-sleeps),
+or the space closed by hand), the board opens one for the review alone.
 
 - An ordinary task has no risk review: its review keeps `reviewer.effort` (`default`), and nothing slows it down.
 - The main review of a risky task keeps `reviewer.effort` too: only the risk pass runs at the higher effort.
@@ -17,11 +18,25 @@ at them, at the effort `reviewer.riskEffort` (`high` by default). It gets a tab 
 ## Its verdict
 
 Kept on the task as `riskReview`, for one commit: `head`, `meets`, `text`, `findings`, `effort` (the level it really ran
-at), `by` (its program). A verdict that could not be had keeps `error` instead. A new commit is judged again.
+at), `by` (its program). A verdict that could not be had keeps `error` instead. A new commit is judged again; on the same commit, a verdict
+given is never made again.
 
 - `herdr-projects details <id>` shows it as `riskReview`, beside `risk`.
 - The approval message, and what `board.notify` and the coordinator are told, say it in one line: « Revue du risque
   (effort high, codex) : risques maîtrisés. … », or « risques NON maîtrisés », or « pas faite sur ce commit ».
+
+## No verdict
+
+A risk review that ends with an error (its space could not be opened, its reviewer stopped, it ran out of time) judged
+nothing. An error never counts as a yes: a coordinator's is refused as with no review at all.
+
+- The board asks it once more by itself. One whose reviewer it had already started again (it ended with no verdict,
+  its verdict was refused, its provider cut it off) is not started another time for that.
+- After that it is asked again each time the task comes back to its yes, also on the same commit: with nothing changed,
+  only the risk review runs, not the check nor the ordinary review.
+- The approval message and the refusal give the error itself and the command that has it run again:
+  `herdr-projects tell <id> "Nothing to change: finish again."`. Jean's own yes needs none.
+- It is not asked while a failure of GitHub's checks holds the task, nor at the task's limit of tokens.
 
 ## Jean's own points
 
@@ -61,8 +76,9 @@ from before the categories). One of his categories with no proof is not his.
   review ran on the commit that was reviewed, at `high` at least (`high`, `xhigh`, `max` or `ultra`), and either passed
   (`meets`) or found no point of Jean's. In that second case it takes `approve <id> --anyway --why "<reason>"`, with
   GitHub's checks not failed; the reason is kept with the yes (`coordinatorApprovals`) and told to `board.notify`. The
-  refusal says why and what to do: the risk review runs again when the task comes back to its yes after more work
-  (the board's `tell` command); otherwise the coordinator asks Jean.
+  refusal says why and what to do: with no verdict, the command that has the risk review run again on the same commit
+  ([no verdict](#no-verdict)); below `high`, raise `reviewer.riskEffort` and send more work, as a new commit is judged
+  again; otherwise the coordinator asks Jean.
 
 A coordinator's own effort is set for its whole conversation (`coordinator.effort`), so it does not judge the risk
 itself: it reads the verdict of the pass that did, at the effort that pass names.
