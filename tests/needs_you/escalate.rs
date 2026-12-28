@@ -62,17 +62,19 @@ fn under_approve_coordinator_yes_the_coordinator_is_told_to_answer_it_itself_and
 }
 
 #[test]
-fn a_chat_that_waits_is_told_too_and_the_keeper_tells_it_with_the_board_closed() {
+fn a_chat_that_asks_is_told_too_never_one_at_rest_and_the_keeper_tells_it_with_the_board_closed() {
     let w = pilot_world();
     let id = w.add("Mac request · 20261127-veille");
-    sw::store::tasks::set(&id, json!({ "stage": "asks", "kind": "question", "chatOnly": true, "msg": "La demande est terminée. Tu peux fermer cette session." })).unwrap();
+    sw::store::tasks::set(&id, json!({ "stage": "asks", "kind": "question", "chatRun": true, "msg": "La demande est terminée. Je ferme la session ?" })).unwrap();
+    let ended = w.add("Mac request · ended");
+    sw::store::tasks::set(&ended, json!({ "stage": "asks", "kind": "question", "chatRun": true, "msg": "La demande est terminée. Tu peux fermer cette session." })).unwrap();
     minutes(6);
     // The keeper's tick, no board open.
     sw::keeper::tick_once(&w.socket, false);
     tick(&w);
     let said = told(&w);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].contains("« La demande est terminée. Tu peux fermer cette session. »"), "{}", said[0]);
+    assert!(said[0].contains("« La demande est terminée. Je ferme la session ? »") && !said[0].contains("Tu peux fermer"), "{}", said[0]);
 }
 
 #[test]
@@ -106,7 +108,7 @@ fn many_old_waits_come_as_one_message_and_the_humans_last_words_stay_theirs() {
     sw::coordinator::requests::send(&w.root, "hello", false, "", top(&w)).unwrap();
     tick(&w); end_turn(&w, &top(&w)); tick(&w);
     // Old conversations that ended long before this version, and one question.
-    let ids: Vec<String> = (1..=4).map(|n| { let id = w.add(&format!("Mac request {n}")); sw::store::tasks::set(&id, json!({ "stage": "asks", "kind": "question", "chatOnly": true, "msg": format!("Request {n} is done.") })).unwrap(); id }).collect();
+    let ids: Vec<String> = (1..=4).map(|n| { let id = w.add(&format!("Mac request {n}")); sw::store::tasks::set(&id, json!({ "stage": "asks", "kind": "question", "chatRun": true, "msg": format!("Request {n} is done. Another one?") })).unwrap(); id }).collect();
     minutes(60 * 24 * 10);
     pass(&w);
     let said = told(&w);
@@ -122,10 +124,10 @@ fn a_chat_answered_that_stops_again_is_a_new_wait_and_a_told_wait_stands_first_i
     let w = pilot_world();
     let older = w.add("Older question");
     let chat = w.add("Mac request · veille");
-    let stop = |msg: &str| sw::store::tasks::set(&chat, json!({ "stage": "asks", "kind": "question", "chatOnly": true, "msg": msg })).unwrap();
+    let stop = |msg: &str| sw::store::tasks::set(&chat, json!({ "stage": "asks", "kind": "question", "chatRun": true, "msg": msg })).unwrap();
     // Where each row stands in the list (its row, not the panel beside it, which names the selected task too).
     let order = |w: &World| { let mut b = common::board::open(&w.root, 40); b.load(); let lines = b.screen(140); let at = |what: &str| lines.iter().position(|l| l.split('│').next().unwrap_or("").contains(what)).unwrap_or(usize::MAX); (at("Mac request"), at("Older question"), lines.join("\n")) };
-    stop("La demande est terminée.");
+    stop("La demande est terminée. Autre chose ?");
     minutes(3);
     asks(&older, "Which colour?", "");
     // The chat has waited 6m, the question 3m: only the chat is told, and it stands first in needs you.

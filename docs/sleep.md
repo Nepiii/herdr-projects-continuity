@@ -8,7 +8,7 @@ memory all the same (about 400 MB for `claude`), and with twenty agents on one m
 A task's agent sleeps when all of this holds:
 
 - The task waits: its agent asked you something or reported a wait of any kind (`report --state blocked`, `--kind
-  other` included), a chat-only task waits for your next message, or it waits for your yes to merge its work or to
+  other` included), a chat-only task is at rest or waits for your answer, or it waits for your yes to merge its work or to
   its plan. (A plan written by another program, in a tab of its own beside the agent, keeps both awake.)
 - Its agent has been at rest (Herdr says idle or done, and nothing changed in its terminal) for `agents.sleepAfter`,
   60 minutes unless you set it. `none` turns sleeping off.

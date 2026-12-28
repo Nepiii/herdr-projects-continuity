@@ -1,5 +1,5 @@
-//! A chat-only task at the end of its agent's turn, and at its end (chat_only.rs in sw-core). Every turn end waits for
-//! the human: no check, no review, no push, no pull request, no merge. It ends only when the human says so (yes on the
+//! A chat-only task at the end of its agent's turn, and at its end (chat_only.rs in sw-core). A finished
+//! answer rests, a question waits for the human (chat_rest.rs in sw-core), and nothing else follows: no check, no review, no push, no pull request, no merge. It ends only when the human says so (yes on the
 //! board, `finish`): done, with the agent's last message (or its report) as its summary. A change its agent made in the
 //! repo anyway is never merged, and the line says so. A finished task reopened as a chat is put back as it stood, and
 //! one archived before it was through goes back to where it stood, in the archive.
@@ -16,15 +16,15 @@ use crate::store::repos::{cwd_of, is_repo};
 use crate::store::tasks::one_line;
 use std::path::Path;
 
-/// The turn ended: a chat-only task waits for the human's next message, its agent's last words on its row. False for
-/// any other task.
-pub fn turn_waits(g: &mut Guard, said: &str) -> Res<bool> {
+/// The turn ended: a chat-only task rests, or waits for the answer to the question it ended on, its agent's last words
+/// on its row. False for any other task.
+pub fn turn_over(g: &mut Guard, said: &str) -> Res<bool> {
     let t = g.check()?;
     if !is_chat(&t) { return Ok(false); }
     let report = keep_report(&t, || crate::review_page::artifact_base(t.s("id")));
     let last = said.lines().map(str::trim).filter(|l| !l.is_empty()).last().unwrap_or("").to_string();
     let w = g.set(|t| {
-        t.put("stage", "asks"); t.put("kind", "question"); t.put("msg", if last.is_empty() { "Your turn".to_string() } else { one_line(&last, 2048) });
+        crate::chat_rest::turn_over(t, said); t.put("msg", if last.is_empty() { "Your turn".to_string() } else { one_line(&last, 2048) });
         t.put("mergeIntent", Value::Null); t.put("failure", Value::Null);
         if let Some(r) = &report { t.put("report", r.clone()); }
     })?;

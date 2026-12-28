@@ -38,6 +38,14 @@ pub fn finish_job(id: &str, force: bool) {
 }
 const IGNORES: [&str; 6] = ["todo", "progress", "done", "queued", "starting", "setup"];
 fn newer(turn: Option<&Turn>, t: &Task) -> bool { turn.map(|x| x.pos > t.at("handled").i("pos")).unwrap_or(false) }
+/// Its screen says that its program lost its login: the next agent takes over, or the task needs one. False: it does not.
+fn login_lost(id: &str, g: &mut Guard, screen: &str) -> Res<bool> {
+    if !is_auth_failure(screen) { return Ok(false); }
+    if hand_over(id, g, "logged out", "")? { return Ok(true); }
+    let mut f = failure("agent", "Needs a login", screen, ""); f.put("auth", true); f.put("msg", "Needs a login"); f.del("next");
+    fail(g, f, FailHow::default())?;
+    Ok(true)
+}
 /// What the status hook does when the human's turn ended without it seeing the start: the old approval, review and
 /// counters no longer describe the work.
 fn human_turn(t: &mut Task) {
@@ -236,19 +244,19 @@ fn finish_steps(id: &str, g: &mut Guard, mut t: Task, ev: Option<Value>, _force:
     // The task's tokens, counted now that the turn has ended: at its limit it stops here, with this turn's work kept.
     if let Some((limit, used)) = tokens_over(id, "agent") { stop_at(id, "tokens", &limit, used, StopHow::default()); return Ok(()); }
     if t.b("etaWake") && !ready { return Ok(()); } // the agent asked to be woken instead of ending the work
-    if super::chat_only::turn_waits(g, &said)? { return Ok(()); } // a chat-only task: every turn end waits for you
+    // Its words on its screen, not its frames. A login it lost, said there, is told at once.
+    let words = || last_lines(&crate::agents::screen_text::agent_words(&read_screen(&api, &pane, a.as_ref().map(|a| a.s("agent_status")), 60)), 12);
+    // A chat whose turn left nothing to read may have lost its login: told, never a rest.
+    if crate::chat_only::is_chat(&t) && fresh_note.is_none() && !newer(turn.as_ref(), &t) && login_lost(id, g, &words())? { return Ok(()); }
+    if super::chat_only::turn_over(g, &said)? { return Ok(()); } // a chat-only task: it rests, or waits for your answer
     if super::chat::after_turn(g)? { return Ok(()); } // a chat with reviewed work: kept as it was, or reviewed once you are done
     if !ready {
         // 4. No report: nothing starts. The row says so ("At rest, no report", state.rs, from `restAt`) and, after
         //    `board.stuckAfter`, that it is stuck, where the finish key finishes it as it is (actions/finish_stuck.rs).
-        //    Its words on its screen are kept for the task panel; a login it lost, said there, is told at once.
-        let screen = last_lines(&crate::agents::screen_text::agent_words(&read_screen(&api, &pane, a.as_ref().map(|a| a.s("agent_status")), 60)), 12); // its words, not its frames
+        //    Its words on its screen are kept for the task panel.
+        let screen = words();
         g.set(|t| { t.put("restAt", now()); t.put("screen", screen.clone()); })?;
-        if is_auth_failure(&screen) {
-            if hand_over(id, g, "logged out", "")? { return Ok(()); }
-            let mut f = failure("agent", "Needs a login", &screen, ""); f.put("auth", true); f.put("msg", "Needs a login"); f.del("next");
-            fail(g, f, FailHow::default())?;
-        }
+        login_lost(id, g, &screen)?;
         return Ok(());
     }
     pipeline(id, g, &said, wake.b("keepIntent"), wake.s("reason"), None)

@@ -3,6 +3,7 @@
 use super::files::*;
 use super::{attempts, keys, old_research, repos, task_cache, titles};
 use super::settings::migrate;
+use crate::chat_rest;
 use crate::clock::now;
 use crate::err::{Error, Res};
 use crate::json::*;
@@ -22,7 +23,7 @@ pub fn silent_coordinator(t: &Task) -> bool {
 /// The wait shown while a coordinator's silence puts a task back with the human.
 pub fn silent_coordinator_wait(t: &Task) -> Option<(&str, String)> {
     if !silent_coordinator(t) { return None; }
-    let own = t.s("stage") == "asks" && t.s("kind") != "other";
+    let own = t.s("stage") == "asks" && !["other", chat_rest::KIND].contains(&t.s("kind"));
     let kind = if own && t.b("kind") { t.s("kind") } else if t.s("stage") == "approval" { "permission" } else { "question" };
     let words = if own && t.b("msg") { format!("{SILENT_SESSION_REASON} · {}", t.s("msg")) } else { SILENT_SESSION_REASON.into() };
     Some((kind, words))
@@ -55,7 +56,7 @@ pub fn get(id: &str) -> Option<Task> {
     Some(as_now(t))
 }
 /// A task as read, in the names of this version.
-pub fn as_now(t: Task) -> Task { old_research::research_moved(migrate::moved_on_read(t)) }
+pub fn as_now(t: Task) -> Task { chat_rest::moved_on_read(old_research::research_moved(migrate::moved_on_read(t))) }
 #[derive(Default, Clone, Copy)]
 pub struct ListOpts { pub include_archived: bool, pub archived: bool, pub attempts: bool }
 /// Every task, newest first. `attempts`: the attempts of every task as well: they are no rows of the board, so only
@@ -64,7 +65,7 @@ pub fn list(o: ListOpts) -> Vec<Task> { shared(o).into_iter().map(Arc::unwrap_or
 /// The same, as read once for every look in this process: for a look that only reads them (the board's each second),
 /// with no copy of each task.
 pub fn shared(o: ListOpts) -> Vec<Arc<Task>> {
-    let mut out: Vec<Arc<Task>> = if o.attempts { attempts::all_attempts().into_iter().map(|a| Arc::new(migrate::moved_on_read(a))).collect() } else { vec![] };
+    let mut out: Vec<Arc<Task>> = if o.attempts { attempts::all_attempts().into_iter().map(|a| Arc::new(chat_rest::moved_on_read(migrate::moved_on_read(a)))).collect() } else { vec![] };
     let mut ids = vec![];
     for repo in read_dir_names(&tasks_dir()) {
         for n in read_dir_names(&tasks_dir().join(&repo)) { if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) { ids.push(format!("{repo}/{n}")); } }

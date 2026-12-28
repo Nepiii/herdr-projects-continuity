@@ -63,14 +63,14 @@ fn a_merged_and_cleaned_up_task_reopens_in_its_own_conversation_in_its_old_folde
     let agent = agent_of(&w, t.at("link").s("pane"));
     assert!(run(&w, &["reopen", &id]).unwrap().starts_with(&format!("{id}: its space is open")));
     assert_eq!(agent_of(&w, task(&id).at("link").s("pane")), agent);
-    // Nothing is said to it: it waits for you, as a chat.
+    // Nothing is said to it, and nobody is told: it is at rest until you write, as a chat.
     assert!(prompts(&w, t.at("link").s("pane")).is_empty(), "{:?}", prompts(&w, t.at("link").s("pane")));
-    assert_eq!((t.s("stage"), t.s("kind"), t.s("msg")), ("asks", "question", sw::delegate::reopen_done::WAITS));
+    assert_eq!((t.s("stage"), t.s("kind"), t.s("msg")), ("asks", "rest", sw::delegate::reopen_done::WAITS));
     assert!(sw::chat_only::is_chat(&t));
-    // Its rules are a chat's: change nothing, every stop waits for you.
+    // Its rules are a chat's: change nothing.
     let rules = read(Path::new(&after(&a, "--append-system-prompt-file")));
     assert!(rules.contains("This task is chat only") && !rules.contains("Your work only counts as done"), "{rules}");
-    // A turn of yours: its end waits for you again, nothing is checked, reviewed or merged.
+    // A turn of yours: its end is at rest again, nothing is checked, reviewed or merged.
     // (The fake agent finds its task in its first prompt, which a reopened one never had: its note is written here, where
     // its rules say.)
     w.script(json!({ "worker": [{}] }));

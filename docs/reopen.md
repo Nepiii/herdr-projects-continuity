@@ -26,7 +26,8 @@ herdr-projects reopen PRJ-67 --session 68689035-…   # an older conversation of
   its line, its review), in the archive with its space closed: nothing of it ends, its work stays in its worktree. Its
   review stays valid after a chat that changed nothing; it is marked out of date only if the chat changed the code.
 - **A chat.** The task is then a [chat-only](chat.md) conversation: its agent is told the chat's rules (change nothing,
-  commit nothing), every stop of it waits for you, and nothing is checked, reviewed, pushed or merged. Its row says
+  commit nothing), and nothing is checked, reviewed, pushed or merged. It is at rest until you write, and after each
+  finished answer, as any chat: nobody is told, and only a question waits for you. Its row says
   `Reopened in its conversation: your turn` until its first stop.
 - **`finish <id>` ends it** (or yes on the board, as for any chat): the task is done again as it stood before, with
   its own line and summary, chat only or not, archived again if it was (one archived before it was through is not

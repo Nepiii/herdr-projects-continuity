@@ -14,6 +14,7 @@ pub fn standing_of(c: &Obj, now: i64) -> &'static str {
         "tried" => "passed",
         "nosummary" | "stopped" | "todo" | "done" => "out",
         "failed" => if waiting_of(c).is_some() { "works" } else if c.at("failure").b("auth") { "needs" } else { "out" },
+        "asks" if crate::chat_rest::at_rest(c) => "works", // its conversation rests: it needs nobody
         "asks" | "reviewneeds" => "needs",
         "queued" => "waits",
         // Its terminal was closed, or its program ended, and nothing is bringing it back.
@@ -45,7 +46,7 @@ pub fn mark_of(c: &Obj, now: i64) -> String {
         "needs" => format!("{who} ? {}", if c.s("stage") == "failed" { "needs a login" } else { "asks you" }),
         "waits" => format!("{who} waits for a slot"),
         _ => {
-            let step = match c.s("stage") { "starting" => "starting", "setup" => "setting up", "checking" => "checking", "failed" => "cut off, trying again", _ => "" };
+            let step = match c.s("stage") { "starting" => "starting", "setup" => "setting up", "checking" => "checking", "failed" => "cut off, trying again", "asks" => crate::status_words::words::REST, _ => "" };
             if !step.is_empty() { return format!("{who} {step}"); }
             if c.s("state") == "blocked" { return format!("{who} ? needs you"); }
             let p = c.f("progress");

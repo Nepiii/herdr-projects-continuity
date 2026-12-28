@@ -1,6 +1,6 @@
 //! Chat-only tasks: a task that is a conversation (a consultation, a discussion, thinking out loud), not work. The
-//! setting `chat.only`: its agent changes nothing in the repo, every stop of its agent waits for the human, and it ends
-//! only when the human says so (docs/chat.md). With `research.only` on as well, chat wins: it is research that never
+//! setting `chat.only`: its agent changes nothing in the repo, a finished answer rests and tells nobody (chat_rest.rs),
+//! and it ends only when the human says so (docs/chat.md). With `research.only` on as well, chat wins: it is research that never
 //! finishes by itself. Read when the agent starts (`chatRun`), as research only is (research.rs).
 use crate::json::*;
 use crate::research::report_folder;
@@ -47,10 +47,10 @@ pub fn starts_as(t: &mut Task) {
 
 // ---- what agents are told ----------------------------------------------------------------------------------------------
 pub fn chat_rule(t: &Task) -> String {
-    format!("This task is chat only: it is a conversation with the human (a consultation, a discussion, thinking out loud), not work to deliver. Change nothing in the repo: add, edit and delete no file, and commit nothing. Talk, read, look things up and answer. You may write notes or a report into {}/ (this task's own folder among the board's reports, outside every repo) when it helps, but you never have to. Work that should follow from the conversation you suggest in words, in your answer: you add no task for it. Every time you stop, the board waits for the human's next message: nothing is checked, reviewed, pushed or merged, and you need no command to say that you wait. The conversation ends only when the human says it is done.", report_folder(t).display())
+    format!("This task is chat only: it is a conversation with the human (a consultation, a discussion, thinking out loud), not work to deliver. Change nothing in the repo: add, edit and delete no file, and commit nothing. Talk, read, look things up and answer. You may write notes or a report into {}/ (this task's own folder among the board's reports, outside every repo) when it helps, but you never have to. Work that should follow from the conversation you suggest in words, in your answer: you add no task for it. When you stop, the conversation rests and nobody is told: nothing is checked, reviewed, pushed or merged, and the human reads you and writes to you when they want. The conversation ends only when the human says it is done.", report_folder(t).display())
 }
 pub fn chat_tree(t: &Task) -> String {
     format!("You are in your own git worktree on branch {}; the human's checkout is elsewhere and untouched. Commit nothing on this branch, and do not push, merge or switch branches.", t.s("branch"))
 }
-pub const CHAT_STOP: &str = "Stop whenever it is the human's turn: when you have answered, or need their answer. End with what you have to say to them, not with a summary of work.";
-pub const CHAT_WAIT: &str = "Every stop of yours waits for the human, so you need that command only for a permission or a login.";
+pub const CHAT_STOP: &str = "Stop whenever it is the human's turn: when you have answered, or need their answer. End with what you have to say to them, not with a summary of work. A last line that ends with a question mark tells them that you wait for their answer: end so only when you do, never on an optional offer.";
+pub const CHAT_WAIT: &str = "A question you cannot go on without, a permission or a login: say it with that command, every time you stop for one, also for each question of an interview. Without it the human may not be told that you wait. Their answer arrives as your next message. A finished answer needs no command.";

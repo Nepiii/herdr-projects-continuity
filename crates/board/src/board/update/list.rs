@@ -14,7 +14,8 @@ use crate::shown::states::{group_of, is_live, GROUPS};
 pub const AUTOMATIONS: &str = "automations";
 /// A done task the list folds away: every one, pinned too (not in the archive, which is a list of its own).
 fn is_done(r: &Obj) -> bool { r.s("state") == "done" && !r.b("archivedAt") }
-fn is_todo(r: &Obj) -> bool { group_of(r) == "to do" && !r.b("archivedAt") }
+/// To do, and nobody on it: an open conversation at rest is never folded away with them.
+fn is_todo(r: &Obj) -> bool { group_of(r) == "to do" && !crate::chat_rest::at_rest(r) && !r.b("archivedAt") }
 fn rank(r: &Obj) -> i64 { if r.b("archivedAt") { -2 } else { GROUPS.iter().position(|g| *g == group_of(r)).map(|n| n as i64).unwrap_or(9) } }
 fn repo_of(id: &str) -> &str { id.split('/').next().unwrap_or("") }
 /// A task's repo as its heading names it: another machine's by its own id there, so its machine is not in it.
