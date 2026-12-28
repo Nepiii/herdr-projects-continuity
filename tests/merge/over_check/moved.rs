@@ -5,13 +5,16 @@ use super::*;
 /// DEMO-250: approved work, main merged in by the board, its check red on that merge: it was never pushed.
 fn demo_250() -> (World, String) {
     let (w, id) = reviewed("", "f.txt");
-    red(&w);
-    main_moves(&w, "other.txt", "main\n");
-    sw::finish::sync_job::sync_job(&id, true); settle(&id);
-    failed(&id);
-    assert_ne!(head(&id), pushed(&w, &id));
-    github(&w, &id, json!([check("ci", "SUCCESS")]), json!([check("ci", "")]));
+    checked_red_on_mains_merge(&w, &id);
     (w, id)
+}
+pub fn checked_red_on_mains_merge(w: &World, id: &str) {
+    red(w);
+    main_moves(w, "other.txt", "main\n");
+    sw::finish::sync_job::sync_job(id, true); settle(id);
+    failed(id);
+    assert_ne!(head(id), pushed(w, id));
+    github(w, id, json!([check("ci", "SUCCESS")]), json!([check("ci", "")]));
 }
 fn github_ends(w: &World, how: &str) { let mut c = w.gh.cfg.borrow().clone(); c["newer"] = json!([check("ci", how)]); w.gh_says(c); }
 
@@ -31,6 +34,17 @@ fn demo_250_the_boards_own_merge_of_main_is_pushed_and_merges_once_github_is_gre
     assert_eq!((checks(&w), t.arr("reviews").len()), (ran, 1), "the red check is not run again, the review stands");
     assert_eq!(t.at("overCheck").s("head"), at);
     assert!(t.s("msg").contains(WHY) && t.s("msg").contains(TEST), "{}", t.s("msg"));
+}
+#[test]
+fn githubs_checks_that_never_finish_are_waited_for_again_never_merged_without() {
+    let (w, id) = demo_250();
+    yes(&id).unwrap(); settle(&id);
+    sw::clock::set(Some(sw::clock::now())); sw::clock::advance(24 * 3_600_000);
+    poll_prs();
+    let t = settle(&id);
+    let next = t.at("failure").s("next");
+    assert_eq!((t.at("failure").s("title"), merges(&w).len()), ("GitHub's checks did not finish", 0), "{} {}", t.s("msg"), t.at("failure"));
+    assert!(!next.contains("without them") && next.contains(&format!("herdr-projects approve {id} --anyway --why")), "{next}");
 }
 #[test]
 fn a_pull_request_behind_by_more_than_mains_merge_is_refused() {
@@ -62,6 +76,7 @@ fn main_moved_and_githubs_checks_then_fail_nothing_merges() {
     yes(&id).unwrap();
     let t = settle(&id);
     assert_eq!((t.s("stage"), merges(&w).len()), ("approval", 0), "{}", t.s("msg"));
+    assert!(!t.s("msg").contains("merge it anyway"), "{}", t.s("msg"));
     let e = yes(&id).err().unwrap().msg;
     assert!(e.contains("GitHub's checks failed"), "{e}");
 }

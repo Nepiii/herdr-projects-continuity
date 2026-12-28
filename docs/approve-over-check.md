@@ -7,8 +7,9 @@ tests' delays. When GitHub's checks pass on the same commit, the work can merge 
 herdr-projects approve <id> --anyway --why "<your reason>"
 ```
 
-It is Jean's to give, or a coordinator's under `approve.coordinator yes` ([who speaks](who-speaks.md)). Nothing else
-starts such a merge, and the board never runs a failed check again in the hope that it passes.
+It is Jean's to give, or a coordinator's under `approve.coordinator yes` ([who speaks](who-speaks.md)), also in an
+[autopilot](autopilot.md) turn for a task of its own machine. Nothing else starts such a merge, and
+the board never runs a failed check again in the hope that it passes.
 
 ## What it needs
 

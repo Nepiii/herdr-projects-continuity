@@ -231,10 +231,11 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
             let stuck = { let mut x = t.clone(); x.put("checksWait", json!({ "since": since })); overdue(&x) };
             if stuck {
                 g.set(|t| { t.put("checksWait", Value::Null); t.put("autoMerge", false); t.put("autoMergeLocal", false); })?;
+                let then = if over { format!("Once they are through and green, approve it again: {}", crate::finish::over_check::command(id)) } else { format!("Approve again to wait for them again, or merge without them: herdr-projects approve {id} --anyway") };
                 let timeout = setting_text("check.timeout", Some(t));
                 let which = if names.is_empty() { "none has started (an outside CI reports in this repo: on the branch it merges into, or on its other pull requests)".to_string() } else { names.join(", ") };
                 fail(g, "GitHub's checks did not finish", &format!("Pull request: {pr}\nStill not finished after {timeout} (check.timeout): {which}\n\nNothing was merged."),
-                    &format!("Look at the pull request's checks on GitHub (gh pr checks {}): one may be stuck, or wait for a runner. Approve again to wait for them again, or merge without them: herdr-projects approve {id} --anyway.", pr_number(&pr)), no_fix())?;
+                    &format!("Look at the pull request's checks on GitHub (gh pr checks {}): one may be stuck, or wait for a runner. {then}.", pr_number(&pr)), no_fix())?;
                 return Ok(false);
             }
             let msg = waiting_words(listed, &checks, &flows);
@@ -260,7 +261,7 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
                 return Ok(false);
             }
             // Its rounds are spent: it waits for you, and `approve` says why until `--anyway`.
-            let msg = format!("{}GitHub's checks failed: {}. Send the details to the agent, or merge it anyway", if capped { format!("{}. ", crate::finish::rounds::reached(t)) } else { String::new() }, names.join(", "));
+            let msg = format!("{}GitHub's checks failed: {}. Send the details to the agent{}", if capped { format!("{}. ", crate::finish::rounds::reached(t)) } else { String::new() }, names.join(", "), if over { "" } else { ", or merge it anyway" });
             let d = g.set(|t| { for (k, v) in obj(off.clone()) { t.insert(k, v); } t.put("prFailure", pf.clone()); t.put("stage", "approval"); t.put("mergeFailed", true); t.put("mergeIntent", Value::Null); t.put("msg", msg.clone()); crate::finish::review_limit::mark(t, capped); })?;
             flow::sidebar::tell_sidebar(&d);
             Ok(false)

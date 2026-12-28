@@ -1,7 +1,7 @@
 //! What the board allows, by who runs a command. In an autopilot turn, only the allow-list goes through, each within
 //! its settings: reads, `add` (add.rs), `delegate`, `tell`, `retry`, `stop`, `archive`, `approve` and `autopilot off`
 //! (`autopilot on` for others only under `autopilot.switchOthers yes`, with their saved goal and settings; `approve` of
-//! any task's merge, `tell` and `retry` of one stopped at the review limit, under `approve.coordinator yes`; there too
+//! any task's merge, also over the board's failed check, `tell` and `retry` of one stopped at the review limit, under `approve.coordinator yes`; there too
 //! `tell`, `retry`, `review`, `fix` and `finish` of any task of its area it looks after, all.rs). Everything
 //! else is refused, with the rule and the setting that would allow it. A task's agent or reviewer can never switch
 //! autopilot nor write a coordinator's setting, and those of a task autopilot added may write nothing on the board but
@@ -56,7 +56,8 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
     });
     // Under `approve.coordinator yes`, its yes to a merge is yours: none of the rules below (finish/coordinator_yes.rs).
     // A plan or a permission is not that yes, and stays held to them.
-    if cmd == "approve" && task().is_ok_and(|t| t.s("stage") == "approval") && crate::finish::coordinator_yes::delegated() { return Ok(Some(co)); }
+    // Nor of one over the board's own failed check (finish/over_check.rs says what that takes).
+    if cmd == "approve" && task().is_ok_and(|t| t.s("stage") == "approval" || (flags.b("anyway") && crate::finish::over_check::stopped(&t))) && crate::finish::coordinator_yes::delegated() { return Ok(Some(co)); }
     let approve_yes = words(&co, "autopilot.approve") == "yes";
     let left = |t: &Obj| task_rec(&ap, t.s("id")).map(|r| r.b("left")).unwrap_or(false);
     // Stopped at the review limit: the human's alone, whatever would start it again; under `approve.coordinator yes` a

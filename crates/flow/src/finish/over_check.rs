@@ -82,12 +82,13 @@ pub fn ready(t: &Task, why: &str) -> Result<Ready, String> {
 /// own yes needs none, as for any other merge (risk_review.rs).
 fn risks(t: &Task, head: &str) -> Option<String> {
     if crate::risk_class::ordinary(t) || crate::who_speaks::you() { return None; }
-    let mut at = t.clone();
-    at.put("reviewedHead", head);
-    if let Some(no) = risk_review::jeans(&at) { return Some(no); }
-    let v = at.at(risk_review::KEY);
+    if let Some(no) = jeans_at(t, head) { return Some(no); }
+    let v = t.at(risk_review::KEY);
     (!v.b("meets")).then(|| format!("its risk review (effort {}) found the risks not handled: {}. --anyway over a failed check does not replace it", v.s("effort"), one_line(v.s("text"), 300)))
 }
+fn jeans_at(t: &Obj, head: &str) -> Option<String> { let mut at = t.clone(); at.put("reviewedHead", head); risk_review::jeans(&at) }
+/// Stopped by the board's check, and risky with no risk review that lets a coordinator pass over it: Jean's yes only.
+pub fn for_jean(t: &Task) -> bool { stopped(t) && !crate::risk_class::ordinary(t) && jeans_at(t, &head_of(Path::new(&sync::tree_of(t)))).is_some() }
 /// Why an approve of this task is refused before anything is looked at: no `--anyway` on one whose check failed, or
 /// `--anyway` on one that something else stopped.
 pub fn not_this_way(t: &Obj, anyway: bool) -> Option<String> {

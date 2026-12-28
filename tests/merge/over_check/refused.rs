@@ -128,3 +128,16 @@ fn any_other_failure() {
     let e = yes(&id).err().unwrap().msg;
     assert!(e.contains("not waiting for an approval"), "{e}");
 }
+/// The way out it names is one that works here: the risk review runs only after the board's check, so finishing again
+/// would run the red check; and Jean's own yes is the one over that check, which a coordinator may ask Jean for.
+#[test]
+fn a_risky_task_with_no_risk_review_of_mains_merge_names_jeans_yes_over_the_check() {
+    let (w, id) = reviewed("acme-gateway/\n", "acme-gateway/app.mjs");
+    super::moved::checked_red_on_mains_merge(&w, &id);
+    let e = yes(&id).err().unwrap().msg;
+    assert!(e.contains("no risk review on the commit") && !e.contains("finish again"), "{e}");
+    assert!(e.contains(&format!("herdr-projects approve {id} --anyway --why")) && !e.contains("(Approve)"), "{e}");
+    let ask = format!("Peux-tu approuver {id} ? La revue du risque manque.");
+    assert!(sw::coordinator::jeans_own::only_jean(&ask, &ask), "{ask}");
+    approve_with(&id, None, true, WHY).unwrap();
+}

@@ -5,6 +5,7 @@
 //! holds back a sentence that asks Jean for one of these (`only_jean`), nor the answer to what Jean asked in the same turn
 //! (`answers`).
 use crate::board::keys::key_name;
+use crate::finish::over_check;
 use crate::json::*;
 use crate::store::tasks::{find, Task};
 use std::path::Path;
@@ -14,6 +15,7 @@ use std::path::Path;
 pub fn why(t: &Task) -> Option<&'static str> {
     if t.b("archivedAt") { return None; }
     if t.s("stage") == "approval" && !crate::risk_class::ordinary(t) && crate::finish::risk_review::jeans(t).is_some() { return Some("risk"); }
+    if over_check::for_jean(t) { return Some("risk"); }
     if crate::limits::budget::stopped(t) { return Some("limits"); }
     if crate::actions::plan::approvable(t) { return Some("plan"); }
     if t.s("stage") == "pick" { return Some("pick"); }
@@ -61,10 +63,13 @@ pub fn means(t: &Task, why: &str) -> String {
         "pick" => (format!("{yes} on the attempt Jean keeps"), format!("herdr-projects pick {id} <letter>")),
         "limits" => (format!("{yes} takes it as it is, {back} carries on"), format!("herdr-projects finish {id}, or herdr-projects retry {id}")),
         "autopilot" => (format!("{yes} or {back}"), format!("herdr-projects retry {id}")),
+        // Over the board's failed check: with a reason, which no key of the board asks for.
+        "risk" if over_check::stopped(t) || over_check::owed(t) => (String::new(), over_check::command(id)),
         _ => (format!("{yes} (Approve)"), format!("herdr-projects approve {id}")),
     };
+    let on_board = if key.is_empty() { String::new() } else { format!("on the board, {key} on {id}, or ") };
     let verb = command.split(", or ").next().unwrap_or(&command).trim_start_matches("herdr-projects ");
-    format!("Jean gives it on the board, {key} on {id}, or by typing {command} in a terminal of Jean's own: one that is no agent's session (not a shell of Claude Code or Codex, nor a command run without a terminal), else the board takes it as a session's and refuses it. {}", run_as(verb))
+    format!("Jean gives it {on_board}by typing {command} in a terminal of Jean's own: one that is no agent's session (not a shell of Claude Code or Codex, nor a command run without a terminal), else the board takes it as a session's and refuses it. {}", run_as(verb))
 }
 /// Where the command is for Jean's own terminal: herdr-projects is on no PATH of root's, so from root's terminal of the
 /// machine it runs as the board's user, by its full path. `verb`: what follows `herdr-projects` ("approve DEMO-12").

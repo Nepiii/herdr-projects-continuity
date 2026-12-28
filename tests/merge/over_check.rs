@@ -16,6 +16,8 @@ use sw::store::tasks::set;
 mod refused;
 /// What moves between the yes and the merge.
 mod moved;
+/// A coordinator on autopilot, in the turn its wake started.
+mod autopilot;
 
 const TEST: &str = "deux dépôts simultanés";
 const WHY: &str = "Test instable sous charge, sans lien avec la tâche ; CI verte.";

@@ -11,6 +11,11 @@ pub fn pilot_world_with(settings: Value) -> World {
     let mut s = json!({ "coordinator.agent": "claude", "review.when": "never" });
     for (k, v) in settings.as_object().cloned().unwrap_or_default() { s[k] = v; }
     let w = world_with(Opts { repo: true, settings: s, ..Default::default() });
+    coordinators_can_run(&w);
+    w
+}
+/// What a world needs for its coordinators to run in it: their folder, the repo known, the clock and the programs.
+pub fn coordinators_can_run(w: &World) {
     let home = w.base.join("home-coord");
     std::fs::create_dir_all(&home).unwrap();
     unsafe { std::env::set_var("HERDR_PROJECTS_COORDINATOR_DIR", &home) };
@@ -22,7 +27,6 @@ pub fn pilot_world_with(settings: Value) -> World {
     let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     for (_, k) in v.as_object_mut().unwrap() { k["at"] = json!(4_000_000_000_000i64); }
     std::fs::write(&file, v.to_string()).unwrap();
-    w
 }
 pub fn drain() { flush(); sw::runner::drain_jobs(&|job, id, extra| { sw::jobs::run_job(job, id, extra); flush(); }); }
 /// What the keeper does once a second for the coordinators: autopilot's tick, then each pump's, then the jobs.
