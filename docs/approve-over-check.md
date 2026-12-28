@@ -15,8 +15,9 @@ starts such a merge, and the board never runs a failed check again in the hope t
 The task was stopped by a failure of that check, and all of this holds. The refusal says the first thing missing.
 
 1. **The pull request** is open, GitHub says it has no conflict, no change is asked for on it, and it stands at the
-   task's commit. The worktree holds nothing uncommitted.
-2. **GitHub's checks** on that commit are read again at the moment of the yes, also with `merge.checks none`: one at
+   task's commit, or at one that lacks only the board's own merges of main (without a conflict), not pushed because the
+   check failed on them. The worktree holds nothing uncommitted.
+2. **GitHub's checks** on the pull request's commit are read again at the moment of the yes, also with `merge.checks none`: one at
    least passed, and every one listed, required by the branch or expected of a workflow is through and green. None,
    one still running or one that cannot be read is a refusal. A check that fails for a reason outside the work is left
    out only by its name (`merge.ignoreChecks`, [GitHub's checks](how-work-gets-done.md#githubs-checks-must-pass-first)).

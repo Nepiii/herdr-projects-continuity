@@ -62,7 +62,9 @@ pub fn ready(t: &Task, why: &str) -> Result<Ready, String> {
     let v = &read.view;
     if v.s("state") != "OPEN" { return Err(format!("its pull request {pr} is not open ({})", v.s("state").to_lowercase())); }
     let at = v.t("headRefOid");
-    if at != head { return Err(format!("its pull request is at {}, not at the task's commit {}", short(&at), short(&head))); }
+    // The board's own clean merge of main waits here unpushed when its check failed on it: it is pushed then, and GitHub's
+    // checks judge it before it merges (land/checks.rs).
+    if !only_main_since(&tree, &at, &main) { return Err(format!("its pull request is at {}, not at the task's commit {}, and more than a clean merge of main lies between", short(&at), short(&head))); }
     let base = if v.b("baseRefName") { v.t("baseRefName") } else { sync::main_branch(&root, t) };
     match v.s("mergeable") {
         "MERGEABLE" => {}

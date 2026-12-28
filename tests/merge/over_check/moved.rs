@@ -2,8 +2,42 @@
 //! branch. Only the commit it was given for merges, or that one with main merged in by the board and GitHub's checks green.
 use super::*;
 
+/// DEMO-250: approved work, main merged in by the board, its check red on that merge: it was never pushed.
+fn demo_250() -> (World, String) {
+    let (w, id) = reviewed("", "f.txt");
+    red(&w);
+    main_moves(&w, "other.txt", "main\n");
+    sw::finish::sync_job::sync_job(&id, true); settle(&id);
+    failed(&id);
+    assert_ne!(head(&id), pushed(&w, &id));
+    github(&w, &id, json!([check("ci", "SUCCESS")]), json!([check("ci", "")]));
+    (w, id)
+}
 fn github_ends(w: &World, how: &str) { let mut c = w.gh.cfg.borrow().clone(); c["newer"] = json!([check("ci", how)]); w.gh_says(c); }
 
+#[test]
+fn demo_250_the_boards_own_merge_of_main_is_pushed_and_merges_once_github_is_green_on_it() {
+    let (w, id) = demo_250();
+    let (ran, at, old) = (checks(&w), head(&id), pushed(&w, &id));
+    yes(&id).unwrap();
+    let t = settle(&id);
+    assert_eq!((t.s("stage"), pushed(&w, &id)), ("merging", at.clone()), "{} {}", t.s("msg"), t.at("failure"));
+    assert!(t.b("checksWait") && merges(&w).is_empty(), "green on {old} says nothing of {at}: {}", t.s("msg"));
+    github_ends(&w, "SUCCESS"); poll_prs();
+    let t = settle(&id);
+    assert_eq!(t.s("stage"), "done", "{} {}", t.s("msg"), t.at("failure"));
+    let m = merges(&w);
+    assert!(m.len() == 1 && m[0].contains(&at) && m[0].contains(WHY) && m[0].contains(TEST), "{m:?}");
+    assert_eq!((checks(&w), t.arr("reviews").len()), (ran, 1), "the red check is not run again, the review stands");
+    assert_eq!(t.at("overCheck").s("head"), at);
+    assert!(t.s("msg").contains(WHY) && t.s("msg").contains(TEST), "{}", t.s("msg"));
+}
+#[test]
+fn a_pull_request_behind_by_more_than_mains_merge_is_refused() {
+    let (w, id) = demo_250();
+    git(&tree(&id), &["commit", "-q", "--allow-empty", "-m", "more"]);
+    no(&w, &id, "its review passed on another commit");
+}
 #[test]
 fn main_that_moved_since_githubs_checks_is_taken_in_and_judged_by_them_again() {
     let (w, id) = same_commit();
@@ -42,8 +76,8 @@ fn main_that_conflicts_after_the_yes_ends_it() {
 }
 #[test]
 fn a_commit_pushed_to_the_pull_request_after_the_yes_is_neither_merged_nor_overwritten() {
-    for behind in [false] {
-        let (w, id) = same_commit();
+    for behind in [false, true] {
+        let (w, id) = if behind { demo_250() } else { same_commit() };
         yes(&id).unwrap();
         let there = w.base.join("there");
         git(&w.base, &["clone", "-q", "-b", task(&id).s("branch"), &w.base.join("origin.git").display().to_string(), &there.display().to_string()]);
