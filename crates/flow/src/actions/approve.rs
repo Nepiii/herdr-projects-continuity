@@ -81,6 +81,7 @@ fn over_failed_check(cur: &Task, why: &str) -> Res<Said> {
     let r = over_check::ready(cur, why).map_err(|no| crate::err::Error::new(format!("{id} was not merged over the board's failed check: {}.", no.trim_end_matches('.'))))?;
     // A retry carries on the yes given before, for the commit it was given for only.
     if !coordinator_yes::as_yours() && cur.at(over_check::KEY).s("head") != r.head { crate::fail!("{}", crate::finish::approve_refused::anyway(id)); }
+    let by = if coordinator_yes::as_yours() { json!(crate::who_speaks::speaker()) } else { cur.at(over_check::KEY).at("by").clone() };
     let by_co = coordinator_yes::by_coordinator();
     let t = update(id, |t| {
         // GitHub was asked meanwhile: what was looked at is what the yes is for.
@@ -92,7 +93,7 @@ fn over_failed_check(cur: &Task, why: &str) -> Res<Said> {
         if t.at("prFailure").s("remoteKind") == "checks" { t.put("prFailure", Value::Null); } // read green just now
         crate::finish::review_limit::mark(t, false); crate::finish::rounds::reset(t);
         t.put("prHead", r.pr_head.clone()); t.put("prChecksSeen", true); // none listed later is waited for, never "none to wait for"
-        t.put(over_check::KEY, json!({ "head": r.head, "why": why.trim(), "tests": r.tests, "by": crate::who_speaks::speaker(), "at": now() }));
+        t.put(over_check::KEY, json!({ "head": r.head, "why": why.trim(), "tests": r.tests, "by": by, "at": now() }));
         t.put("mergeIntent", json!({ "approvedAt": now(), "repairs": 0, "verifiedHead": r.head, "forced": true, "overCheck": true }));
         if by_co { coordinator_yes::note(t, true, why); }
         Ok(Change::Write)

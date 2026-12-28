@@ -127,8 +127,13 @@ fn a_merge_that_fails_after_the_yes_still_needs_it_and_a_retry_carries_it_on() {
     let mut g = task(&id); g.put("mergeFailed", false); g.put("failure", Value::Null);
     assert!(!sw::finish::auto_merge::green(&g));
     c["mergeFail"] = Value::Null; w.gh_says(c);
-    retry(&id).unwrap();
+    // A session's retry carries it on, and it stays the yes of who gave it.
+    let by = task(&id).at("overCheck").at("by").clone();
+    sw::who_speaks::set_terminal(Some(false));
+    let r = retry(&id);
+    sw::who_speaks::set_terminal(Some(true));
+    r.unwrap();
     let t = settle(&id);
-    assert_eq!((t.s("stage"), checks(&w)), ("done", ran), "{}", t.at("failure"));
+    assert_eq!((t.s("stage"), checks(&w), t.at("overCheck").at("by")), ("done", ran, &by), "{}", t.at("failure"));
     assert!(t.s("msg").contains(WHY), "{}", t.s("msg"));
 }
