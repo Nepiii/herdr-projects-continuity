@@ -110,6 +110,10 @@ pub fn words(t: &Obj) -> String {
     let proofs = strings(t.at("risk").at("proofs"));
     // Its yes is Jean's own (finish/risk_review.rs): how Jean gives it, on the board or in a terminal of Jean's own.
     let id = t.s("id");
-    let how = if crate::finish::risk_review::jeans(t).is_some() { format!("Jean approuve : {} sur {id} dans le board, ou herdr-projects approve {id} dans son propre terminal.", crate::board::keys::key_name("yes")) } else { format!("herdr-projects approve {id}") };
+    // Its check failed and an earlier yes passed over it: only the same yes is taken again, with its reason, by no key.
+    let over = crate::finish::over_check::owed(t);
+    let command = if over { crate::finish::over_check::command(id) } else { format!("herdr-projects approve {id}") };
+    let key = if over { String::new() } else { format!("{} sur {id} dans le board, ou ", crate::board::keys::key_name("yes")) };
+    let how = if crate::finish::risk_review::jeans(t).is_some() { format!("Jean approuve : {key}{command} dans son propre terminal.") } else { command };
     format!("Risqué : {}.{} {} {how}", said.join(" ; "), if proofs.is_empty() { String::new() } else { format!(" Preuves : {}.", proofs.join(", ")) }, crate::finish::risk_review::said(t))
 }

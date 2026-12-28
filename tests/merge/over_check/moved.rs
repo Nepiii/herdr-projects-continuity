@@ -123,3 +123,16 @@ fn the_check_on_main_runs_after_it_never_skipped() {
     let t = settle(&id);
     assert_eq!((t.s("stage"), t.at("mainCheck").s("result"), checks(&w)), ("done", "red", ran + 1), "{}", t.at("mainCheck"));
 }
+/// Main declares the task's file risky after the yes: the task waits for one that knows it, and its line names the command
+/// that is taken here (a plain approve is refused, its check never passed).
+#[test]
+fn a_task_that_became_risky_after_the_yes_waits_and_names_the_command_that_works() {
+    let (w, id) = same_commit();
+    github(&w, &id, json!([check("ci", "SUCCESS")]), json!([check("ci", "SUCCESS")]));
+    yes(&id).unwrap();
+    main_moves(&w, ".risk-paths", "f.txt\n");
+    let t = settle(&id);
+    assert_eq!((t.s("stage"), t.at("risk").s("class"), merges(&w).len()), ("approval", "risqué", 0), "{} {}", t.s("msg"), t.at("failure"));
+    assert!(t.s("msg").contains(&sw::finish::over_check::command(&id)), "{}", t.s("msg"));
+    assert!(!t.s("msg").replace(&sw::finish::over_check::command(&id), "").contains("herdr-projects approve"), "{}", t.s("msg"));
+}
