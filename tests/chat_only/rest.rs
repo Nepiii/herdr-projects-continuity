@@ -161,3 +161,29 @@ fn its_agent_is_told_that_a_finished_answer_rests_and_how_to_ask() {
     assert!(rules.contains("the conversation rests and nobody is told") && rules.contains("A question you cannot go on without, a permission or a login") && rules.contains("--state blocked"), "{rules}");
     assert!(!rules.contains("Every stop of yours waits for the human") && !rules.contains("you need no command to say that you wait"), "{rules}");
 }
+
+#[test]
+fn a_dialog_that_opens_on_a_chat_at_rest_is_told_even_when_herdr_never_said_working_and_rest_comes_back_once_it_is_gone() {
+    let w = world_with(Opts { repo: true, ..Default::default() });
+    let id = chat(&w, "Talk", "All done.");
+    rests(&id);
+    let pane = task(&id).at("link").t("pane");
+    set_status(&w, &pane, "blocked");
+    let told = || { waits(&id, "question"); assert_eq!(row(&id).s("note"), sw::chat_rest::DIALOG); };
+    told();
+    // It stays so for as long as the dialog is there, whatever pass looks at it.
+    minutes(10);
+    sw::housekeeping::housekeeping(&w.socket, sw::housekeeping::Force::Yes);
+    told();
+    // Closed with nothing said: at rest again, its last line as it was.
+    set_status(&w, &pane, "idle");
+    rests(&id);
+    assert_eq!(row(&id).s("note"), "All done.");
+}
+
+#[test]
+fn details_tells_a_chat_at_rest_from_one_that_asks() {
+    let w = world_with(Opts { repo: true, ..Default::default() });
+    let kind = |says: &str| sw::actions::finish_line::details(&chat(&w, "Talk", says)).unwrap().at("task").t("kind");
+    assert_eq!((kind("All done."), kind("A or B?")), ("rest".to_string(), "question".to_string()));
+}

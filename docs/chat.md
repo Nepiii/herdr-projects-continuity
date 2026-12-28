@@ -25,13 +25,15 @@ herdr-projects add "Talk the pricing model through" --chat
 When its agent stops, the conversation is **at rest**: it stays open, its row says `at rest` on its State line and the
 last line the agent wrote, and it stands with the tasks to do (`○`), never folded away with them. Nobody is told: it is
 not under **needs you**, the coordinator hears nothing of it, then or later, `board.notify` stays silent and no
-`needs-you` automation starts. `herdr-projects list` says `idle rest`.
+`needs-you` automation starts. `herdr-projects list` says `idle rest`, and
+`details` has the kind `rest`.
 
 It **waits for you**, and is told as any task that does, when:
 
 - its agent declared it: `report --state blocked` (a question, a permission, a login);
 - the last line it wrote ends with `?`, the same test as for [any task that stops on a question](waiting-for-you.md#a-stop-with-no-report);
-- it shows a dialog of its own, lost its login, was cut off or reached a limit.
+- it shows a dialog of its own, also one that opens while the chat is at rest (`Its agent shows a dialog: open it and
+  answer`; at rest again once it is gone), lost its login, was cut off or reached a limit.
 
 In doubt, it rests. A chat that an older version of the board kept as a question, with none of these, is at rest as soon
 as the new version reads it; its agent is not started again.

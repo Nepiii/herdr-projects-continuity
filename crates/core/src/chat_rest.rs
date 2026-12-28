@@ -5,6 +5,8 @@
 use crate::json::*;
 
 pub const KIND: &str = "rest";
+/// The row of a chat at rest whose agent shows a dialog of its own (a permission prompt).
+pub const DIALOG: &str = "Its agent shows a dialog: open it and answer";
 /// Is this task, or its row, a conversation at rest?
 pub fn at_rest(t: &Obj) -> bool { t.s("stage") == "asks" && t.s("kind") == KIND }
 /// A message that asks something: its last line ends with a question mark (a chat's turn end keeps its last line as the
@@ -19,12 +21,23 @@ pub fn turn_over(t: &mut Obj, said: &str) {
     for k in ["question", "suggest", "leftToYou"] { t.del(k); }
     if t.at("silentCo").s("stage") == "asks" { t.del("silentCo"); }
 }
-/// A chat saved before there was a rest: every stop of it was a question. One whose words ask nothing, with no wait its
-/// agent or the board declared, is at rest. Done when it is read, and written with the next change to it.
-pub fn moved_on_read(mut t: Obj) -> Obj {
-    if t.s("stage") != "asks" || !t.b("chatRun") || !["", "question"].contains(&t.s("kind")) || asks_in_words(t.s("msg")) { return t; }
+/// A chat kept as a question though its words ask nothing, and neither its agent nor the board declared a wait.
+fn asks_nothing(t: &Obj) -> bool {
+    if t.s("stage") != "asks" || !t.b("chatRun") || !["", "question"].contains(&t.s("kind")) || asks_in_words(t.s("msg")) { return false; }
     let declared = |k: &str| t.at(k).is_object() && t.at(k).at("msg") == t.at("msg");
-    if declared("blocked") || declared("question") || t.b("selfBlocked") || t.at("blocked").s("motif").starts_with("limite-") || t.at("dropped").is_object() || t.at("failure").is_object() { return t; }
+    !(declared("blocked") || declared("question") || t.b("selfBlocked") || t.at("blocked").s("motif").starts_with("limite-") || t.at("dropped").is_object() || t.at("failure").is_object())
+}
+/// herdr was read (`last`): a dialog on the screen of a chat at rest is a question until it is gone. Its turn's start may
+/// never have been seen, so the task still stood at rest.
+pub fn seen(t: &mut Obj) {
+    if at_rest(t) && t.at("last").s("status") == "blocked" { t.put("kind", "question"); } else { *t = moved_on_read(std::mem::take(t)); }
+}
+/// Is that dialog all it waits for?
+pub fn dialog(t: &Obj) -> bool { t.at("last").s("status") == "blocked" && asks_nothing(t) }
+/// A chat that asks nothing is at rest: one saved before there was a rest (every stop of it was a question), or one
+/// whose dialog is gone. Done when it is read, and written with the next change to it.
+pub fn moved_on_read(mut t: Obj) -> Obj {
+    if !asks_nothing(&t) || dialog(&t) { return t; }
     let msg = t.t("msg");
     turn_over(&mut t, &msg);
     t

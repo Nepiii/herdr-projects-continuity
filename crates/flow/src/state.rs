@@ -116,6 +116,7 @@ pub fn show(t: &Obj, live: &Value, now: i64) -> Show {
         "failed" => return if t.at("failure").b("auth") { out("blocked", &|s| s.kind = Some("auth".into())) } else { out("error", &|_| {}) },
         "approval" => return out("blocked", &|s| { s.kind = Some("permission".into()); s.review = !t.b("mergeFailed") && !t.b("syncBlocked"); }),
         "asks" if crate::chat_rest::at_rest(t) => return out("idle", &|s| s.kind = Some(crate::chat_rest::KIND.into())),
+        "asks" if crate::chat_rest::dialog(t) => return out("blocked", &|s| { s.kind = Some("question".into()); s.msg = crate::chat_rest::DIALOG.into(); }),
         "asks" => return out("blocked", &|s| s.kind = Some(if t.b("kind") { t.t("kind") } else { "question".into() })),
         "plan" => return out("blocked", &|s| { s.kind = Some("permission".into()); s.plan = true; }),
         "nosummary" => return out("error", &|s| if s.msg.is_empty() { s.msg = "Stopped without a summary".into(); }),
