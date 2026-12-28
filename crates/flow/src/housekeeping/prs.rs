@@ -226,7 +226,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
             let closed = crate::land::closes::after_landing(&t, &root, t.s("mergeCommit"));
             let t = if closed.is_empty() { t } else { update_wait(id, 10000, |t| { let m = format!("{}. {closed}", t.s("msg").trim_end_matches('.')); t.put("msg", m); Ok(Change::Write) }).unwrap_or(t) };
             tell_sidebar(&t);
-            crate::land::main_check::start(id, crate::land::main_check::Made { commit: j.at("mergeCommit").s("oid"), branch: &crate::land::main_check::onto(&root, &t, j), head: &head, base: "" });
+            crate::land::main_check::start(id, crate::land::main_check::Made { commit: j.at("mergeCommit").s("oid"), branch: &crate::land::main_check::onto(&root, &t, j), head: &head, base: "" }, None);
             crate::land::cleanup::cleanup_job(id, mode);
             let t = get(id).unwrap_or(t);
             drop_remote_branch(&root, t.s("branch"), &if mode == "always" { if head.is_empty() { t.t("prHead") } else { head.clone() } } else { String::new() });

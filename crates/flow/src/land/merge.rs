@@ -241,7 +241,7 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
         let head = if reviewed.is_empty() { t.t("prHead") } else { reviewed.clone() };
         let made = direct_commit.unwrap_or_else(|| seen.at("mergeCommit").t("oid"));
         landed(id, g, &t, &format!("Merged: {}", t.s("pr")), &head, &made)?;
-        super::main_check::start(id, Made { commit: &made, branch: &super::main_check::onto(&root, &t, &seen), head: &head, base: "" });
+        super::main_check::start(id, Made { commit: &made, branch: &super::main_check::onto(&root, &t, &seen), head: &head, base: "" }, super::same_content::of(g, &t));
         return Ok(());
     }
     // No pull request: merge into the branch your checkout is on.
@@ -285,7 +285,7 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
         Ok(Some(format!("Merged into {onto}.|{head}|{made}|{target}|{onto}")))
     })();
     match local {
-        Ok(Some(done)) => { let p: Vec<&str> = done.splitn(5, '|').collect(); landed(id, g, &t, p[0], p[1], p[2])?; if p[2] != p[3] { super::main_check::start(id, Made { commit: p[2], branch: p[4], base: p[3], head: p[1] }); } Ok(()) }
+        Ok(Some(done)) => { let p: Vec<&str> = done.splitn(5, '|').collect(); landed(id, g, &t, p[0], p[1], p[2])?; if p[2] != p[3] { super::main_check::start(id, Made { commit: p[2], branch: p[4], base: p[3], head: p[1] }, super::same_content::of(g, &t)); } Ok(()) }
         Ok(None) => Ok(()),
         Err(e) if is_aborted(&e) => Err(e),
         Err(e) => fail(g, "Merge failed", &e.msg, "Investigate the Git error in your own worktree, then finish again. Approve again only after the problem is fixed.", Fail::default()),

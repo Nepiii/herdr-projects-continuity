@@ -44,7 +44,9 @@ pub fn start_asked() {
     for f in files() {
         let Some(o) = read_obj(&f) else { continue };
         if std::fs::remove_file(&f).is_err() { continue; } // another pass took it
-        let job = job_of(&o);
+        let mut job = job_of(&o);
+        // This file is one an agent can write: what a check proved is never taken from it (land/same_content.rs).
+        if job.0 == "maincheck" { job.2.truncate(crate::land::same_content::MADE_ARGS); }
         if job.0.is_empty() || job.1.is_empty() || done.contains(&job) { continue; }
         let extra: Vec<&str> = job.2.iter().map(|s| s.as_str()).collect();
         // A sync is started only when no runner has its task, as the pass would start it here (#401).

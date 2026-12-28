@@ -31,7 +31,7 @@ pub fn apply(id: &str, r: &Ran, mode: Mode, found: &str) -> Option<Task> {
         if t.at("blocked").s("by") == "board" { t.put("blocked", Value::Null); }
         let head = format!("Merged · after-merge step {}", match o { "done" => "done".to_string(), "wait" => "waits for your OK".into(), _ => format!("failed{}", r.code.map(|c| format!(" (code {c})")).unwrap_or_default()) });
         match o {
-            "done" => { t.put("stage", "done"); t.put("failure", Value::Null); t.put("msg", head); }
+            "done" => { t.put("stage", "done"); t.put("failure", Value::Null); let m = format!("{head}{}", crate::land::main_check::skipped(t)); t.put("msg", m); }
             "wait" => {
                 t.put("stage", "asks"); t.put("kind", "permission");
                 let m = crate::store::tasks::one_line(&format!("{head}: {}", if r.line.is_empty() { again_words(t.s("id")) } else { r.line.clone() }), 2048);

@@ -47,6 +47,7 @@ pub fn pipeline_job(id: &str) {
 pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: &str, mut synced: Option<&sync::Synced>) -> Res<()> {
     // A chat-only task is here only when the human said it is done: it ends, with nothing checked or merged.
     if crate::chat_only::is_chat(&g.check()?) { return super::chat_only::end(g, text); }
+    g.checked = None; // what an earlier check proved is not this round's (land/same_content.rs)
     // A task that starts with a plan, and the build has not started: this turn was the plan's (plan/written.rs).
     if crate::plan::pending(&g.check()?) { return crate::plan::written::plan_written(id, g, text); }
     // A new round: what failed in the one before is not this one's, so the row and its details never show it meanwhile.
@@ -123,6 +124,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
     // A proposition that touches more than its own paths goes back as a failed check does (risk_class.rs).
     let red = if tree.is_empty() || research { None } else { crate::risk_class::proposition_red(&t, &flow::git::head_of(Path::new(&tree)), &Ok(())) };
     if red.is_some() || (!check.is_empty() && !research && !proven) {
+        let before = if tree.is_empty() { String::new() } else { flow::git::head_of(Path::new(&tree)) };
         let mut env = env.clone();
         if run.short() { env.push((CHECKED_ENV.into(), run.since.clone())); }
         let ran = if red.is_some() { "les chemins d'une proposition (.risk-paths)".to_string() } else { ran.clone() };
@@ -164,6 +166,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
             flow::send::send_own(id, &format!("The check failed, so this is not done yet.{merged}\n\n{}\n\nFix it and finish again.", bound_detail(f.s("detail"))), "check", keep, patch, 0)?;
             return Ok(());
         }
+        if !run.short() && !tree.is_empty() { g.checked = crate::land::same_content::passed(Path::new(&tree), &before, &check, sync_r); }
     }
     // What a passing check wrote into files that are in git is part of what passed: committed.
     if !check.is_empty() && !tree.is_empty() && !research && !proven {

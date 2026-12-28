@@ -9,6 +9,7 @@ use sw::json::*;
 use sw::land::main_check::main_check_job;
 
 mod fast_forward;
+mod skipped;
 
 /// Passes in a task's worktree (its branch is checked out there) and fails on the commit of main, checked out alone.
 const RED_ON_MAIN: &str = "echo run >> \"$HERDR_PROJECTS_REPO/../checks.log\"; git symbolic-ref -q HEAD";
@@ -53,7 +54,7 @@ fn a_merge_whose_commit_fails_the_check_tells_the_revert_once_and_the_board_leav
     let all = run_all(&id, &kept[0].1);
     assert_eq!(all, vec![vec![format!("HERDR_PROJECTS_ID={id}"), format!("HERDR_PROJECTS_TITLE=main rouge : proj, commit {commit} : git revert {commit}"), "HERDR_PROJECTS_EVENT=main rouge".to_string()]]);
     assert_eq!(state(&w), before, "main, the checkout and the worktrees");
-    assert_eq!(task(&id), was, "the task is not opened again");
+    assert_eq!({ let mut t = task(&id); t.shift_remove("mainCheck"); t }, was, "the task is not opened again");
     assert!(!sw::store::files::data_dir().join("main-checks/proj").exists());
     // The command as told undoes it.
     git(&w.root, &["revert", "--no-edit", &commit]);
