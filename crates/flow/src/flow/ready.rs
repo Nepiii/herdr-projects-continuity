@@ -1,6 +1,6 @@
 //! The agent's own word that its work is finished: `report --state ready`. Only that report starts the finish line,
 //! never a stop the board deduces from herdr's status or the saved conversation. The task's `ready` record is
-//! `{n, at, msg, comp}` (`comp`: herdr's count of finished turns when it reported); `n` counts every report of its agent (`reportSeq`, `blocked` too), so the last report wins and a
+//! `{n, at, msg, text, comp}` (`msg`: its message as one line, `text`: with its own lines, `comp`: herdr's count of finished turns when it reported); `n` counts every report of its agent (`reportSeq`, `blocked` too), so the last report wins and a
 //! runner sees when a newer one came. Taken by the finish line, its `n` goes into `handled.ready`. A turn the board
 //! or the human starts after it (`armedAt` later than its `at`) cancels it: the agent reports again.
 use crate::json::*;

@@ -34,6 +34,8 @@ pub fn finish_stuck(cur: &Task) -> Res<Said> {
         if !comp.is_null() { h.put("comp", comp.clone()); }
         if let Some(x) = &turn { h.put("msg", x.id.clone()); h.put("pos", x.pos); }
         if let Some(n) = &note { h.put("note", n.0); }
+        let report = if crate::flow::ready::pending(t) { t.at("ready").t("text") } else { String::new() };
+        crate::finish::pr_body::keep(t, &report);
         if t.at("ready").b("n") { let n = t.at("ready").at("n").clone(); t.obj_mut("handled").put("ready", n); }
         let seq = t.at("eventSeq").clone(); t.put("eventsHandled", seq); t.put("events", json!([]));
         for k in ["turnBy", "expectedWake", "selfBlocked"] { t.put(k, Value::Null); }

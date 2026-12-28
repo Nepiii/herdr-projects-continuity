@@ -236,7 +236,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
                 let mut own = if named { already::open_pr(t.s("branch"), tp) } else { None };
                 if own.is_none() {
                     // One `Closes #N` line for each issue it closes (`merge.closes`): GitHub closes them when it merges.
-                    let (body, lines) = crate::land::closes::with_lines(&format!("{}\n\nTask: {}", if text.is_empty() { t.t("title") } else { text.to_string() }, task_ref(id, &repo_keys())), &crate::land::closes::issues(&t));
+                    let (body, lines) = super::pr_body::body(&t, text, &task_ref(id, &repo_keys()), &crate::land::closes::issues(&t));
                     let mut args = vec!["pr", "create", "--draft", "--head", t.s("branch"), "--title", if t.b("title") { t.s("title") } else { id }, "--body", &body];
                     if let Some(b) = &onto { args.extend(["--base", b.as_str()]); }
                     let r = flow::git::gh(&args, tp, 120000);

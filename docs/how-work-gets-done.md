@@ -174,7 +174,8 @@ When the agent reports `ready` and is at rest, the board:
      as soon as the check starts, so the row and the details never show it while the work is checked and reviewed.
 2. **Pushes the branch and opens a draft pull request**, when there is an `origin` remote and `gh`.
    - A pull request the agent already opened for the task's branch is taken on instead, and goes through the review and
-     the merge as usual.
+     the merge as usual, with the description the agent gave it.
+   - Its description is the agent's closing note as it wrote it ([below](#the-pull-requests-description)).
    - The push may run for `merge.pushTimeout` (2 minutes unless set), the repo's pre-push hook included. A repo whose
      hook runs its tests needs more: `herdr-projects set merge.pushTimeout 10m --repo <name>`, or `none`. A push that
      runs out of time is stopped and the finish fails, saying so (`git push did not end within 2m
@@ -208,6 +209,33 @@ When the agent reports `ready` and is at rest, the board:
    - The row says the result and a tally (`Pass · 2 minor`). Its `R#2` tag says which review it was and, by its colour,
      how it went. The task panel has its summary, and every earlier review of the task.
 4. **Waits for your approval** (`Ctrl+L`).
+
+### The pull request's description
+
+The board writes it once, when it opens the pull request:
+
+- **The agent's closing note** (`closing-note.md`), with its lines, lists and paragraphs, as it was when the agent
+  reported its work finished. With no note in that round, the note of an earlier round of the same work. With no note at
+  all, the message of `report --state ready` with its own lines, else what the agent said last. A note written before
+  your last answer is not used: it may be the question you answered.
+- Then a `Task:` line, and a `Closes #N` line for each issue of `merge.closes` ([below](#closing-github-issues)). The
+  title is the task's.
+
+A line a repo's CI looks for (`Demande : 2026-12-27 09:15, source`, `Corrige : #324, cause D`) goes in the note, alone on
+its line, and is alone on its line in the description. The board never makes one up: a note without it gives a
+description without it.
+
+GitHub takes 65,536 characters. A longer note is cut after a whole line, and says so; its `Demande :` and `Corrige :`
+lines, the `Task:` line and the `Closes #N` lines are kept.
+
+**Once the pull request is open, its description is not written again**, whoever changed it, in a later round or before
+the merge (only the board's own `Closes #N` lines are added or taken off). So a pull request opened before the note was
+complete keeps the description it was opened with: what the note says later is not copied. The agent, or you, changes it
+with `gh pr edit <number> --body-file <file>`.
+
+**The commit of a squash merge does not hold the note.** Merged through the pull request, the board gives GitHub no
+message: GitHub writes it as the repo's settings say (the branch's commit messages, or the description as it stands).
+Merged with no pull request, the message is the task's title and its `Task:` line.
 
 ## Approving and merging
 

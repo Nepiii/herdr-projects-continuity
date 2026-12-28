@@ -55,6 +55,7 @@ const FRESH: &[&str] = &[
     "resumeEnded",
     "said",
     "summary",
+    "prText",
     "dropped",
     "stat",
     "kept",

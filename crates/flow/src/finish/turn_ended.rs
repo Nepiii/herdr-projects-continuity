@@ -240,7 +240,8 @@ fn finish_steps(id: &str, g: &mut Guard, mut t: Task, ev: Option<Value>, _force:
     let said = if ready && !summary.trim().is_empty() { summary } else if let Some(x) = turn.as_ref().filter(|x| newer(Some(x), &t)) { x.said.clone() } else if let Some(n) = &fresh_note { n.1.clone() } else { t.t("said") };
     if let Some(n) = &fresh_note { let _ = std::fs::write(dir_of(id).join("closing.md"), format!("{}\n", n.1)); }
     let agent_session = a.as_ref().map(|a| a.at("agent_session").t("value")).unwrap_or_default();
-    g.set(|t| { keep(t); t.put("expectedWake", Value::Null); t.put("said", said.clone()); if !agent_session.is_empty() && !t.b("session") { t.put("session", agent_session.clone()); } })?;
+    let report = t.at("ready").t("text"); // with its lines: what a pull request opened for this work says (pr_body.rs)
+    g.set(|t| { keep(t); if ready { super::pr_body::keep(t, &report); } t.put("expectedWake", Value::Null); t.put("said", said.clone()); if !agent_session.is_empty() && !t.b("session") { t.put("session", agent_session.clone()); } })?;
     // The task's tokens, counted now that the turn has ended: at its limit it stops here, with this turn's work kept.
     if let Some((limit, used)) = tokens_over(id, "agent") { stop_at(id, "tokens", &limit, used, StopHow::default()); return Ok(()); }
     if t.b("etaWake") && !ready { return Ok(()); } // the agent asked to be woken instead of ending the work

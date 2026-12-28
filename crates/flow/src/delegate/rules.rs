@@ -71,7 +71,7 @@ pub fn rules_as(t: &Obj, hooked: bool) -> String {
         crate::automations::told::automation_rule(t),
         crate::autopilot::allow::told(t),
         if chat { String::new() } else { r::report_rule(t, &committed_report::folders_for(t)) },
-        format!("Before you stop, also write {} to {} (the board's own folder for this task, not the folder you work in). It is the board's fallback when it cannot read your last message.", if chat { "your last message to the human" } else { "your closing summary (or your question to the human)" }, note_file(t).display()),
+        format!("Before you stop, also write {} to {} (the board's own folder for this task, not the folder you work in). It is the board's fallback when it cannot read your last message{}.", if chat { "your last message to the human" } else { "your closing summary (or your question to the human)" }, note_file(t).display(), if chat || planner || research { "" } else { ", and the description, line for line, of the pull request it opens" }),
     ];
     let short = say_id(t.s("id"), &repo_keys());
     let also = if short != t.s("id") { format!("; the human also calls it {short}, and every command takes that name too") } else { String::new() };
