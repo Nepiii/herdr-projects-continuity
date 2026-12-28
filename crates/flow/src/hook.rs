@@ -18,7 +18,7 @@ use crate::herdr::{cli::{current_socket, same_socket}, Herdr};
 use crate::json::*;
 use crate::limits::run::granted;
 use crate::runner::{runner_alive, spawn_runner};
-use crate::store::{failures::failure_patch, files::{data_dir, has_tasks}, handovers::fresh_list, inbox::{pending_text, take_text, untake_text}, repos::cwd_of, tasks::{get, list, update_wait, Change, ListOpts, Task}};
+use crate::store::{failures::failure_patch, files::{data_dir, has_tasks}, handovers::fresh_list, inbox::{pending_text, take_text, untake_words}, repos::cwd_of, tasks::{get, list, update_wait, Change, ListOpts, Task}};
 use crate::submit::{hand, not_started, note_sent, rest, took, unconfirmed::taken};
 use std::path::Path;
 
@@ -120,7 +120,11 @@ pub fn apply(id: &str, a: &Value, api: &Herdr) {
             if status != "working" { if seq > t.i("stopSeq") { t.put("sawIdleAfterStop", true); } return Ok(Change::Write); }
             if !(seq > t.i("stopSeq") && t.b("sawIdleAfterStop")) { return Ok(Change::Write); }
         }
-        if ["todo", "progress", "done", "queued", "starting", "setup"].contains(&t.s("stage")) { return Ok(Change::Write); }
+        // Its agent is on its way, also one started again (at work by its stage): that start hands over what waits. Typed in
+        // its terminal meanwhile: a yes given before that is taken back, as below.
+        if ["todo", "progress", "done"].contains(&t.s("stage")) || crate::actions::starting::on_its_way(t) {
+            if status == "working" && t.s("stage") == "working" && !t.b("expectedWake") && !t.b("turnOpen") && after_handled(t, a, prev_same) { crate::actions::talk::take_back_yes(t); stale_review(t); }
+            return Ok(Change::Write); }
         if status == "working" {
             // It reported itself blocked or finished and has not stopped yet: still that same turn. Once herdr counted a
             // turn finished after its `ready`, this is a new one (typed in its terminal): that report no longer stands.
@@ -288,7 +292,7 @@ fn deliver_inbox(t: &Task, api: &Herdr) {
     match hand(api, t.at("link").s("pane"), &text) {
         Ok(mark) => note_sent(id, mark, &text, items[0].b("first")),
         Err(e) => {
-            let _ = untake_text(id, items.len());
+            let _ = untake_words(id, &items.iter().map(|m| m.t("text")).collect::<Vec<_>>());
             let _ = update_wait(id, 10000, |t| { for (k, v) in &before { t.put(k, v.clone()); } Ok(Change::Write) });
             if e.code != "agent_blocked" && e.code != "agent_not_ready" { log(&e.message); }
         }

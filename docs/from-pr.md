@@ -18,7 +18,8 @@ asked only where any other task would ask you: a risky one, or `merge.by you`.
   pull request (rewound, rewritten, branch deleted) are never put back: the task stops and says so, and
   `fix <id>` hands it to an agent. One that does not merge with an agent's correction stops the
   task, with nothing lost and nothing merged.
-- A conflict with main waits for you while no agent has started on it: `tell` starts one.
+- A conflict with main waits for you while no agent has started on it: `tell` starts one. Told before its start, an agent starts on it at once
+  with your words.
 - Comments written before the board first looks at it are no feedback.
 
 Nothing is added, with the reason, when:

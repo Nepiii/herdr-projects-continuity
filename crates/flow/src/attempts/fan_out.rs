@@ -5,6 +5,7 @@ use crate::clock::now;
 use crate::err::Res;
 use crate::json::*;
 use crate::store::attempts::{attempt_agents, attempts_of, create_attempt, LETTERS};
+use crate::store::inbox::{queue_text, take_words};
 use crate::store::repos::{can_worktree, folder_of};
 use crate::store::settings::lookup::{setting, setting_text};
 use crate::store::settings::values::agent_of;
@@ -30,12 +31,21 @@ pub fn fan_out(id: &str) -> Res<Option<Task>> {
         let k = agent_of(agent).kind;
         made.push(create_attempt(&cur, LETTERS[n], agent, obj(json!({ "queuedAt": base + n as i64, "link": { "socket": cur.at("link").at("socket") }, "agent": k, "app": k })))?);
     }
-    Ok(Some(update_wait(id, 2000, |t| {
+    let t = update_wait(id, 2000, |t| {
         if t.s("stage") != "queued" { return Ok(Change::Keep); }
         t.put("stage", "attempts"); t.put("msg", ""); t.put("since", now()); t.put("app", Value::Null);
         t.put("attempts", made.iter().map(|c| json!({ "id": c.at("id"), "letter": c.at("letter"), "agent": c.at("settings").at("worker.agent") })).collect::<Vec<_>>());
         t.put("picked", Value::Null); t.put("comparison", Value::Null); t.del("as");
         let s = t.at("link").at("socket").clone(); t.put("link", json!({ "socket": s }));
         Ok(Change::Write)
-    })?))
+    })?;
+    if t.s("stage") == "attempts" { carry_words(id, &made)?; }
+    Ok(Some(t))
+}
+/// Words kept for the task's agent while it waited to start (actions/starting.rs) go to every attempt's.
+pub fn carry_words(id: &str, made: &[Task]) -> Res<()> {
+    for words in take_words(id)? {
+        for c in made { crate::store::said_by::carry(id, &words, c.s("id"), &words); queue_text(c.s("id"), &words, Obj::new())?; }
+    }
+    Ok(())
 }

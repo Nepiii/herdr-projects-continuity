@@ -2,6 +2,7 @@
 use super::plan::{awaits_plan, plan_reply, sent_back};
 use super::shared::{is_agent_stage, say, Said};
 use super::start::{delegate, delegate_with};
+use super::starting;
 use super::stop_ends::{end_launched, Ended};
 use crate::agents::installed::interrupt_key;
 use crate::attempts::words::standing_of;
@@ -116,6 +117,8 @@ pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said>
     }
     if cur.s("stage") == "pick" { crate::fail!("{cid} waits for you to pick one of its attempts. Pick first: your words then go to that one's agent."); }
     cleaning_up(&cur)?;
+    // Its agent is not up yet: the start under way takes the words. Up by the time they are kept: told as any other.
+    if starting::on_its_way(&cur) { return match starting::keep(&cur, &words, keep_intent, chat)? { Some(said) => Ok(said), None => tell_as(id, text, keep_intent, chat) }; }
     // The board's own words never start a done task again: refused before they are queued for its agent.
     if cur.s("stage") == "done" && !chat { return update(&cid, |t| { if t.s("stage") != "done" { crate::fail!("{cid} was started again meanwhile: nothing was sent."); } t.put("stage", "working"); Ok(Change::Write) }).map(|t| say(t, String::new())); }
     // A reply to work that ended and was cleaned up starts a new round with that message, in a fresh worktree.
@@ -152,6 +155,7 @@ fn cleaning_up(t: &Task) -> Res<()> {
 /// is started again once, by the human (or who may in their place: its counts start again too, and it is kept).
 pub fn rearm_from(cur: &Task, t: &mut Task, keep_intent: bool, live: bool, chat: bool) -> Res<()> {
     refuse_session(t)?;
+    if starting::on_its_way(t) { return Err(Error::busy(format!("{}: its agent has just been asked to start, and nothing was sent. Try again in a moment.", t.s("id")))); }
     if stopped_at_review(cur) && !stopped_at_review(t) { crate::fail!("{} was started again meanwhile: nothing was sent.", t.s("id")); }
     let (at_limit, for_you) = (stopped_at_review(t), in_your_place(t));
     rearm(t, keep_intent, live, chat)?;
@@ -162,6 +166,11 @@ pub fn rearm_from(cur: &Task, t: &mut Task, keep_intent: bool, live: bool, chat:
         crate::finish::coordinator_yes::note_restart(t, who);
     }
     Ok(())
+}
+/// A yes given before new words covers nothing they ask for: the merge it was for is called off, and asks again.
+pub fn take_back_yes(t: &mut Task) {
+    if t.b("mergeIntent") || t.s("stage") == "approval" { t.put("requireApproval", true); }
+    t.put("mergeIntent", Value::Null);
 }
 /// What every turn started by a message or a key does to a task; its counts start again for you alone (who_speaks.rs).
 /// `chat` (your own words) with `live` (the agent is there to answer): a review under way goes on while you chat with it
@@ -185,7 +194,7 @@ pub fn rearm(t: &mut Task, keep_intent: bool, live: bool, chat: bool) -> Res<()>
     if t.at("failure").s("stage") == "send" { t.put("failure", Value::Null); } // what you say now goes into the same box
     crate::flow::ready::cancel(t); t.put("armedAt", now()); t.put("expectedWake", Value::Null); t.put("turnOpen", true); t.put("turnBy", "reply"); t.put("selfBlocked", Value::Null); t.put("blocked", Value::Null);
     if t.at("failure").b("auth") { t.put("failure", Value::Null); } // a reply or a retry after a login problem is how "fixed" is said
-    if !keep_intent { if t.b("mergeIntent") || t.s("stage") == "approval" { t.put("requireApproval", true); } t.put("mergeIntent", Value::Null); }
+    if !keep_intent { take_back_yes(t); }
     if t.at("review").is_object() && !t.at("review").b("stale") { t.obj_mut("review").put("stale", true); }
     if you { start_counts(t); }
     let app = if t.b("agent") { t.at("agent").clone() } else { t.at("app").clone() };

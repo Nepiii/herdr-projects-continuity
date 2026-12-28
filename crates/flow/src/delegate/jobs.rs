@@ -17,7 +17,7 @@ use crate::research as r;
 use crate::runner::{claim, is_aborted, release, Guard};
 use crate::store::failures::failure_patch;
 use crate::store::files::{board_env, dir_of, marker_alive};
-use crate::store::inbox::{take_text, untake_text};
+use crate::store::inbox::{take_words, untake_words};
 use crate::store::repos::{can_worktree, cwd_of, folder_of, git_out, is_repo};
 use crate::store::settings::lookup::setting;
 use crate::store::settings::places::repo_file;
@@ -82,8 +82,10 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     if live_pane.is_some() && api.agent_get(t.at("link").s("pane"))?.is_some() { // delegate again on a task whose agent is still there: just continue it
         t = g.set(|t| { let _ = r::starts_as(t); })?;
         let turned = turned_words(&t);
-        t = g.set(|t| { t.put("stage", "working"); crate::flow::ready::cancel(t); t.put("armedAt", now()); t.put("turnOpen", true); t.put("turnBy", "start"); t.del("researchTurned"); t.del("chatTurned"); })?;
-        flow::send::deliver(&t, &flow::send::with_tail(&t, &[turned, "Continue this task.".into()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")), None, false)?;
+        let mut waiting: Vec<String> = vec![]; // taken in the change that ends the start (actions/starting.rs)
+        t = g.set(|t| { waiting = take_words(id).unwrap_or_default(); t.put("stage", "working"); crate::flow::ready::cancel(t); t.put("armedAt", now()); t.put("turnOpen", true); t.put("turnBy", "start"); t.del("researchTurned"); t.del("chatTurned"); })?;
+        let words = [turned, "Continue this task.".into()].into_iter().filter(|s| !s.is_empty()).chain(waiting.iter().cloned()).collect::<Vec<_>>().join("\n\n");
+        if let Err(e) = flow::send::deliver(&t, &flow::send::with_tail(&t, &words), None, false) { untake_words(id, &waiting)?; return Err(e); }
         return Ok(());
     }
     // Room on the disk first: on a nearly full one the task waits in the queue, not fails half-way (leftovers/room.rs).
@@ -162,7 +164,7 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
             }
         }
     }
-    if crate::from_pr::agentless(&t) { return crate::from_pr::begin(id, g); } // its work is done: checked, reviewed, merged
+    if crate::from_pr::agentless(&t) && crate::from_pr::begin(id, g)? { return Ok(()); } // its work is done: checked, reviewed, merged
     // 3. The agent, in the workspace's root pane, then the task. A task whose agent ran before continues.
     agent_now(g, t)?;
     // Research only or not is decided now, for this run, right before the program is started.
@@ -170,11 +172,11 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     t = g.set(|t| { if let Err(e) = r::starts_as(t) { refusal = Some(e); } })?;
     if let Some(e) = refusal { return Err(e); }
     if !t.b("startedAgentAt") && !t.at("plan").is_object() { t = plan::build::begin(g, t, &api)?; } // the work starts with a plan, where `plan.approve` says so
-    let waiting: Vec<String> = take_text(id)?.iter().map(|m| m.t("text")).collect();
+    let waiting: Vec<String> = take_words(id)?;
     let turned = if t.b("startedAgentAt") { turned_words(&t) } else { String::new() };
     let (resume, prompt) = if t.b("freshPending") { (None, super::fresh::first_message(g, &t, &waiting)?) } else if t.b("startedAgentAt") { again_prompt(&t, &[turned].into_iter().filter(|s| !s.is_empty()).chain(waiting.iter().cloned()).collect::<Vec<_>>()) }
-        else { (None, std::iter::once(first_prompt(&t)).chain(waiting.iter().cloned()).collect::<Vec<_>>().join("\n\n")) };
-    if let Err(e) = start_agent(id, g, &prompt, resume.as_deref()) { if !waiting.is_empty() { untake_text(id, waiting.len())?; } return Err(e); }
+        else { (None, std::iter::once(first_prompt(&t)).chain(crate::from_pr::is(&t).then(|| crate::from_pr::told(&t))).chain(waiting.iter().cloned()).collect::<Vec<_>>().join("\n\n")) };
+    if let Err(e) = start_agent(id, g, &prompt, resume.as_deref()) { untake_words(id, &waiting)?; return Err(e); }
     if t.b("researchTurned") || t.b("chatTurned") { g.set(|t| { t.del("researchTurned"); t.del("chatTurned"); })?; }
     Ok(())
 }
@@ -198,8 +200,8 @@ fn restart_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
         crate::fail!("The agent's program could not be ended to start it again. Go into the agent and press enter, or close its terminal and retry.");
     }
     if pane.is_some() && api.agent_get(t.at("link").s("pane"))?.is_some() { // it is back by itself: just deliver
-        let waiting: Vec<String> = take_text(id)?.iter().map(|m| m.t("text")).collect();
-        if !waiting.is_empty() { flow::send::deliver(&t, &waiting.join("\n\n"), None, false)?; }
+        let waiting: Vec<String> = take_words(id)?;
+        if !waiting.is_empty() && let Err(e) = flow::send::deliver(&t, &waiting.join("\n\n"), None, false) { untake_words(id, &waiting)?; return Err(e); }
         return Ok(());
     }
     if pane.is_none() {
@@ -218,9 +220,9 @@ fn restart_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     t = agent_now(g, t)?;
     // A start that was asked for and never got as far as its agent (its setup failed): this is that start.
     if t.b("researchOpen") { let mut refusal = None; t = g.set(|t| { if let Err(e) = r::starts_as(t) { refusal = Some(e); } })?; if let Some(e) = refusal { return Err(e); } }
-    let waiting: Vec<String> = take_text(id)?.iter().map(|m| m.t("text")).collect();
+    let waiting: Vec<String> = take_words(id)?;
     let (resume, prompt) = if t.b("freshPending") { (None, super::fresh::first_message(g, &t, &waiting)?) } else if t.b("unsent") { unsent_prompt(&t, &waiting) } else { again_prompt(&t, &waiting) };
-    if let Err(e) = start_agent(id, g, &prompt, resume.as_deref()) { if !waiting.is_empty() { untake_text(id, waiting.len())?; } return Err(e); }
+    if let Err(e) = start_agent(id, g, &prompt, resume.as_deref()) { untake_words(id, &waiting)?; return Err(e); }
     Ok(())
 }
 /// Reopen a task's space when it was closed (archive closes it) and, with `restart`, start its exited agent again in

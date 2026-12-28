@@ -1,5 +1,6 @@
 //! What a chat shows of a conversation: only its words, whoever said them. The readers for each agent program (Claude
 //! Code, Codex, pi), the words on a screen for a program that cannot be read, and markdown read as text in the box.
+mod starting;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use sw::agents::screen_text::screen_text;

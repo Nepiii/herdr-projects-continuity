@@ -16,13 +16,32 @@ pub fn queue_text(id: &str, text: &str, extra: Obj) -> Res<()> {
 }
 pub fn pending_text(id: &str) -> Vec<Value> { let all = read_lines(&inbox_file(id)); let off = offset(id).min(all.len()); all[off..].to_vec() }
 pub fn take_text(id: &str) -> Res<Vec<Value>> {
-    let all = read_lines(&inbox_file(id));
-    let off = offset(id).min(all.len());
-    write_json(&offset_file(id), &json!(all.len()))?;
-    Ok(all[off..].to_vec())
+    with_lock(&format!("inbox:{id}"), || {
+        let all = read_lines(&inbox_file(id));
+        let off = offset(id).min(all.len());
+        write_json(&offset_file(id), &json!(all.len()))?;
+        Ok(all[off..].to_vec())
+    })
 }
-/// Put taken text back (the delivery failed after all).
-pub fn untake_text(id: &str, count: usize) -> Res<()> { write_json(&offset_file(id), &json!(offset(id).saturating_sub(count))) }
+/// The same, its words alone.
+pub fn take_words(id: &str) -> Res<Vec<String>> { Ok(take_text(id)?.iter().map(|m| m.t("text")).collect()) }
+/// Put taken words back (the delivery failed after all): those very ones, before what waits now, also when others were
+/// taken and handed over since.
+pub fn untake_words(id: &str, words: &[String]) -> Res<()> {
+    if words.is_empty() { return Ok(()); }
+    with_lock(&format!("inbox:{id}"), || {
+        let all = read_lines(&inbox_file(id));
+        let off = offset(id).min(all.len());
+        let last = off.saturating_sub(words.len());
+        if all[last..off].iter().map(|m| m.t("text")).eq(words.iter().cloned()) { return write_json(&offset_file(id), &json!(last)); }
+        for w in words {
+            let was = all[..off].iter().rev().find(|m| m.s("text") == w).cloned().unwrap_or_else(|| json!({ "text": w, "at": now() }));
+            append_line(&inbox_file(id), &was)?;
+        }
+        for m in &all[off..] { append_line(&inbox_file(id), m)?; }
+        write_json(&offset_file(id), &json!(all.len()))
+    })
+}
 
 // ---- dispatcher instructions: siblings of the tasks on disk, so a running or failed one survives the board ---------
 fn dispatch_dir() -> PathBuf { data_dir().join("dispatch") }

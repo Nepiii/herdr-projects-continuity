@@ -11,6 +11,7 @@ use sw::json::*;
 mod main_kept;
 mod pushed;
 mod refused;
+mod told_early;
 mod withdrawn;
 
 pub const BRANCH: &str = "vm-scripts";

@@ -106,6 +106,7 @@ Find what its row says:
 | `Agent stopped` | an error waiting cannot fix: a refusal, an error the board does not know | read the reason in the panel; reply, or `Ctrl+R` |
 | `Stopped by Claude's weekly limit · continues after 22:00` (under **stopped by a usage limit**) | its provider's usage limit | nothing: the board carries it on after the reset, one task at a time; `Ctrl+L` now ([the system banner](system-banner.md)) |
 | `waits on DEMO-16 (stopped: limit)` (under **waiting on others**) | a task it waits for failed or was stopped | get that one going again; this one follows ([one task after another](after.md)) |
+| `The agent has exited` | its program ended, its terminal is still there | `Ctrl+R`, `herdr-projects retry <id>` or a reply starts it again in its conversation |
 | `The agent's terminal is gone` | its terminal was closed | `Ctrl+R` starts its agent again, `Ctrl+L` finishes it as it is |
 | `Agent stopped: … can't be used with your ChatGPT sign-in` | its program refused its model | choose a model, then `Ctrl+L` ([above](#cant-be-used-with-your-chatgpt-sign-in-while-the-agent-works)) |
 | `Plan ready` · `The plan's review could not run (…): yours to judge` | the reviewer of a plan (`plan.approve reviewer`) could not start or gave no verdict | read the plan; `Ctrl+L` builds it, a reply sends it back, `herdr-projects retry <id>` has the reviewer look again ([a plan first](plan.md#the-reviewers-look)) |
