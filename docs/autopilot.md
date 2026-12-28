@@ -237,7 +237,8 @@ setting that would allow it.
   and `fix` count as retries).
 - **`stop`** and **`archive`** its own tasks, not one waiting for your yes.
 - **`approve`** a plan or a merge, only under `autopilot.approve yes`, on tasks it may look after. Never `--anyway`.
-  Under your `approve.coordinator yes`, a merge of any task, risky or `--anyway` too
+  Under your `approve.coordinator yes`, a merge of any task, risky or `--anyway` too, also [over the board's failed
+  check](approve-over-check.md)
   ([a coordinator says your yes](who-speaks.md#a-coordinator-says-your-yes)).
 - **`autopilot off`**, for itself, another or `--all`. `autopilot on` for another only under `autopilot.switchOthers
   yes`, and only with that one's saved goal and settings.

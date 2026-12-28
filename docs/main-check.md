@@ -35,7 +35,7 @@ line ends with `check on main skipped: same files, same main and same command as
 Anything else, or anything the board cannot tell, runs it as ever:
 
 - the last check was the [shorter one](shorter-checks.md) (`check.again`), or it changed files of the repo;
-- the merge was approved with `--anyway`;
+- the merge was approved with `--anyway`, also [over the board's failed check](approve-over-check.md);
 - the merge was made by another process of the board than the one that ran the check. What a check proved is kept only
   in the memory of the process that ran it, never read back from a file, as an agent could write one. So it is skipped
   for a task that merges by itself (`merge.by itself`) or that is checked again after your yes because main had moved.

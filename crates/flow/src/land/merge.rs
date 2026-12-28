@@ -56,8 +56,10 @@ pub(super) fn landed(id: &str, g: &mut Guard, t: &Task, msg: &str, head: &str, c
     let owed = super::then::decide::owed(t, &folder_of(t.s("id")), head, commit);
     let d = g.set(|t| {
         if !commit.is_empty() { t.put("mergeCommit", commit); }
-        // What GitHub's checks could not be read of (land/checks.rs) is said with it.
-        let said = if t.b("checksUnread") { format!("{msg}. {}", t.s("checksUnread")) } else { msg.to_string() };
+        // A merge over the board's failed check says so (finish/over_check.rs), and what GitHub's checks could not be read of.
+        let over = crate::finish::over_check::said(t);
+        let msg = if over.is_empty() { msg.to_string() } else { format!("{msg}. {over}") };
+        let said = if t.b("checksUnread") { format!("{}. {}", msg.trim_end_matches('.'), t.s("checksUnread")) } else { msg };
         let said = if closed.is_empty() { said } else { format!("{}. {closed}", said.trim_end_matches('.')) };
         t.put("stage", "done"); t.put("mergedAt", now()); t.put("tidy", mark.clone().unwrap_or(Value::Null)); t.put("msg", said);
         for k in ["failure", "prFailure", "mergeIntent", "lineAt", "lineTurn", "checksWait"] { t.put(k, Value::Null); }
@@ -207,13 +209,18 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
         let direct_pr = t.at("review").b(FINGERPRINT);
         if direct_pr && reviewed.is_empty() { return reverify(id, g, &t, "Reviewing automatic choices at a known commit", None); }
         g.check()?;
+        let body = crate::finish::over_check::commit_body(&t, &root, &reviewed, &how);
         let m = if direct_pr {
             // The REST merge endpoint requests an immediate merge. `gh pr merge` can enqueue the PR instead.
             let endpoint = format!("repos/{{owner}}/{{repo}}/pulls/{pr}/merge");
-            gh(&["api", &endpoint, "--method", "PUT", "-f", &format!("sha={reviewed}"), "-f", &format!("merge_method={how}")], &root, 120000)
+            let (sha, by, said) = (format!("sha={reviewed}"), format!("merge_method={how}"), body.map(|b| format!("commit_message={b}")));
+            let mut args = vec!["api", endpoint.as_str(), "--method", "PUT", "-f", &sha, "-f", &by];
+            if let Some(b) = &said { args.extend(["-f", b.as_str()]); }
+            gh(&args, &root, 120000)
         } else {
             let how_flag = format!("--{how}");
             let mut args = vec!["pr", "merge", pr.as_str(), &how_flag];
+            if let Some(b) = &body { args.extend(["--body", b.as_str()]); }
             if !reviewed.is_empty() { args.extend(["--match-head-commit", reviewed.as_str()]); }
             gh(&args, &root, 120000)
         };

@@ -75,7 +75,8 @@ The severity says what the fault does:
 - **The limit, `limite-revue`.** At `review.total`, or when the fallback agent has used its own rounds up, the task stops
   under this [motif](waiting-for-you.md#the-motif-of-a-wait), which only the board sets (`blocked.motif` of the task).
   Its line gives the rounds by reason, `board.notify` tells you (`needs you`), and the other tasks go on. Your
-  `herdr-projects retry <id>` sends what is open to its agent with every count at 0; `approve --anyway` merges it.
+  `herdr-projects retry <id>` sends what is open to its agent with every count at 0; `approve --anyway` merges it
+  (stopped by a failed check: [what it needs](approve-over-check.md)).
   A session's `tell`, `retry`, `fix` or `review` is refused, also where nothing says who it is, and an autopilot wake starts nothing of it again. Under `approve.coordinator yes` a coordinator's pass as yours ([who speaks](who-speaks.md#a-coordinator-says-your-yes)),
   and so do the `tell` and `retry` of a session you talk to, once until you or a coordinator start the task again
   ([a session you talk to](who-speaks.md#a-session-you-talk-to-starts-a-task-again)); any other refusal names the way

@@ -109,7 +109,8 @@ pub fn jeans(t: &Obj) -> Option<String> {
     // "Ask Jean" says how Jean gives that yes: the key of the board, or the command in a terminal of Jean's own.
     let jean = crate::coordinator::jeans_own::means(t, "risk");
     let or_jean = format!("or ask Jean, whose own yes needs none. {jean}");
-    let again = format!("it runs again each time the task comes back to its yes, also on this same commit: {}; {or_jean}", ask_again(id));
+    // The board's check comes before it: while that one fails, finishing again only runs the check again.
+    let again = if super::over_check::stopped(t) { format!("it runs only once the board's check passed: {or_jean}") } else { format!("it runs again each time the task comes back to its yes, also on this same commit: {}; {or_jean}", ask_again(id)) };
     if !crate::risk_class::risky(t) { return Some(format!("its class of risk is missing or unreadable, so no risk review could judge it: ask Jean. {jean}")); }
     if !v.is_object() || v.s("head") != t.s("reviewedHead") { return Some(format!("no risk review on the commit that was reviewed: {again}")); }
     if v.b("error") { return Some(format!("its risk review gave no verdict ({}): {again}", one_line(v.s("error"), 200))); }

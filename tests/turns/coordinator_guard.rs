@@ -125,8 +125,11 @@ fn the_rules_tell_a_coordinator_to_act_itself_under_yes_and_stay_as_they_were_ot
     assert!(!before.contains("approve.coordinator is yes"));
     assert!(before.contains("Existing tasks: act on them only when the human asks (except in an autopilot wake, within the settings board autopilot show gives):"));
     assert!(before.contains("tell them what failed and what it found, and only when they then say to merge it in spite of that: board approve <id> --anyway."));
+    let over_check = "with GitHub's checks green on its commit and its review passed, merges with a reason: board approve <id> --anyway --why";
+    assert!(before.contains(over_check));
     cli(&["set", "approve.coordinator", "yes"]).unwrap();
     let after = rules("/b");
+    assert!(after.contains(over_check) && after.contains("a failed check of the board: with --why, GitHub's checks green"));
     assert!(after.contains("- approve.coordinator is yes: the human lets you say their yes in their place"));
     assert!(after.contains("Never ask the human for an action of the board you can do yourself"));
     for cmd in ["board retry <id>", "board review <id>", "board fix <id>", "board approve <id>, board approve <id> --anyway", "board finish <id>", "board tell <id> <text>"] { assert!(after.contains(cmd), "{cmd}"); }

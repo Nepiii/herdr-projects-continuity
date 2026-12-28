@@ -96,7 +96,10 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
         own_sync = Some(r);
     }
     let sync_r = synced.or(own_sync.as_ref());
-    if let Some(r) = sync_r { t = g.set(|t| { let p = sync::seen_patch(t, Some(r)); sync::apply(t, p); if r.status == "current" || r.status == "merged" { sync::conflict_log::conflict_repaired(t); } })?; }
+    if let Some(r) = sync_r { g.set(|t| { let p = sync::seen_patch(t, Some(r)); sync::apply(t, p); if r.status == "current" || r.status == "merged" { sync::conflict_log::conflict_repaired(t); } })?; }
+    // A yes over the check that failed (over_check.rs): while it covers what is here, that check is not run again.
+    let over = super::over_check::stands(g, &tree, sync_r.map(|r| r.target.as_str()).unwrap_or(""))?;
+    t = g.check()?;
     // A clean update that touched none of the files the task changed leaves its review standing. So does work that
     // passed its review and has only taken main in since (sync::merge_only is the rule): the check proves the result.
     let mut kept: Option<Value> = None;
@@ -109,6 +112,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
             if m.b("ok") && !(!m.arr("resolved").is_empty() && super::auto_merge::merges_itself(&t)) { kept = Some(review); kept_how = Some(json!({ "from": m.at("from"), "merges": m.at("merges"), "resolved": m.at("resolved") })); }
         }
     }
+    if let Some((rv, from, _)) = passed_review(&t).filter(|_| over) { kept = Some(rv); kept_how = Some(json!({ "from": from, "merges": 0, "resolved": [], "overCheck": true })); }
     if t.b("setupPending") && !setup.is_empty() {
         let alive = || g.check().is_ok();
         let s = sh(&setup, &folder, &env, 15.0, Some(&alive), None, None);
@@ -123,7 +127,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
     let ran = run.shown();
     // A proposition that touches more than its own paths goes back as a failed check does (risk_class.rs).
     let red = if tree.is_empty() || research { None } else { crate::risk_class::proposition_red(&t, &flow::git::head_of(Path::new(&tree)), &Ok(())) };
-    if red.is_some() || (!check.is_empty() && !research && !proven) {
+    if red.is_some() || (!check.is_empty() && !research && !proven && !over) {
         let before = if tree.is_empty() { String::new() } else { flow::git::head_of(Path::new(&tree)) };
         let mut env = env.clone();
         if run.short() { env.push((CHECKED_ENV.into(), run.since.clone())); }
@@ -140,7 +144,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
             let auth = is_auth_failure(&r.out);
             let tail = r.out.lines().filter(|l| !l.is_empty()).last().unwrap_or("").to_string();
             let mut f = failure("check", &format!("Check failed{}", if last && fails > 1 { format!(" after {fails} tries") } else { String::new() }), &check_detail(id, &format!("Command: {ran}\nFolder: {}", folder.display()), &r.out), "Fix the failed check, run it again and finish for a fresh review.");
-            f.put("auth", auth); f.put("agentCanFix", true);
+            f.put("auth", auth); f.put("agentCanFix", true); f.put("tests", json!(crate::store::check_output::failing(&r.out)));
             if last && fails > 1 { f.put("msg", format!("The check still fails after {fails} tries ({ran}): {tail}")); }
             if capped && fails <= rounds { f.put("msg", format!("{}. The check fails ({ran}): {tail}", super::rounds::reached(&now_t))); }
             // The agent had its rounds and the check still fails: the next one on `worker.fallback` takes over.
@@ -169,7 +173,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
         if !run.short() && !tree.is_empty() { g.checked = crate::land::same_content::passed(Path::new(&tree), &before, &check, sync_r); }
     }
     // What a passing check wrote into files that are in git is part of what passed: committed.
-    if !check.is_empty() && !tree.is_empty() && !research && !proven {
+    if !check.is_empty() && !tree.is_empty() && !research && !proven && !over {
         let tp = Path::new(&tree);
         if git_out(tp, &["diff", "--name-only"]).map(|s| !s.is_empty()).unwrap_or(false) { let _ = git_out(tp, &["commit", "-am", &format!("Written by the check\n\nTask: {}", task_ref(id, &repo_keys()))]); }
         // The full check is where the shorter one of a later round starts from; the reviewer hears which one passed.
@@ -218,7 +222,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
             let limit = ch.s("merge.pushTimeout").to_string();
             let most = match ms(&limit) { 0 => u64::MAX, l => l as u64 };
             // One taken over is not the board's alone (from_pr.rs).
-            let lease = if crate::from_pr::is(&t) { crate::from_pr::lease(&t, tp)? } else { "--force-with-lease".to_string() };
+            let lease = if crate::from_pr::is(&t) { crate::from_pr::lease(&t, tp)? } else if over { format!("--force-with-lease=refs/heads/{}:{}", t.s("branch"), t.s("prHead")) } else { "--force-with-lease".to_string() };
             // Its destination said whole: a bare name goes where `remote.origin.push` sends it.
             let what = if crate::from_pr::is(&t) { format!("HEAD:refs/heads/{}", t.s("branch")) } else { t.t("branch") };
             git_slow(tp, &["push", "-u", &lease, "origin", &what], most).map_err(|e| if e.msg.contains(TIMED_OUT) { crate::err::Error::new(format!("{} (merge.pushTimeout): a slow pre-push hook? Raise it with herdr-projects set merge.pushTimeout 10m --repo {}", e.msg, t.s("repo"))) } else { e })?;

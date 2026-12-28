@@ -141,3 +141,29 @@ fn an_older_register_path_with_spaces_is_read_as_before() {
     let d = Declaration::of("@tiers docs/my rules/T.md envois\n@verify /v\n", None).unwrap();
     assert_eq!((d.third_parties.as_deref(), d.drafts.as_deref()), (Some("docs/my rules/T.md"), Some("envois")));
 }
+/// This repo's own declaration holds the files that decide who may say yes to a merge, wherever that code moves: a change
+/// to one of them alone never merges by itself.
+#[test]
+fn this_repos_guards_on_a_merges_yes_are_declared() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(root.join(".risk-paths")).unwrap();
+    let d = sw::risk::declaration::Declaration::of(&text, None).unwrap();
+    let mut left = vec![root.join("crates"), root.join("src")];
+    let mut found = vec![];
+    while let Some(dir) = left.pop() {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() { left.push(p); continue; }
+            if p.extension().is_none_or(|x| x != "rs") { continue; }
+            let code = std::fs::read_to_string(&p).unwrap();
+            for guard in ["fn approve(", "fn approve_with(", "fn approve_as(", "fn over_failed_check(", "pub fn ready(t: &Task, why: &str)"] {
+                if !code.contains(guard) { continue; }
+                let f = p.strip_prefix(root).unwrap().display().to_string();
+                assert_eq!(keys(|i| { i.declared = Ok(Some(text.clone())); i.paths = files(&[&f]); }), ["chemin"], "{f} holds {guard} and is not in .risk-paths");
+                assert!(d.risky(&f));
+                found.push(guard);
+            }
+        }
+    }
+    assert_eq!(found.len(), 5, "each guard is found once: {found:?}");
+}

@@ -80,5 +80,8 @@ from before the categories). One of his categories with no proof is not his.
   ([no verdict](#no-verdict)); below `high`, raise `reviewer.riskEffort` and send more work, as a new commit is judged
   again; otherwise the coordinator asks Jean.
 
+- Over [the board's own failed check](approve-over-check.md), a coordinator's `--anyway` needs the risk review passed: it
+  does not also pass over risks not handled.
+
 A coordinator's own effort is set for its whole conversation (`coordinator.effort`), so it does not judge the risk
 itself: it reads the verdict of the pass that did, at the effort that pass names.

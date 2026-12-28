@@ -88,7 +88,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
             }
             let h = if !head.is_empty() { head.clone() } else { t.t("prHead") };
             mode = if covered(&local(), &h) { "always" } else { "merged" };
-            t.put("stage", "done"); t.put("mergedAt", now()); if j.at("mergeCommit").b("oid") { t.put("mergeCommit", j.at("mergeCommit").t("oid")); } let tm = tidy_mark(t, mode, ""); t.put("tidy", tm.unwrap_or(Value::Null)); t.put("msg", format!("Merged: {pr}"));
+            t.put("stage", "done"); t.put("mergedAt", now()); if j.at("mergeCommit").b("oid") { t.put("mergeCommit", j.at("mergeCommit").t("oid")); } let tm = tidy_mark(t, mode, ""); t.put("tidy", tm.unwrap_or(Value::Null)); let over = crate::finish::over_check::said(t); t.put("msg", if over.is_empty() { format!("Merged: {pr}") } else { format!("Merged: {pr}. {over}") });
             t.put("failure", Value::Null); t.put("prFailure", Value::Null); t.put("prMerged", true); t.put("prState", "merged"); t.put("autoMerge", false); t.put("mergeIntent", Value::Null);
             if owed { crate::land::then::decide::hold(t, j.at("mergeCommit").s("oid")); }
             then = Then::Merged;

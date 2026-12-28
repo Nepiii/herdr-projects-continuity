@@ -50,7 +50,8 @@ pub const HELP: &str = r#"herdr-projects: a work board for herdr
   herdr-projects stop <id>                     stop its agent
   herdr-projects approve <id> [--anyway] [--why TEXT]   merge finished work that waits for approval (--anyway: also when its
                                                 review, its risk review or its pull request's checks on GitHub failed; --why: the
-                                                reason, kept with a coordinator's yes);
+                                                reason, kept with a coordinator's yes; both on a task the board's own check
+                                                stopped, GitHub's checks green on its commit);
                                                 on a task whose plan is ready (plan.approve you): yes to the plan, the build starts.
                                                 tell <id> <text> there sends the plan back with those words
   herdr-projects pick <id> <letter>            keep one of a task's several attempts (attempts.by); the others' tabs close

@@ -1,4 +1,6 @@
 .risk-paths
 crates/core/src/gate.rs
+crates/flow/src/actions/approve.rs
 crates/flow/src/actions/finish_line.rs
+crates/flow/src/finish/over_check.rs
 crates/flow/src/who_speaks.rs

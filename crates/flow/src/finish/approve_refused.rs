@@ -25,8 +25,8 @@ pub fn risky(t: &Task) -> String {
 }
 /// Why a session's `approve --anyway` of the task it names `id` is refused.
 pub fn anyway(id: &str) -> String {
-    find(id).ok().and_then(|t| by_coordinator(&t, "approve --anyway, over a failed review or GitHub's failed checks,"))
-        .unwrap_or_else(|| format!("{id} was not merged: approve --anyway, over a failed review or GitHub's failed checks, is Jean's own, from Jean's own terminal or the board."))
+    find(id).ok().and_then(|t| by_coordinator(&t, "approve --anyway, over a failed review or failed checks,"))
+        .unwrap_or_else(|| format!("{id} was not merged: approve --anyway, over a failed review or failed checks, is Jean's own, from Jean's own terminal or the board."))
 }
 /// The rule of a task's agent whose work waits for another task's approval; empty without the setting. The agent of a task
 /// autopilot added may only report (autopilot/allow.rs): the board tells its coordinator of that wait.

@@ -86,7 +86,8 @@ for you to end, not ended: `Still running, end it yourself: node …/x.js (pid 9
 folders when herdr does not say what runs in its panes: then the agent and your shells there cannot be told apart.
 
 `approve` refuses work whose last review failed, and says what the review found. `approve <id> --anyway` merges it all
-the same. It is for when the human said so in so many words.
+the same. It is for when the human said so in so many words. On a task that the board's own check stopped, it needs
+`--why "<reason>"` and GitHub's checks green ([a yes over the board's failed check](approve-over-check.md)).
 
 ### A flag a command does not know is refused
 

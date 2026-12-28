@@ -61,6 +61,24 @@ pub fn shorten(out: &str, budget: usize) -> String {
     s
 }
 
+/// A line that names a test that failed: cargo, go, pytest, TAP, node's own reporter, jest and vitest.
+static NAMES: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| [r"^test (\S.*?) \.\.\. FAILED$", r"^\s*--- FAIL: (\S+)", r"^FAILED (\S+::\S.*?)(?: - .*)?$", r"^\s*not ok \d+(?: -)? (.+?)(?: # time=.*)?$", r"^\s*✖ (.+?)(?: \([\d.]+m?s\))?$", r"^\s*FAIL\s+(\S.*)$", r"^\s*● (.+)$"].iter().map(|r| regex::Regex::new(r).unwrap()).collect());
+/// How many names are kept.
+const MOST_NAMES: usize = 20;
+/// The tests `out` says failed, each once, in its order; past `MOST_NAMES`, how many more. None where it names none.
+pub fn failing(out: &str) -> Vec<String> {
+    let mut all: Vec<String> = vec![];
+    for l in super::failures::strip_ansi(out).lines().map(str::trim_end) {
+        // A test known to fail (TAP's TODO) fails nothing; `failing tests:` is node's title above them.
+        if l.contains("# TODO") || l.contains("# SKIP") || l.ends_with("failing tests:") { continue; }
+        let Some(n) = NAMES.iter().find_map(|r| r.captures(l)).map(|c| super::tasks::one_line(c[1].trim(), 200)) else { continue };
+        if !all.contains(&n) { all.push(n); }
+    }
+    let more = all.len().saturating_sub(MOST_NAMES);
+    if more > 0 { all.truncate(MOST_NAMES); all.push(format!("and {more} more")); }
+    all
+}
+
 /// The failure detail of a check: `head` (the command and the folder), then its output. An output too long to keep
 /// whole is written to the task's `check-output.txt`, named in the detail, and shortened by `shorten`.
 pub fn check_detail(id: &str, head: &str, out: &str) -> String {
@@ -83,6 +101,14 @@ mod tests {
         let s = shorten(&out, 20000);
         assert!(s.len() < 20000 && s.contains("not ok 1500 - the broken one") && s.contains("error: boom") && s.contains("ok 1 - ") && s.contains("ok 3000 - "), "{s}");
         assert!(s.contains("lines left out"));
+    }
+    #[test]
+    fn failing_tests_by_name() {
+        let out = "running 2 tests\ntest a::b ... FAILED\ntest a::c ... ok\n\u{1b}[31m✖ deux dépôts (12.5ms)\u{1b}[39m\n✖ failing tests:\n✖ deux dépôts (12.5ms)\nnot ok 3 - lit le fichier\nnot ok 4 - plus tard # TODO\nFAILED t/test_a.py::test_x - assert 1 == 2\n--- FAIL: TestY (0.00s)\n● Panier › total\n# fail 1\ntest result: FAILED. 1 passed; 1 failed";
+        assert_eq!(failing(out), ["a::b", "deux dépôts", "lit le fichier", "t/test_a.py::test_x", "TestY", "Panier › total"]);
+        assert!(failing("make: *** [check] Error 1").is_empty());
+        let many = failing(&(0..25).map(|i| format!("test t{i} ... FAILED\n")).collect::<String>());
+        assert_eq!((many.len(), many[20].as_str()), (21, "and 5 more"));
     }
     #[test]
     fn huge_lines_and_many_failures_stay_in_the_budget() {

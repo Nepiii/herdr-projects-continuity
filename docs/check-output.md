@@ -12,4 +12,6 @@ shows and what goes back to the agent.
   or `expected` come next, while there is room. Each run of lines left out is one line: `… 812 lines left out …`.
 - If even the failing lines do not all fit, the first line of the detail says how many are only in the file.
 
+The names of the failed tests are kept beside it (`tests`), for [a yes over that check](approve-over-check.md).
+
 Any other failure detail over 64 KB is shortened the same way, without the file.
