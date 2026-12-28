@@ -32,7 +32,9 @@ pub fn run(id: &str, g: &mut Guard, change: &Value, ch: &Obj, text: &str) -> Res
     let (h, range) = (head.clone(), change.t("range"));
     let h2 = head.clone();
     let spec = Plan { brief: Box::new(move |t, dir| brief(t, dir, &h, &range, &criteria, &proofs)), read: Some(Box::new(move |raw| read(raw, &h2))), risk: Some(effort.clone()) };
-    let r = run_review_with(id, g, text, Some(change), true, ch, "", Some(&spec))?;
+    let mut r = run_review_with(id, g, text, Some(change), true, ch, "", Some(&spec))?;
+    // No verdict, and its reviewer was started only once: once more by itself.
+    if !r.aborted && r.review.is_none() && !r.again { r = run_review_with(id, g, text, Some(change), true, ch, "", Some(&spec))?; }
     if r.aborted { return Ok(true); }
     let v = match r.review {
         Some(mut v) => { v.put("head", head.as_str()); v.put("at", now()); v.del("listed"); v }
@@ -40,6 +42,25 @@ pub fn run(id: &str, g: &mut Guard, change: &Value, ch: &Obj, text: &str) -> Res
     };
     g.set(|t| t.put(KEY, Value::Object(v)))?;
     Ok(false)
+}
+/// It waits for its yes with no verdict of a risk review on the reviewed commit (it failed, or never ran).
+fn owed(t: &Obj) -> bool {
+    let head = t.s("reviewedHead");
+    t.s("stage") == "approval" && crate::risk_class::risky(t) && !head.is_empty() && t.at("risk").s("head") == head && !known(t, head) && !t.b("prFailure") && !t.b("mergeIntent")
+}
+/// The task is back at its yes with nothing changed (finish/chat.rs): the risk review it still owes runs now, on the
+/// same commit, and what follows from it is as after any other. A verdict given is never made again.
+pub fn when_back(id: &str, g: &mut Guard) -> Res<()> {
+    let t = g.check()?;
+    if !owed(&t) || crate::limits::reached::tokens_over(id, "").is_some() { return Ok(()); }
+    let Some(change) = crate::flow::git::change_of(&t).filter(|c| c.s("head") == t.s("reviewedHead")) else { return Ok(()) };
+    let ch = crate::store::settings::lookup::work(Some(&t));
+    if run(id, g, &change, &ch, t.s("summary"))? || back(id, g, &ch)? { return Ok(()); }
+    let qa = super::qa::said(&t, t.s("reviewedHead"));
+    let note = [t.so("pr").map(|p| format!(" Pull request: {p}")).unwrap_or_default(), if qa.is_empty() { qa } else { format!(" {qa}") }].concat();
+    let t = g.set(|t| { t.put("stage", "approval"); let m = if t.b("syncBlocked") { crate::sync::behind_msg(t.at("syncBlocked").s("why")) } else { super::shared::approval_message_with(t, &note) }; t.put("msg", m); })?;
+    crate::flow::sidebar::tell_sidebar(&t);
+    Ok(())
 }
 fn text_of(v: &Value) -> String { let s = text(v); if s.is_empty() { "default".into() } else { s } }
 
@@ -66,13 +87,16 @@ pub fn read(raw: &str, head: &str) -> Res<Option<Obj>> {
     let findings: Vec<Value> = j.arr("findings").iter().map(|f| json!({ "severity": f.t("severity"), "subject": crate::text::squash(f.s("subject")), "where": f.t("where"), "category": f.t("category").trim().to_lowercase(), "proof": f.at("proof").clone() })).collect();
     Ok(Some(obj(json!({ "meets": j.at("meets"), "text": crate::text::squash(j.s("text")), "findings": findings }))))
 }
+const TELL: &str = "herdr-projects tell";
+/// The command that has the risk review run again with nothing to change: its agent finishes, the task is back at its yes.
+fn ask_again(id: &str) -> String { format!("{TELL} {id} \"Nothing to change: finish again.\"") }
 /// What the approval message says of it, for the reviewed commit: the effort that judged the risk, and its answer.
 pub fn said(t: &Obj) -> String {
     let v = t.at(KEY);
     if !crate::risk_class::risky(t) { return String::new(); }
     if !v.is_object() || v.s("head") != t.s("reviewedHead") { return "Revue du risque : pas faite sur ce commit.".into(); }
     let who = format!("effort {}{}", v.s("effort"), if v.b("by") { format!(", {}", v.s("by")) } else { String::new() });
-    if v.b("error") { return format!("Revue du risque ({who}) : pas de verdict ({}).", one_line(v.s("error"), 200)); }
+    if v.b("error") { return format!("Revue du risque ({who}) : pas de verdict ({}). Pour la relancer sur ce commit : {}.", one_line(v.s("error"), 200), ask_again(t.s("id"))); }
     let n = v.arr("findings").len();
     let point = if v.b("meets") { String::new() } else { match for_jean(t) { Some(f) => format!(" Point pour Jean ({}) : {}", label(f.s("category")), one_line(f.s("subject"), 300)), None => " Aucun point réservé à Jean.".into() } };
     format!("Revue du risque ({who}) : {}{} {}{point}", if v.b("meets") { "risques maîtrisés" } else { "risques NON maîtrisés" }, if n == 0 { ".".to_string() } else { format!(", {n} point(s).") }, one_line(v.s("text"), 400))
@@ -84,11 +108,12 @@ pub fn jeans(t: &Obj) -> Option<String> {
     let id = t.s("id");
     // "Ask Jean" says how Jean gives that yes: the key of the board, or the command in a terminal of Jean's own.
     let jean = crate::coordinator::jeans_own::means(t, "risk");
-    let again = format!("it runs again when the task comes back to its yes after more work (the board's tell command: tell {id} …); or ask Jean, whose own yes needs none. {jean}");
+    let or_jean = format!("or ask Jean, whose own yes needs none. {jean}");
+    let again = format!("it runs again each time the task comes back to its yes, also on this same commit: {}; {or_jean}", ask_again(id));
     if !crate::risk_class::risky(t) { return Some(format!("its class of risk is missing or unreadable, so no risk review could judge it: ask Jean. {jean}")); }
     if !v.is_object() || v.s("head") != t.s("reviewedHead") { return Some(format!("no risk review on the commit that was reviewed: {again}")); }
     if v.b("error") { return Some(format!("its risk review gave no verdict ({}): {again}", one_line(v.s("error"), 200))); }
-    if !high(v.s("effort")) { return Some(format!("its risk review ran at effort {}, below high (reviewer.riskEffort): {again}", v.s("effort"))); }
+    if !high(v.s("effort")) { return Some(format!("its risk review ran at effort {}, below high (reviewer.riskEffort), and a verdict is not made again on the same commit: raise it, then send more work ({TELL} {id} …); {or_jean}", v.s("effort"))); }
     if let Some(f) = for_jean(t) { return Some(format!("its risk review (effort {}) found the risks not handled, with a point only Jean lets pass ({}): {}. Send the work back (herdr-projects tell {id} …) or ask Jean. {jean}", v.s("effort"), label(f.s("category")), one_line(f.s("subject"), 300))); }
     None
 }

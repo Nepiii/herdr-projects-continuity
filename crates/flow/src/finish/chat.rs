@@ -1,5 +1,6 @@
 //! The end of an agent's turn in a chat with a reviewed task (flow/chat.rs), and the one review after it. No code
-//! changed: the task goes back to where it was, with the same review, and nothing runs. Code changed: the board waits
+//! changed: the task goes back to where it was, with the same review, and nothing runs but a risk review that gave no
+//! verdict (risk_review.rs). Code changed: the board waits
 //! until you are done (no new message from you and the agent at rest for `review.afterChat`, or you left the chat),
 //! then runs the finish line once, on what the chat made of the work.
 use super::pipeline::pipeline;
@@ -28,6 +29,7 @@ pub fn after_turn(g: &mut Guard) -> Res<bool> {
             if current_review(t).is_some() { log_kept(t, &json!({ "chat": true, "head": head })); } // the task's history says the review still stands
         })?;
         flow::sidebar::tell_sidebar(&back);
+        super::risk_review::when_back(back.s("id"), g)?; // a risk review with no verdict is asked again
         return Ok(true);
     }
     if same { return Ok(false); } // nothing to put back (its review is gone): the finish line as always

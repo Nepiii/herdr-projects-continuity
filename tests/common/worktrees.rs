@@ -54,6 +54,8 @@ pub fn worktree(f: &F, st: &mut Value, verb: &str, flag: &dyn Fn(&str) -> Option
                 let p = st.arr("panes").iter().find(|p| p.at("workspace_id") == w.at("workspace_id")).cloned().unwrap_or(Value::Null);
                 return ok(json!({ "type": "worktree_opened", "workspace": F::ws_out(st, &w), "root_pane": F::pane_out(&p), "already_open": true }));
             }
+            // `openFails` refuses that many opens of a worktree whose space is closed.
+            if st.i("openFails") > 0 { st["openFails"] = json!(st.i("openFails") - 1); return fail("worktree_open_failed", "no terminal could be opened"); }
             let made = F::new_workspace(st, &dest, flag("--label").as_deref(), json!({ "checkout_path": dest, "repo_root": root, "is_linked_worktree": true }));
             let mut m = made.as_object().cloned().unwrap();
             m.insert("type".into(), json!("worktree_opened")); m.insert("already_open".into(), json!(false));

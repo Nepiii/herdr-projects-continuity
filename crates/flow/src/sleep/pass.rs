@@ -65,8 +65,10 @@ fn still(api: &Herdr, t: &Task, pane: &str, sig: &str) -> bool {
 /// Nothing runs in its space but its agent and the agent's own helpers.
 fn free(api: &Herdr, t: &Task, pane: &str, kind: &str) -> bool { others_idle(api, t, pane) && api.pane_childless(pane, kind) }
 /// No agent and nothing at work in any other pane of its space.
-fn others_idle(api: &Herdr, t: &Task, pane: &str) -> bool {
-    let Ok(ps) = api.panes(Some(t.at("link").s("workspace"))) else { return false };
+fn others_idle(api: &Herdr, t: &Task, pane: &str) -> bool { idle_but(api, t.at("link").s("workspace"), pane) }
+/// No agent and nothing at work in any pane of `workspace` but `pane` ("": in none at all).
+pub fn idle_but(api: &Herdr, workspace: &str, pane: &str) -> bool {
+    let Ok(ps) = api.panes(Some(workspace)) else { return false };
     ps.iter().filter(|p| p.s("pane_id") != pane).all(|p| api.agent_get(p.s("pane_id")).map(|a| a.is_none()).unwrap_or(false) && api.pane_idle(p.s("pane_id")))
 }
 /// Read again under the lock (it still waits as it did, nothing started since), its link set aside, its agent looked at
