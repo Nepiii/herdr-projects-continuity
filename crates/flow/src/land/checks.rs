@@ -5,7 +5,7 @@
 //! waited for, and so is one that is gone from the list, or a workflow's run not through: judge). `approve --anyway` merges without them.
 //! A token that may not read GitHub's list of them (a fine-grained one) has them read from GitHub Actions and commit
 //! statuses (readable.rs); what it cannot read is said on the task, never asked of you as a login.
-use super::{expected, ignored, readable};
+use super::{expected, ignored, old_red, readable};
 use super::merge::{fail, no_fix};
 use crate::clock::now;
 use crate::err::Res;
@@ -143,7 +143,7 @@ pub fn failed_detail(root: &Path, pr: &str, failed: &[Value]) -> String {
 /// The pull request blocker GitHub's failed checks make: the same from the land step and the watch.
 pub fn blocker(pr: &str, head: &str, names: &[String], detail: &str) -> Value {
     json!({ "stage": "pr", "remote": true, "remoteKind": "checks", "head": head, "checks": names, "why": failed_why(pr, names), "title": "Pull request checks failed", "detail": detail,
-        "next": "Address this on your own branch and finish again. Local checks do not prove remote CI passed; wait for a fresh remote result.", "agentCanFix": true, "at": now(), "sentAt": null })
+        "next": format!("Address this on your own branch and finish again. Local checks do not prove remote CI passed; wait for a fresh remote result. {}", old_red::TEXT_ONLY), "agentCanFix": true, "at": now(), "sentAt": null })
 }
 /// Failed checks recorded on another commit than `head`: they say nothing of it (#309).
 pub fn stale(t: &Obj, head: &str) -> bool { let f = t.at("prFailure"); f.s("remoteKind") == "checks" && f.b("head") && !head.is_empty() && f.s("head") != head }
@@ -188,6 +188,16 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
     // GitHub's answer is of another commit than the one that would merge: its checks say nothing of that one.
     let Judged { look, flows, unread } = if reviewed.is_empty() || head == reviewed { judge(t, &head, &read, root, &base) }
         else { Judged { look: Look::Running(vec![]), flows: vec![format!("the checks of {reviewed} (GitHub still gives those of {head})")], unread: vec![] } };
+    // Failures of before the pull request's text was corrected are waited for, for a while (old_red.rs).
+    let look = match look {
+        Look::Failed(list) => {
+            let (old, new) = old_red::split(t, &head, list);
+            if !new.is_empty() { Look::Failed(new) }
+            else if old_red::over(t, &head) { let d = g.set(|t| old_red::not_restarted(t, &old))?; flow::sidebar::tell_sidebar(&d); return Ok(false); }
+            else { Look::Running(unique(listed.iter().filter(|c| !CHECK_GOOD.contains(&word(c).as_str())).chain(&old).map(name))) }
+        }
+        x => x,
+    };
     match look {
         Look::Passed => {
             // What could not be read is said on the task (merge.rs adds it to "Merged"), never asked of you as a login.
@@ -211,7 +221,7 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
                     &format!("Look at the pull request's checks on GitHub (gh pr checks {}): one may be stuck, or wait for a runner. Approve again to wait for them again, or merge without them: herdr-projects approve {id} --anyway.", pr_number(&pr)), no_fix())?;
                 return Ok(false);
             }
-            let msg = waiting_words(listed, &checks, &flows);
+            let msg = old_red::line(t, &head, waiting_words(listed, &checks, &flows));
             let d = g.set(|t| { t.put("failure", Value::Null); t.put("autoMerge", true); t.put("autoMergeLocal", true); let seen = unique(known(t, &head, read.via()).into_iter().chain(listed.iter().map(name))); t.put("checksWait", json!({ "since": since, "head": head, "via": read.via(), "for": approved, "names": checks, "flows": flows, "seen": seen })); t.put("msg", msg.clone()); })?;
             flow::sidebar::tell_sidebar(&d);
             Ok(false)
@@ -219,7 +229,7 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
         Look::Failed(list) => {
             let names: Vec<String> = list.iter().map(name).collect();
             let detail = failed_detail(root, &pr, &list);
-            let pf = blocker(&pr, &head, &names, &detail);
+            let mut pf = blocker(&pr, &head, &names, &detail); pf["ids"] = json!(old_red::ids(&list));
             let seen = format!("{head}|{}|{}", names.join(","), v.s("reviewDecision"));
             let went = t.i("prRounds");
             let off = json!({ "checksWait": null, "autoMerge": false, "autoMergeLocal": false, "prState": "failing", "prSeen": seen });
@@ -230,7 +240,7 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
                 // so the merge that was approved survives it, and goes on once GitHub's checks pass on the repair.
                 let mut sent = pf.clone(); sent["sentAt"] = json!(now());
                 let mut patch = obj(off); patch.put("prFailure", sent); patch.put("prRounds", went + 1); crate::finish::rounds::bump(&mut patch, t, "checks");
-                flow::send::send_own(id, &format!("GitHub's checks failed on the pull request, so this is not merged yet.\n\n{}\n\nFix it on your branch, run the checks and finish again.", bound_detail(&detail)), "checks", true, patch, 0)?;
+                flow::send::send_own(id, &format!("GitHub's checks failed on the pull request, so this is not merged yet.\n\n{}\n\nFix it on your branch, run the checks and finish again. {}", bound_detail(&detail), old_red::TEXT_ONLY), "checks", true, patch, 0)?;
                 return Ok(false);
             }
             // Its rounds are spent: it waits for you, and `approve` says why until `--anyway`.

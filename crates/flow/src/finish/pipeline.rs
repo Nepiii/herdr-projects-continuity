@@ -8,6 +8,7 @@ use super::hand_over::hand_over;
 use super::pipeline_end::{after_review, Ctx};
 use super::research::{kept_report, research_only};
 use super::shared::{fail, failure, first_line, FailHow};
+use super::text_only;
 use crate::clock::now;
 use crate::err::Res;
 use crate::flow;
@@ -109,6 +110,13 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
             if m.b("ok") && !(!m.arr("resolved").is_empty() && super::auto_merge::merges_itself(&t)) { kept = Some(review); kept_how = Some(json!({ "from": m.at("from"), "merges": m.at("merges"), "resolved": m.at("resolved") })); }
         }
     }
+    // Nothing but the pull request's text changed since GitHub's checks failed: what passed here stands (text_only.rs).
+    let of = text_only::settings_of(&t);
+    let text_kept = text_only::stands(&t, &check, &tree, own_sync.as_ref().filter(|_| !research));
+    t = g.set(|t| if text_kept.is_some() { text_only::keep(t) } else { text_only::drop(t) })?;
+    let same = text_kept.is_some();
+    if same { kept = text_kept; kept_how = Some(json!({ "unchanged": true })); }
+    let mut checked: Option<text_only::Checked> = None;
     if t.b("setupPending") && !setup.is_empty() {
         let alive = || g.check().is_ok();
         let s = sh(&setup, &folder, &env, 15.0, Some(&alive), None, None);
@@ -117,7 +125,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
         g.set(|t| t.put("setupPending", false))?;
     }
     // The chosen attempt of several: its check passed on this very commit, as that attempt. Not run twice.
-    let proven = t.b("checkedHead") && !tree.is_empty() && t.s("checkedWith") == check && flow::git::head_of(Path::new(&tree)) == t.s("checkedHead");
+    let proven = same || t.b("checkedHead") && !tree.is_empty() && t.s("checkedWith") == check && flow::git::head_of(Path::new(&tree)) == t.s("checkedHead");
     // On a later round, the shorter check where it may stand in for the full one (check_again.rs).
     let run = choose(&t, &ch, &check, &tree, &root);
     let ran = run.shown();
@@ -166,7 +174,9 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
             flow::send::send_own(id, &format!("The check failed, so this is not done yet.{merged}\n\n{}\n\nFix it and finish again.", bound_detail(f.s("detail"))), "check", keep, patch, 0)?;
             return Ok(());
         }
-        if !run.short() && !tree.is_empty() { g.checked = crate::land::same_content::passed(Path::new(&tree), &before, &check, sync_r); }
+        let proof = if tree.is_empty() { None } else { crate::land::same_content::passed(Path::new(&tree), &before, &check, sync_r) };
+        if !run.short() { g.checked = proof.clone(); }
+        checked = proof.map(|proof| text_only::Checked { proof, of });
     }
     // What a passing check wrote into files that are in git is part of what passed: committed.
     if !check.is_empty() && !tree.is_empty() && !research && !proven {
@@ -202,10 +212,11 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
         already::nothing_to_land(&t, Path::new(&tree), already::made_commits(Path::new(&tree), &base, &before, &prev_main), ask)
     };
     t = g.set(|t| t.put("doneWhy", why.clone().map(Value::from).unwrap_or(Value::Null)))?;
+    if same { note = format!(" Pull request: {}", t.s("pr")); } // pushed already
     if let Some(w) = &why { note = format!("{note} {w}."); }
     // A task that has a pull request pushes to it also with `merge.pr` turned off since: it merges through that pull
     // request, at the commit checked here, so what was merged in after its review must be on it (#307).
-    if !tree.is_empty() && (ch.b("merge.pr") || t.b("pr")) && !research && why.is_none() {
+    if !tree.is_empty() && (ch.b("merge.pr") || t.b("pr")) && !research && why.is_none() && !same {
         let tp = Path::new(&tree);
         let base = [t.s("baseSha"), t.s("from")].into_iter().find(|s| !s.is_empty()).unwrap_or("HEAD").to_string();
         let pushed = (|| -> Res<Option<String>> {
@@ -274,5 +285,5 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
             Err(e) => { fail(g, failure("push", "Could not push the branch", &format!("Branch: {}\nFolder: {tree}\n\n{}", t.s("branch"), e.msg), "Inspect the Git error and fix what you safely can without altering the human's checkout. Finish again so the board retries the push."), FailHow::default())?; return Ok(()); }
         }
     }
-    after_review(Ctx { id, text, keep_intent, reason, sync: sync_r, research, tree: &tree, folder: &folder, root: &root, check: &check, note, kept, kept_how }, g)
+    after_review(Ctx { id, text, keep_intent, reason, sync: sync_r, research, tree: &tree, folder: &folder, root: &root, check: &check, note, kept, kept_how, checked }, g)
 }

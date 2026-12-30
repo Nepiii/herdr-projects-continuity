@@ -33,6 +33,7 @@ pub mod risk_review;
 pub mod rounds;
 pub mod shared;
 pub mod sync_job;
+pub mod text_only;
 pub mod turn_ended;
 pub mod waiting;
 pub mod work_note;

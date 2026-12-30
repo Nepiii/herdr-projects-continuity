@@ -10,7 +10,8 @@
 //! the branch it merges into or on the repo's other pull requests. Used by checks.rs.
 use super::triggers::{parse, runs_for, Flow, Pr, Runs};
 use crate::clock::now;
-use crate::flow::git::{gh, CHECK_BAD, CHECK_GOOD};
+use super::superseded;
+use crate::flow::git::gh;
 use crate::json::*;
 use crate::store::repos::git_out;
 use std::path::{Path, PathBuf};
@@ -91,10 +92,11 @@ pub fn flows_state(t: &Obj, root: &Path, base: &str, head: &str) -> Flows {
     for (file, flow, how) in flows {
         let mine: Vec<&super::readable::Run> = runs.iter().filter(|x| x.path.split('@').next() == Some(file.as_str())).collect();
         if mine.is_empty() && how == Runs::Maybe && given_up { continue; }
-        let up = |s: &str| s.to_uppercase();
-        if let Some(bad) = mine.iter().find(|x| up(&x.status) == "COMPLETED" && CHECK_BAD.contains(&up(&x.conclusion).as_str())) {
-            out.failed.push(json!({ "name": flow.name, "conclusion": up(&bad.conclusion), "detailsUrl": bad.url }));
-        } else if mine.is_empty() || mine.iter().any(|x| up(&x.status) != "COMPLETED" || !CHECK_GOOD.contains(&up(&x.conclusion).as_str())) {
+        // A failed run that a later one replaced says nothing any more (superseded.rs).
+        let live = superseded::standing(&runs, &mine);
+        if let Some(bad) = live.iter().find(|x| superseded::failed(x)) {
+            out.failed.push(json!({ "name": flow.name, "conclusion": bad.conclusion.to_uppercase(), "detailsUrl": bad.url }));
+        } else if live.is_empty() || live.iter().any(|x| !superseded::through(x)) {
             out.waiting.push(flow.name.clone());
         } else { out.waiting.extend(not_passed(root, &flow, &mine)); }
     }

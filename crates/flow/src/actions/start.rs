@@ -35,6 +35,7 @@ const FRESH: &[&str] = &[
     "prState",
     "prHead",
     "prSeen",
+    "verified",
     "prFeedbackSeen",
     "prFailure",
     "doneWhy",

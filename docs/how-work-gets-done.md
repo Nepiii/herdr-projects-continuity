@@ -299,6 +299,11 @@ the board neither waits for them nor counts them, passed or failed, and the task
 A failure is of one commit: once a repair is pushed, the old commit's failed checks block nothing (also when main is
 merged in before it merges). Only the checks of the commit that would merge count.
 
+A failed run that a later run of the same workflow replaced on the same commit (same event, branch and pull request) is
+judged by the later one: GitHub keeps both in its list. A job that was skipped in the later run, or is not in it, keeps
+its failure. Where only the description was refused, see
+[only the pull request's text changed](text-only.md).
+
 Each check is counted once, a workflow for its jobs until GitHub lists them. `details` names what it waits for
 (`checksWaitingFor`).
 

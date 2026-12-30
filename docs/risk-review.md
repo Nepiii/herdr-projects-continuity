@@ -18,7 +18,7 @@ or the space closed by hand), the board opens one for the review alone.
 ## Its verdict
 
 Kept on the task as `riskReview`, for one commit: `head`, `meets`, `text`, `findings`, `effort` (the level it really ran
-at), `by` (its program). A verdict that could not be had keeps `error` instead. A new commit is judged again; on the same commit, a verdict
+at), `by` (its program). A verdict that could not be had keeps `error` instead. A new commit is judged again ([a corrected pull request text](text-only.md) makes none); on the same commit, a verdict
 given is never made again.
 
 - `herdr-projects details <id>` shows it as `riskReview`, beside `risk`.
