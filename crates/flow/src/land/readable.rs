@@ -3,7 +3,7 @@
 //! only): where GitHub refuses it, the list is made of what such a token reads, the jobs of the commit's GitHub Actions
 //! runs (every matrix member, with the link to its log) and its commit statuses (an outside CI, Vercel), in the same
 //! shape, and what cannot be read that way (another app's check runs) is named, to be said on the task. A check run
-//! again keeps its older runs in GitHub's list: only its newest one counts (#404). Used by
+//! again keeps its older runs in GitHub's list: only its newest one counts (#404; superseded.rs for another run). Used by
 //! checks.rs, merge.rs and the pull requests' watch (housekeeping/prs.rs).
 use crate::clock::now;
 use crate::flow::git::{gh, pr_number, GhOut};
@@ -44,7 +44,7 @@ fn pr_view_for(root: &Path, pr: &str, fields: &str, closed_checks: bool) -> Resu
     let n = pr_number(pr);
     if !refused_lately(root) {
         let r = gh(&["pr", "view", &n, "--json", &format!("{fields},statusCheckRollup")], root, 60000);
-        if let Ok(mut v) = serde_json::from_str::<Value>(&r.stdout) { v["statusCheckRollup"] = json!(newest(root, v.arr("statusCheckRollup"))); return Ok(Read { view: v, ..Default::default() }); }
+        if let Ok(mut v) = serde_json::from_str::<Value>(&r.stdout) { v["statusCheckRollup"] = json!(super::superseded::of_list(root, v.s("headRefOid"), newest(root, v.arr("statusCheckRollup")))); return Ok(Read { view: v, ..Default::default() }); }
         if !refused(&r) { return Err(said(&r)); }
         remember(root);
     }
@@ -90,18 +90,20 @@ pub fn newest(root: &Path, checks: &[Value]) -> Vec<Value> {
     checks.iter().filter(|c| !gone(c)).cloned().collect()
 }
 
-/// One GitHub Actions run of a commit.
-pub struct Run { pub id: String, pub path: String, pub status: String, pub conclusion: String, pub url: String, pub name: String }
+/// The run a check is of, by its link; None for any other check.
+pub fn run_of(c: &Value) -> Option<String> { link_id(c, "/actions/runs/").map(|n| n.to_string()) }
+/// One GitHub Actions run of a commit. `event`, `branch`, `prs` and `number` tell which run took the place of which.
+pub struct Run { pub event: String, pub branch: String, pub number: i64, pub prs: String, pub id: String, pub path: String, pub status: String, pub conclusion: String, pub url: String, pub name: String }
 /// Every page of a list GitHub gives at most 100 to a page, each item a line of `jq`.
 fn every_page(root: &Path, path: &str, jq: &str) -> GhOut { gh(&["api", "--paginate", path, "--jq", jq], root, 60000) }
 /// The commit's GitHub Actions runs (the Actions permission reads them), all of them.
 pub fn runs(root: &Path, head: &str) -> Result<Vec<Run>, GhOut> {
-    let r = every_page(root, &format!("repos/{{owner}}/{{repo}}/actions/runs?head_sha={head}&per_page=100"), ".workflow_runs[] | [.id, .path, .status, (.conclusion // \"\"), .html_url, .name] | @tsv");
+    let r = every_page(root, &format!("repos/{{owner}}/{{repo}}/actions/runs?head_sha={head}&per_page=100"), ".workflow_runs[] | [.id, .path, .status, (.conclusion // \"\"), .html_url, .name, (.event // \"\"), (.head_branch // \"\"), (.run_number // 0), ([.pull_requests[]?.number] | sort | join(\",\"))] | @tsv");
     if r.status != 0 { return Err(r); }
     Ok(r.stdout.lines().filter(|l| !l.trim().is_empty()).map(|l| {
         let x: Vec<String> = l.split('\t').map(String::from).collect();
         let at = |i: usize| x.get(i).cloned().unwrap_or_default();
-        Run { id: at(0), path: at(1), status: at(2), conclusion: at(3), url: at(4), name: at(5) }
+        Run { id: at(0), path: at(1), status: at(2), conclusion: at(3), url: at(4), name: at(5), event: at(6), branch: at(7), number: at(8).trim().parse().unwrap_or(0), prs: at(9) }
     }).collect())
 }
 /// A run's jobs (its latest attempt's), each as name, status, conclusion and link; `None` where GitHub does not give them.
@@ -121,11 +123,12 @@ fn check_run(name: &str, status: &str, conclusion: &str, url: &str, flow: &str) 
 fn of_commit(root: &Path, head: &str) -> Result<Vec<Value>, String> {
     let mut out: Vec<Value> = vec![];
     let runs = runs(root, head).map_err(|r| format!("GitHub Actions runs (gh api …/actions/runs): {}", said(&r)))?;
-    for run in runs {
+    for run in &runs {
         let mut me = check_run(&run.name, &run.status, &run.conclusion, &run.url, &run.name); me["run"] = json!(true);
         out.push(me);
         out.extend(jobs(root, &run.id).unwrap_or_default().iter().map(|[name, status, conclusion, url]| check_run(name, status, conclusion, url, &run.name)));
     }
+    let mut out = super::superseded::judged(&out, &runs);
     let r = every_page(root, &format!("repos/{{owner}}/{{repo}}/commits/{head}/status?per_page=100"), ".statuses[] | [.context, .state, (.target_url // \"\")] | @tsv");
     if r.status != 0 { return Err(format!("commit statuses (gh api …/commits/{head}/status): {}", said(&r))); }
     for l in r.stdout.lines().filter(|l| !l.trim().is_empty()) {
