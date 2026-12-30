@@ -19,7 +19,11 @@ pub fn keep(t: &mut Task, report: &str) {
     if crate::chat_only::is_chat(t) { return spend(t, CHAT); }
     let note = of_work(t).map(|n| clean(&n));
     if let Some(n) = note { t.put("prText", json!({ "text": fit(&n, MAX), "note": true })); return; }
-    if t.at("prText").b("note") { return; }
+    if t.at("prText").b("note") {
+        // The note there is the one kept already: it is the description, whatever came since.
+        if crate::flow::task::note_stat(t).is_some_and(|n| fit(&clean(&n.1), MAX) == t.at("prText").s("text")) { t.del("noteNotUsed"); }
+        return;
+    }
     let said = clean(report);
     t.put("prText", if said.is_empty() { Value::Null } else { json!({ "text": fit(&said, MAX), "note": false }) });
 }

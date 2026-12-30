@@ -223,8 +223,9 @@ The board writes it once, when it opens the pull request:
 
 A note is not used when the board knows that it is not about this work, until the agent writes it again:
 
-- a question or a wait: it was written in the turn that ended with `report --state blocked` (or `dropped`), or before it
-  and it holds the question asked;
+- a question or a wait: it was written in a turn that ended with `report --state blocked` (or `dropped`), or with no
+  report and a question as its last words, and another turn began since; or it was written before that turn and asks
+  something itself;
 - a plan, a chat, or what the task said before it became work of another kind;
 - work that was merged already;
 - an earlier conversation: the agent was started in a new one, or another agent took over;

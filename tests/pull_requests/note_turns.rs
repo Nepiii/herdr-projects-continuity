@@ -10,18 +10,18 @@ use sw::json::*;
 use sw::store::files::dir_of;
 
 /// The pull request's own words, without the board's `Task:` line.
-fn said(w: &World) -> String { body(w).replace("\n\nTask: PRJ-1 (proj/1)", "") }
-fn why(id: &str) -> String { finish_line::details(id).unwrap().t("noteNotUsed") }
+pub fn said(w: &World) -> String { body(w).replace("\n\nTask: PRJ-1 (proj/1)", "") }
+pub fn why(id: &str) -> String { finish_line::details(id).unwrap().t("noteNotUsed") }
 /// A turn that ends with this note and no report.
-fn rests(note: &str) -> Value { work(1, json!({ "note": note, "ready": false })) }
+pub fn rests(note: &str) -> Value { work(1, json!({ "note": note, "ready": false })) }
 /// A turn that reports the work finished and leaves the note as it is.
-fn reports(n: i64, msg: &str) -> Value { work(n, json!({ "note": null, "ready": true, "readyMsg": msg })) }
-fn begun(w: &World, title: &str) -> String { let id = w.add(title); delegate(&id); settle(&id); assert!(w.gh.log.borrow().is_empty()); id }
-fn approval(id: &str) { assert_eq!(settle(id).s("stage"), "approval", "{}", task(id).at("failure")); }
-fn report(id: &str, state: &str, more: filing::Report) { filing::report(id, filing::Report { state: state.into(), own: "agent", ..more }).unwrap_or_else(|e| panic!("{}", e.msg)); }
-fn asks(id: &str, words: &str) { report(id, "blocked", filing::Report { motif: Some("regle-metier".into()), msg: words.into(), ..Default::default() }); }
+pub fn reports(n: i64, msg: &str) -> Value { work(n, json!({ "note": null, "ready": true, "readyMsg": msg })) }
+pub fn begun(w: &World, title: &str) -> String { let id = w.add(title); delegate(&id); settle(&id); assert!(w.gh.log.borrow().is_empty()); id }
+pub fn approval(id: &str) { assert_eq!(settle(id).s("stage"), "approval", "{}", task(id).at("failure")); }
+pub fn report(id: &str, state: &str, more: filing::Report) { filing::report(id, filing::Report { state: state.into(), own: "agent", ..more }).unwrap_or_else(|e| panic!("{}", e.msg)); }
+pub fn asks(id: &str, words: &str) { report(id, "blocked", filing::Report { motif: Some("regle-metier".into()), msg: words.into(), ..Default::default() }); }
 /// A turn its own program starts (a command of its own that ended), up to where it does `then` and stops.
-fn own_turn(w: &World, id: &str, then: impl FnOnce()) {
+pub fn own_turn(w: &World, id: &str, then: impl FnOnce()) {
     let pane = task(id).at("link").t("pane");
     sw::clock::advance(60_000);
     let was = task(id).i("armedAt");
@@ -207,4 +207,16 @@ fn what_was_said_in_a_chat_is_not_the_description_of_the_work_it_became() {
     approval(&id);
     assert_eq!(said(&w), "Construit.");
     assert!(why(&id).contains("another kind"), "{}", why(&id));
+}
+
+#[test]
+fn a_note_that_is_the_description_already_has_no_reason_in_details() {
+    let w = pr_world(json!([work(1, json!({ "note": NOTE })), reports(2, "Encore.")]));
+    let id = to_approval(&w, "Gardée");
+    sw::store::tasks::patch(&id, |t| sw::delegate::fresh::mark(t, "asked for", false)).unwrap();
+    sw::clock::advance(5000);
+    talk::tell(&id, "Encore un point.", false).unwrap();
+    approval(&id);
+    assert_eq!((said(&w), task(&id).at("prText").b("note")), (NOTE.to_string(), true));
+    assert_eq!(why(&id), "");
 }

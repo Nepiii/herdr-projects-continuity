@@ -1,10 +1,11 @@
 //! Which closing note describes the work a pull request is opened for. An agent writes its note, then often takes more
 //! turns before it reports its work finished (a command of its own that ends, a wake it asked for, a message): the note's
 //! age says nothing. What does is what its agent said with it: a note is of this work unless it was spent. It is spent
-//! where that is known, once: a turn that ended waiting (`report --state blocked`, `dropped`), a plan or a chat, another
-//! conversation of an agent, a merge. The task keeps the last one spent in `noteSpent` (`{at, why}`, the file's own
+//! where that is known, once: a turn that ended waiting (`report --state blocked`, `dropped`) or on a question in words
+//! with no report (as the board shows it, state.rs), a plan or a chat, another conversation of an agent, a merge. The task keeps the last one spent in `noteSpent` (`{at, why}`, the file's own
 //! time: written again, it is another note), and why the one there was not used in `noteNotUsed` (`details` has it).
-use crate::flow::task::note_stat;
+use crate::chat_rest::asks_in_words;
+use crate::flow::{ready, task::note_stat};
 use crate::json::*;
 use crate::store::tasks::Task;
 
@@ -20,13 +21,31 @@ const EMPTY: &str = "it is empty";
 pub fn spend(t: &mut Task, why: &str) {
     if let Some(n) = note_stat(t) { t.put("noteSpent", json!({ "at": n.0, "why": why })); }
 }
-/// The turn that ends here left the task waiting: the note written in it, or one from before it that holds the question
-/// itself, is that question. Another one from before it stays the work's. Called before a new turn is armed.
+/// The turn that ends here left the task waiting: the note written in it is the question, and so is one from before it
+/// that asks something (the report often says it in other words). Another one from before it stays the work's. Called
+/// before a new turn is armed; its stop may not have been seen: then a note that ends on a question is one.
 pub fn asked(t: &mut Task) {
-    if !super::waiting::waits(t) { return; }
     let Some(n) = note_stat(t) else { return };
+    if !super::waiting::waits(t) {
+        if t.s("stage") == "working" && !ready::pending(t) && asks_in_words(&n.1) { in_words(t); }
+        return;
+    }
     let question = t.at("question").s("text").trim();
-    if n.0 > t.f("armedAt") || (!question.is_empty() && n.1.contains(question)) { spend(t, ASKED); }
+    if n.0 > t.f("armedAt") || crate::re!(r"\?[*_)»]*(\s|$)").is_match(&n.1) || (!question.is_empty() && n.1.contains(question)) { spend(t, ASKED); }
+}
+/// A turn ended with no report, and `said` last: on a question, the note written in it is that question, or one from
+/// before it that ends on one.
+pub fn rested(t: &mut Task, said: &str) {
+    if !asks_in_words(said) { return; }
+    if note_stat(t).is_some_and(|n| n.0 > t.f("armedAt") || asks_in_words(&n.1)) { in_words(t); }
+}
+/// Spent once another turn begins: finished by hand as it stands (actions/finish_stuck.rs), the note is still that turn's.
+/// One spent before stays as it was: its turn is over already.
+fn in_words(t: &mut Task) {
+    if t.at("noteSpent").is_object() && note_stat(t).is_some_and(|n| n.0 <= t.at("noteSpent").f("at")) { return; }
+    spend(t, ASKED);
+    let armed = t.at("armedAt").clone();
+    t.obj_mut("noteSpent").put("armed", armed);
 }
 /// The task's kind changed (chat only or research only, or no longer): what it said as the other kind is not this work's.
 pub fn turned(t: &mut Task) {
@@ -40,7 +59,8 @@ pub fn of_work(t: &mut Task) -> Option<String> {
     t.del("noteNotUsed");
     let (at, words) = note_stat(t)?;
     let spent = t.at("noteSpent");
-    let why = if spent.is_object() && at <= spent.f("at") { spent.t("why") } else if words.chars().all(|c| c.is_control() || c.is_whitespace()) { EMPTY.into() } else { return Some(words) };
+    let over = !spent.has("armed") || spent.at("armed") != t.at("armedAt");
+    let why = if spent.is_object() && at <= spent.f("at") && over { spent.t("why") } else if words.chars().all(|c| c.is_control() || c.is_whitespace()) { EMPTY.into() } else { return Some(words) };
     t.put("noteNotUsed", why);
     None
 }
