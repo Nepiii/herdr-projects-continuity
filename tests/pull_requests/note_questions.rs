@@ -94,3 +94,60 @@ fn an_answered_question_stays_out_when_the_next_turn_ends_on_another_one_and_you
     approval(&id);
     assert!(!task(&id).at("prText").b("note") && why(&id).contains("a question"), "{} {}", task(&id).at("prText"), why(&id));
 }
+
+/// Every place a question mark can stand in a complete note of work, whatever a later turn waits for: the note stays the
+/// work's. A note that only asks, or that holds the question reported, does not.
+#[test]
+fn no_question_mark_in_a_complete_note_makes_it_the_question_a_later_turn_reports() {
+    use sw::finish::work_note::{asked, of_work};
+    let w = pr_world(json!([{ "status": "working" }]));
+    let id = begun(&w, "Famille");
+    let used = |note: &str, msg: &str| {
+        leaves_note(&id, note);
+        let mut t = task(&id);
+        t.put("armedAt", t.i("armedAt") + 60_000); // a later turn, which leaves the note as it is
+        t.put("stage", "asks"); t.put("blocked", json!({ "at": t.i("armedAt") + 1 })); t.put("question", json!({ "text": msg }));
+        asked(&mut t);
+        let kept = of_work(&mut t).as_deref() == Some(note);
+        // The same note, and a message to its agent while it works in that later turn.
+        let mut m = task(&id);
+        m.put("armedAt", m.i("armedAt") + 60_000);
+        asked(&mut m);
+        m.put("armedAt", m.i("armedAt") + 1);
+        assert!(of_work(&mut m).is_some() || !kept, "a message drops it:\n{note}");
+        assert_eq!(kept, !t.b("noteNotUsed"));
+        kept
+    };
+    let marks = ["Pourquoi ce choix ?", "## Pourquoi ce choix ?", "**Et la TVA ?** Elle est incluse.", "- Et les lignes vides ? Gardées.", "> « Bleu ou vert ? »", "`ligne ?`", "Pourquoi ?\tParce que.", "Why?", "| Vide ? | non |", "(vraiment ?)"];
+    let bases: [&[&str]; 4] = [
+        &["La facture se relit.", "", "- le total est juste", "", "Demande : 2026-12-27 09:15, message", "", "Relu."],
+        &["La facture se relit.", "Demande : 2026-12-27 09:15, message"],
+        &["Corrige : #324, cause D", "Le total est juste."],
+        &["# Facture", "", "Le total est juste."],
+    ];
+    for msg in ["Je peux finir", "Je peux finir ?", "Accès au serveur ?", ""] {
+        for base in bases {
+            for mark in marks {
+                for at in 0..=base.len() {
+                    let mut lines = base.to_vec(); lines.insert(at, mark);
+                    let note = lines.join("\n");
+                    assert!(used(&note, msg), "blocked {msg:?} drops the work's note:\n{note}");
+                }
+            }
+        }
+        assert!(used("La facture se relit.\nDemande : 2026-12-27 09:15, qui a dit « juste ? »", msg), "in the line itself");
+        for only in ["Bleu ou vert ?", "J'hésite.\n\n**Bleu ou vert ?**", "Bloqué : la TVA ou non ? J'attends la réponse."] { assert!(!used(only, msg), "{only}"); }
+    }
+    assert!(!used("Demande : 2026-12-27 09:15, à confirmer\nBleu ou vert ?", "Bleu ou vert ?"), "it holds the question reported");
+}
+
+#[test]
+fn a_complete_note_with_a_question_for_a_title_is_the_description_after_a_later_turn_waited_for_something_else() {
+    let note = NOTE.replace("## Ce qui change", "## Pourquoi ce choix ?");
+    let w = pr_world(json!([rests(&note), reports(2, "Fait.")]));
+    let id = begun(&w, "Titre en question");
+    own_turn(&w, &id, || asks(&id, "Je peux finir"));
+    talk::tell(&id, "Oui.", false).unwrap();
+    approval(&id);
+    assert_eq!((said(&w), why(&id)), (note, String::new()));
+}

@@ -22,22 +22,28 @@ pub fn spend(t: &mut Task, why: &str) {
     if let Some(n) = note_stat(t) { t.put("noteSpent", json!({ "at": n.0, "why": why })); }
 }
 /// The turn that ends here left the task waiting: the note written in it is the question, and so is one from before it
-/// that asks something (the report often says it in other words). Another one from before it stays the work's. Called
-/// before a new turn is armed; its stop may not have been seen: then a note that ends on a question is one.
+/// that holds the question reported, or that only asks (`only_asks`). Another one from before it stays the work's. Called
+/// before a new turn is armed; its stop may not have been seen: then a note of this turn that ends on a question is one.
 pub fn asked(t: &mut Task) {
     let Some(n) = note_stat(t) else { return };
     if !super::waiting::waits(t) {
-        if t.s("stage") == "working" && !ready::pending(t) && asks_in_words(&n.1) { in_words(t); }
+        if t.s("stage") == "working" && !ready::pending(t) && asks_in_words(&n.1) && (n.0 > t.f("armedAt") || only_asks(&n.1)) { in_words(t); }
         return;
     }
     let question = t.at("question").s("text").trim();
-    if n.0 > t.f("armedAt") || crate::re!(r"\?[*_)»]*(\s|$)").is_match(&n.1) || (!question.is_empty() && n.1.contains(question)) { spend(t, ASKED); }
+    if n.0 > t.f("armedAt") || only_asks(&n.1) || (!question.is_empty() && n.1.contains(question)) { spend(t, ASKED); }
 }
 /// A turn ended with no report, and `said` last: on a question, the note written in it is that question, or one from
-/// before it that ends on one.
+/// before it that only asks.
 pub fn rested(t: &mut Task, said: &str) {
     if !asks_in_words(said) { return; }
-    if note_stat(t).is_some_and(|n| n.0 > t.f("armedAt") || asks_in_words(&n.1)) { in_words(t); }
+    if note_stat(t).is_some_and(|n| n.0 > t.f("armedAt") || only_asks(&n.1)) { in_words(t); }
+}
+/// A note with nothing but a question: it ends on one, or is a single paragraph with one in it. A question mark in a
+/// note of work says nothing: one with a line a CI looks for (`Demande :`, `Corrige :`) or a title is the work's.
+fn only_asks(note: &str) -> bool {
+    if note.lines().any(|l| super::pr_body::looked_for(l) || l.starts_with('#')) { return false; }
+    asks_in_words(note) || (!note.lines().any(|l| l.trim().is_empty()) && crate::re!(r"\?[*_)»]*(\s|$)").is_match(note))
 }
 /// Spent once another turn begins: finished by hand as it stands (actions/finish_stuck.rs), the note is still that turn's.
 /// One spent before stays as it was: its turn is over already.

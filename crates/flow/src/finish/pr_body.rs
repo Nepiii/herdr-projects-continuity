@@ -40,7 +40,7 @@ fn clean(text: &str) -> String {
     t.chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect::<String>().trim().to_string()
 }
 /// A line a repo's CI looks for in the description, alone on its line: when it was asked for, what it corrects.
-fn looked_for(line: &str) -> bool { crate::re!(r"(?i)^\s*(?:[-*] )?(?:demande|corrige)\s*:").is_match(line) }
+pub(super) fn looked_for(line: &str) -> bool { crate::re!(r"(?i)^\s*(?:[-*] )?(?:demande|corrige)\s*:").is_match(line) }
 /// The text in at most `room` bytes: cut after a whole line where it can be, with the lines a CI looks for kept from
 /// what is left out, each still alone on its line.
 fn fit(text: &str, room: usize) -> String {
