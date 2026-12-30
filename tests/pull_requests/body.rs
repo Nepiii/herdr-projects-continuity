@@ -7,18 +7,18 @@ use serde_json::{json, Value};
 use sw::flow::git::gh;
 use sw::json::*;
 
-const NOTE: &str = "La facture se relit maintenant.\n\n## Ce qui change\n\n- le total est juste\n- l'export garde ses lignes\n  - même vides\n\nDemande : 2026-12-27 09:15, message WhatsApp d'Arthur\nCorrige : #324, cause D\n\n```\nnpm run check\n```";
+pub const NOTE: &str = "La facture se relit maintenant.\n\n## Ce qui change\n\n- le total est juste\n- l'export garde ses lignes\n  - même vides\n\nDemande : 2026-12-27 09:15, message WhatsApp d'Arthur\nCorrige : #324, cause D\n\n```\nnpm run check\n```";
 const ASKED: &str = "Demande : 2026-12-27 09:15, message WhatsApp d'Arthur";
 const FIXES: &str = "Corrige : #324, cause D";
 
-fn pr_world(steps: Value) -> World {
+pub fn pr_world(steps: Value) -> World {
     let w = world_with(Opts { repo: true, origin: true, settings: json!({ "review.when": "never" }), ..Default::default() });
     w.script(json!({ "worker": steps }));
     w
 }
-fn work(n: i64, more: Value) -> Value { let mut s = step(n); for (k, v) in more.as_object().cloned().unwrap_or_default() { s[k] = v; } s }
+pub fn work(n: i64, more: Value) -> Value { let mut s = step(n); for (k, v) in more.as_object().cloned().unwrap_or_default() { s[k] = v; } s }
 /// The body GitHub has now: what `pr create` or `pr edit` was given last.
-fn body(w: &World) -> String { serde_json::from_str::<Value>(&gh(&["pr", "view", "7", "--json", "body"], &w.root, 1000).stdout).unwrap().t("body") }
+pub fn body(w: &World) -> String { serde_json::from_str::<Value>(&gh(&["pr", "view", "7", "--json", "body"], &w.root, 1000).stdout).unwrap().t("body") }
 fn edits(w: &World) -> usize { gh_log(w).matches("pr edit").count() }
 
 #[test]

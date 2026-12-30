@@ -256,7 +256,7 @@ fn finish_steps(id: &str, g: &mut Guard, mut t: Task, ev: Option<Value>, _force:
         //    `board.stuckAfter`, that it is stuck, where the finish key finishes it as it is (actions/finish_stuck.rs).
         //    Its words on its screen are kept for the task panel.
         let screen = words();
-        g.set(|t| { t.put("restAt", now()); t.put("screen", screen.clone()); })?;
+        g.set(|t| { super::work_note::rested(t, &said); t.put("restAt", now()); t.put("screen", screen.clone()); })?;
         login_lost(id, g, &screen)?;
         return Ok(());
     }

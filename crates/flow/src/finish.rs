@@ -35,3 +35,4 @@ pub mod shared;
 pub mod sync_job;
 pub mod turn_ended;
 pub mod waiting;
+pub mod work_note;

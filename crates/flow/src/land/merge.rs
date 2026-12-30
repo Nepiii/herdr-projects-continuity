@@ -59,7 +59,7 @@ pub(super) fn landed(id: &str, g: &mut Guard, t: &Task, msg: &str, head: &str, c
         // What GitHub's checks could not be read of (land/checks.rs) is said with it.
         let said = if t.b("checksUnread") { format!("{msg}. {}", t.s("checksUnread")) } else { msg.to_string() };
         let said = if closed.is_empty() { said } else { format!("{}. {closed}", said.trim_end_matches('.')) };
-        t.put("stage", "done"); t.put("mergedAt", now()); t.put("tidy", mark.clone().unwrap_or(Value::Null)); t.put("msg", said);
+        t.put("stage", "done"); t.put("mergedAt", now()); crate::finish::work_note::merged(t); t.put("tidy", mark.clone().unwrap_or(Value::Null)); t.put("msg", said);
         for k in ["failure", "prFailure", "mergeIntent", "lineAt", "lineTurn", "checksWait"] { t.put(k, Value::Null); }
         for k in ["autoMerge", "autoMergeLocal", "mergeFailed", "requireApproval"] { t.put(k, false); }
         if t.b("pr") { t.put("prMerged", true); t.put("prState", "merged"); }

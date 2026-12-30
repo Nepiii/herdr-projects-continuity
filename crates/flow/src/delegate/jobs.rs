@@ -83,7 +83,7 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
         t = g.set(|t| { let _ = r::starts_as(t); })?;
         let turned = turned_words(&t);
         let mut waiting: Vec<String> = vec![]; // taken in the change that ends the start (actions/starting.rs)
-        t = g.set(|t| { waiting = take_words(id).unwrap_or_default(); t.put("stage", "working"); crate::flow::ready::cancel(t); t.put("armedAt", now()); t.put("turnOpen", true); t.put("turnBy", "start"); t.del("researchTurned"); t.del("chatTurned"); })?;
+        t = g.set(|t| { waiting = take_words(id).unwrap_or_default(); t.put("stage", "working"); crate::flow::ready::cancel(t); t.put("armedAt", now()); t.put("turnOpen", true); t.put("turnBy", "start"); crate::finish::work_note::turned(t); })?;
         let words = [turned, "Continue this task.".into()].into_iter().filter(|s| !s.is_empty()).chain(waiting.iter().cloned()).collect::<Vec<_>>().join("\n\n");
         if let Err(e) = flow::send::deliver(&t, &flow::send::with_tail(&t, &words), None, false) { untake_words(id, &waiting)?; return Err(e); }
         return Ok(());
@@ -177,7 +177,7 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     let (resume, prompt) = if t.b("freshPending") { (None, super::fresh::first_message(g, &t, &waiting)?) } else if t.b("startedAgentAt") { again_prompt(&t, &[turned].into_iter().filter(|s| !s.is_empty()).chain(waiting.iter().cloned()).collect::<Vec<_>>()) }
         else { (None, std::iter::once(first_prompt(&t)).chain(crate::from_pr::is(&t).then(|| crate::from_pr::told(&t))).chain(waiting.iter().cloned()).collect::<Vec<_>>().join("\n\n")) };
     if let Err(e) = start_agent(id, g, &prompt, resume.as_deref()) { untake_words(id, &waiting)?; return Err(e); }
-    if t.b("researchTurned") || t.b("chatTurned") { g.set(|t| { t.del("researchTurned"); t.del("chatTurned"); })?; }
+    if t.b("researchTurned") || t.b("chatTurned") { g.set(|t| { crate::finish::work_note::turned(t); })?; }
     Ok(())
 }
 /// Restarting an exited agent: the same pane while it is the task's (flow/pane_owner.rs), else a new one in its own

@@ -57,7 +57,7 @@ pub fn handover_prompt(t: &Task, from: &str, why: &str, findings: &str) -> Strin
     ].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
 /// What a hand-over changes on the task, put back whole when the next agent cannot be started.
-const KEPT: [&str; 24] = [super::rounds::KEY, "agent", "app", "on", "tried", "session", "transcript", "handled", "agentVersion", "hooked", "model", "usage", "failure", "waiting", "cutRetry", "checkFails", "reviewRounds", "kind", "watch", "review", "mergeIntent", "requireApproval", "fallbacks", "handovers"];
+const KEPT: [&str; 25] = [super::rounds::KEY, "agent", "app", "on", "tried", "session", "transcript", "handled", "agentVersion", "hooked", "model", "usage", "noteSpent", "failure", "waiting", "cutRetry", "checkFails", "reviewRounds", "kind", "watch", "review", "mergeIntent", "requireApproval", "fallbacks", "handovers"];
 /// Hand the task to the next agent on `worker.fallback`, read now. `why`: why the one on it cannot go on, in plain
 /// words. `findings`: what is open, when the caller knows it better than the saved review. True when another agent is
 /// on it, or the task stopped at the review limit instead; false when nobody took over, and the caller goes on.
@@ -104,7 +104,7 @@ pub fn hand_over_to(id: &str, g: &mut Guard, why: &str, findings: &str, first: O
             t.put("on", next.clone()); t.put("tried", tried.clone()); t.put("agent", k.clone()); t.put("app", k.clone());
             t.put("session", Value::Null); t.put("transcript", Value::Null);
             let h = t.obj_mut("handled"); h.put("msg", Value::Null); h.put("pos", 0);
-            t.put("model", Value::Null); t.put("usage", Value::Null);
+            t.put("model", Value::Null); t.put("usage", Value::Null); super::work_note::spend(t, super::work_note::RUN);
             // The work goes on under a new agent: what the one before it used up is not counted against this one.
             for x in ["failure", "waiting", "cutRetry", "watch"] { t.put(x, Value::Null); }
             t.put("checkFails", 0); t.put("reviewRounds", 0); t.del("kind");

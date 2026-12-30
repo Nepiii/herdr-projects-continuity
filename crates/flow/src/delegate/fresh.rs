@@ -23,6 +23,7 @@ pub fn mark(t: &mut Task, why: &str, auto: bool) {
     let failure = if f.is_object() && f.s("stage") != "send" { json!({ "title": f.at("title"), "detail": f.at("detail") }) } else { Value::Null };
     t.put("freshStart", json!({ "at": now(), "why": why, "auto": auto, "session": t.at("session"), "failure": failure }));
     t.put("freshPending", true);
+    crate::finish::work_note::spend(t, crate::finish::work_note::RUN);
     t.put("session", Value::Null); t.put("transcript", Value::Null);
     t.del("resumedFrom"); t.del("resumeEnded");
     let h = t.obj_mut("handled"); h.put("msg", Value::Null); h.put("pos", 0);

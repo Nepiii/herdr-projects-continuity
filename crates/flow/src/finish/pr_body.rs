@@ -2,7 +2,7 @@
 //! with its own lines, else what it said last; then the `Task:` line and the `Closes #N` lines. The task keeps the words
 //! in `prText` when its agent reports its work finished. They are written once, when the pull request is opened: from
 //! then on its description is whoever's edits it (only land/closes.rs still adds or takes off its own lines).
-use crate::flow::task::note_stat;
+use super::work_note::{of_work, spend, CHAT, PLAN};
 use crate::json::*;
 use crate::land::closes::with_lines;
 use crate::store::tasks::Task;
@@ -11,15 +11,19 @@ use crate::store::tasks::Task;
 pub const MAX: usize = 65536;
 const CUT: &str = "[cut here: the closing note is longer than a pull request's description may be]";
 
-/// Kept when the work is finished (its agent's report, or your "finish"): the closing note written in this turn. With
-/// none, the note of an earlier round of the same work stands; with none of those either, this report's own message.
-/// A note older than the turn is not taken: it may be a question you have answered since. A plan's note, and a chat's
-/// with no change to land, describe no work.
+/// Kept when the work is finished (its agent's report, or your "finish"): the closing note of this work, whichever of its
+/// turns wrote it (work_note.rs). With none, the note kept from an earlier round of the same work stands; with none of
+/// those either, this report's own message. A plan's note, and a chat's with no change to land, describe no work.
 pub fn keep(t: &mut Task, report: &str) {
-    if crate::plan::pending(t) || crate::chat_only::is_chat(t) { return; }
-    let note = note_stat(t).filter(|n| n.0 > t.f("armedAt")).map(|n| clean(&n.1)).filter(|n| !n.is_empty());
+    if crate::plan::pending(t) { return spend(t, PLAN); }
+    if crate::chat_only::is_chat(t) { return spend(t, CHAT); }
+    let note = of_work(t).map(|n| clean(&n));
     if let Some(n) = note { t.put("prText", json!({ "text": fit(&n, MAX), "note": true })); return; }
-    if t.at("prText").b("note") { return; }
+    if t.at("prText").b("note") {
+        // The note there is the one kept already: it is the description, whatever came since.
+        if crate::flow::task::note_stat(t).is_some_and(|n| fit(&clean(&n.1), MAX) == t.at("prText").s("text")) { t.del("noteNotUsed"); }
+        return;
+    }
     let said = clean(report);
     t.put("prText", if said.is_empty() { Value::Null } else { json!({ "text": fit(&said, MAX), "note": false }) });
 }
@@ -36,7 +40,7 @@ fn clean(text: &str) -> String {
     t.chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect::<String>().trim().to_string()
 }
 /// A line a repo's CI looks for in the description, alone on its line: when it was asked for, what it corrects.
-fn looked_for(line: &str) -> bool { crate::re!(r"(?i)^\s*(?:[-*] )?(?:demande|corrige)\s*:").is_match(line) }
+pub(super) fn looked_for(line: &str) -> bool { crate::re!(r"(?i)^\s*(?:[-*] )?(?:demande|corrige)\s*:").is_match(line) }
 /// The text in at most `room` bytes: cut after a whole line where it can be, with the lines a CI looks for kept from
 /// what is left out, each still alone on its line.
 fn fit(text: &str, room: usize) -> String {

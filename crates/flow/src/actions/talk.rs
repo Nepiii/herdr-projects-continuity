@@ -181,6 +181,7 @@ pub fn rearm(t: &mut Task, keep_intent: bool, live: bool, chat: bool) -> Res<()>
     let you = you();
     if !chat { t.del("chat"); }
     else if flow::chat::begin(t, "board", live && runner_alive(t)) == flow::chat::Began::During { granted(t, you); if you { start_counts(t); } return Ok(()); }
+    crate::finish::work_note::asked(t); // its stop may not have been seen yet
     granted(t, you); // stopped at a limit: your word gives it the limit once more
     t.del("etaWake");
     if chat && let Some(q) = super::blocked::active(t) {
