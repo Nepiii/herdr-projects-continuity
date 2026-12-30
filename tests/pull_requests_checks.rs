@@ -13,6 +13,8 @@ use sw::store::tasks::{update, Change};
 
 /// The checks a repo ignores (`merge.ignoreChecks`).
 mod ignored;
+/// Only the text of the pull request was at fault.
+mod text_only;
 
 pub fn pr_world(more: Value) -> World {
     let mut s = json!({ "review.when": "never" });

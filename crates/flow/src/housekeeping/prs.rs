@@ -6,7 +6,7 @@ use crate::clock::now;
 use crate::finish::shared::approval_message;
 use crate::flow::{git::{board_comment, drop_remote_branch, gh, gh_user, pr_number, remote_head, CHECK_BAD, CHECK_GOOD}, sidebar::tell_sidebar, spaces::tidy_mark};
 use crate::json::*;
-use crate::land::{checks, readable};
+use crate::land::{checks, old_red, readable};
 use crate::runner::{runner_alive, spawn_runner};
 use crate::store::{failures::failure_patch, repos::{folder_of, git_out}, settings::lookup::setting, tasks::{get, list, update_wait, Change, ListOpts, Task}};
 
@@ -63,10 +63,13 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
     // With `merge.checks` at `none` a failed check on GitHub blocks nothing (land/checks.rs).
     let ignored = was.as_ref().map(|w| !checks::looked_at(w)).unwrap_or(false);
     let bad: Vec<Value> = if ignored { vec![] } else { checks.iter().filter(|c| CHECK_BAD.contains(&checks::word(c).as_str())).cloned().collect() };
+    // Those of before the pull request's text was corrected are waited for, not failures anew (land/old_red.rs).
+    let (old, bad) = match &was { Some(w) => old_red::split(w, &head, bad), None => (vec![], bad) };
+    let stuck = !old.is_empty() && was.as_ref().is_some_and(|w| old_red::over(w, &head));
     let failed: Vec<String> = bad.iter().map(checks::name).filter(|s| !s.is_empty()).collect();
     // Each failing check with the end of its log, read once for each commit and set of checks, not on every poll.
     let prev = was.as_ref().map(|w| w.at("prFailure").clone()).unwrap_or(Value::Null);
-    let same = |p: &Value| p.s("remoteKind") == "checks" && p.s("head") == head && strings(p.at("checks")) == failed;
+    let same = |p: &Value| p.s("remoteKind") == "checks" && p.s("head") == head && strings(p.at("checks")) == failed && (!p.b("keptAt") || strings(p.at("ids")) == old_red::ids(&bad));
     let detail = if failed.is_empty() { String::new() } else if same(&prev) { prev.t("detail") } else { checks::failed_detail(&root, pr, &bad) };
     // Not done before its after-merge step, when it owes one (land/then.rs): decided before it is written merged.
     let owed = j.s("state") == "MERGED" && was.as_ref().is_some_and(|w| !w.b("prMerged") && crate::land::then::decide::owed(w, &root, if head.is_empty() { w.s("prHead") } else { &head }, j.at("mergeCommit").s("oid")));
@@ -129,6 +132,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
             return Ok(Change::Write);
         }
         if t.b("prHead") && head != t.s("prHead") { return Ok(Change::Keep); } // stale or unknown-head CI cannot resolve a pushed repair
+        if old_red::kept(t, &head) && !was.as_ref().is_some_and(|w| old_red::kept(w, &head)) { return Ok(Change::Keep); } // the text was corrected since GitHub was asked: next poll
         // Only what the human wrote on it wakes the agent: the comments of the logged-in GitHub user, never anyone
         // else's (other people, review bots) and never the board's own review comments, which that same user posts.
         let human = { let u = gh_user(&root); if u.is_empty() { j.at("author").t("login") } else { u } };
@@ -159,7 +163,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
             // Nothing listed, with workflows waited for: the land step looks again once one that may not run has had its
             // while to start (land/expected.rs).
             let maybe_over = !strings(t.at("checksWait").at("flows")).is_empty() && crate::land::expected::waited_past(t, &head, crate::land::expected::MAYBE_MS);
-            if !failed.is_empty() || ((!checks.is_empty() || maybe_over) && all_good && gone.is_empty()) || ignored || checks::overdue(t) { t.put("autoMerge", false); t.put("autoMergeLocal", false); t.put("msg", "Merging"); then = Then::Land; }
+            if !failed.is_empty() || ((!checks.is_empty() || maybe_over) && all_good && gone.is_empty()) || ignored || stuck || checks::overdue(t) { t.put("autoMerge", false); t.put("autoMergeLocal", false); t.put("msg", "Merging"); then = Then::Land; }
             else if !checks.is_empty() && t.at("checksWait").s("head") == head {
                 // Still running: which ones is kept, so that one gone from the list later is still waited for.
                 let names = checks::unique(checks.iter().filter(|c| !CHECK_GOOD.contains(&checks::word(c).as_str())).map(checks::name).chain(gone));
@@ -168,6 +172,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
                 let seen = checks::unique(was.into_iter().chain(checks.iter().map(checks::name)));
                 t.obj_mut("checksWait").put("names", json!(names)); t.obj_mut("checksWait").put("seen", json!(seen)); t.obj_mut("checksWait").put("via", via);
                 let msg = checks::waiting_words(&checks, &names, &strings(t.at("checksWait").at("flows"))); // the workflows not through, by name
+                let msg = old_red::line(t, &head, msg);
                 t.put("msg", msg);
             }
             return Ok(Change::Write);
@@ -188,6 +193,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
                 let f = if kind == "checks" { checks::blocker(pr, &head, &failed, &format!("{detail}{}", if why.len() > reason.len() { format!("\n\n{}", why[reason.len()..].trim()) } else { String::new() })) }
                     else { json!({ "stage": "pr", "remote": true, "remoteKind": kind, "head": head, "title": "Pull request changes requested", "detail": why,
                     "next": "Address this on your own branch and finish again. Local checks do not prove remote CI passed; wait for a fresh remote result.", "agentCanFix": true, "at": now(), "sentAt": null }) };
+                let mut f = f; if kind == "checks" { f["ids"] = json!(old_red::ids(&bad)); }
                 t.put("prFailure", f);
             }
             if t.s("stage") == "approval" && !t.b("failure") { let m = format!("{}: {why} Send details to the agent, or wait for remote confirmation", t.at("prFailure").s("title")); t.put("msg", m); }
@@ -199,6 +205,8 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
                 if t.s("stage") == "approval" && !t.b("failure") {
                     if t.at("mergeIntent").b("verifiedHead") { t.put("stage", "merging"); t.put("msg", "Merging"); then = Then::Land; } else { if !crate::status_words::review_failed(t) { crate::finish::review_limit::mark(t, false); } let m = approval_message(t); t.put("msg", m); }
                 }
+            } else if t.s("stage") == "approval" && !t.b("failure") && old_red::kept(t, &head) {
+                if stuck { old_red::not_restarted(t, &old); } else { let m = old_red::line(t, &head, checks::waiting_words(&checks, &[], &[])); t.put("msg", m); }
             }
         }
         // A new commit failing again is news too: the agent hears of it, within its rounds.

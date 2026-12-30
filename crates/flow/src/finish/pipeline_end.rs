@@ -23,6 +23,8 @@ use std::path::Path;
 pub struct Ctx<'a> {
     pub id: &'a str, pub text: &'a str, pub keep_intent: bool, pub reason: &'a str, pub sync: Option<&'a sync::Synced>, pub research: bool,
     pub tree: &'a str, pub folder: &'a Path, pub root: &'a Path, pub check: &'a str, pub note: String, pub kept: Option<Value>, pub kept_how: Option<Value>,
+    /// What this round's check proved (text_only.rs).
+    pub checked: Option<super::text_only::Checked>,
 }
 fn finished(text: &str) -> String { let f = first_line(text); if f.is_empty() { "Finished".into() } else { f } }
 /// A pull-request blocker found by polling survives a passing local check: remote CI must confirm. Failed checks of an
@@ -30,7 +32,10 @@ fn finished(text: &str) -> String { let f = first_line(text); if f.is_empty() { 
 fn hold_pr_failure(g: &mut Guard, t: &mut Task) -> Res<bool> {
     if crate::land::checks::stale(t, t.s("prHead")) { *t = g.set(|t| { t.put("prFailure", Value::Null); if t.s("prState") == "failing" { t.put("prState", Value::Null); } })?; }
     if !t.b("prFailure") { return Ok(false); }
-    let h = g.set(|t| { t.put("stage", "approval"); t.put("failure", Value::Null); let m = review_limit::said(t, &format!("Local checks passed; pull request still blocked: {}. Wait for remote confirmation or send the details to the agent", t.at("prFailure").s("title"))); t.put("msg", m); })?;
+    // Only the pull request's text changed: an approved merge goes on, and waits for GitHub's checks (text_only.rs).
+    let kept = super::text_only::waiting_line(t);
+    if kept.is_some() && t.at("mergeIntent").is_object() { return Ok(false); }
+    let h = g.set(|t| { t.put("stage", "approval"); t.put("failure", Value::Null); let m = review_limit::said(t, &kept.clone().unwrap_or_else(|| format!("Local checks passed; pull request still blocked: {}. Wait for remote confirmation or send the details to the agent", t.at("prFailure").s("title")))); t.put("msg", m); })?;
     flow::sidebar::tell_sidebar(&h);
     Ok(true)
 }
@@ -123,6 +128,7 @@ pub fn after_review(c: Ctx, g: &mut Guard) -> Res<()> {
     let max = ch.i("review.rounds");
     let passed = review.as_ref().map(gate::passes).unwrap_or(true);
     let fresh = review.as_ref().map(|r| !r.b("keptAt")).unwrap_or(false);
+    if let Some(k) = c.checked.as_ref().filter(|_| to_land && passed && review.is_some() && !here.is_empty() && flow::git::head_of(Path::new(c.tree)) == here) { g.set(|t| super::text_only::note(t, k, &here))?; }
     // The fidelity QA of what would land (qa.rs), once its review passed: its verdict is information, it holds nothing.
     if let Some(change) = change.as_ref().filter(|_| to_land && (passed || (!fresh && t.b("mergeIntent"))) && tokens_over(id, "").is_none()) {
         if let Qa::Stop = qa::run(id, g, &qa::Ask { change, ch: &ch, tree: c.tree, text: c.text })? { return Ok(()); }
