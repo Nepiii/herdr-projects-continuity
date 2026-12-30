@@ -10,6 +10,9 @@ use sw::store::move_home::{move_home, swap_now};
 use util::*;
 
 fn hold(f: &Path) -> std::fs::File { use std::os::fd::AsRawFd; let h = std::fs::File::open(f).unwrap(); assert_eq!(unsafe { libc::flock(h.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) }, 0); h }
+/// Unlocked by name, not only closed: a program another test starts at this moment has a copy of the open file until it
+/// runs, and the lock would last as long as that copy.
+fn let_go(h: std::fs::File) { use std::os::fd::AsRawFd; assert_eq!(unsafe { libc::flock(h.as_raw_fd(), libc::LOCK_UN) }, 0); }
 /// Whether another program finds the file locked: a flock belongs to one opening of the file, so the file opened again
 /// here is asked as another program would ask (with no `flock` command, which macOS has not).
 fn taken(f: &Path) -> bool { use std::os::fd::AsRawFd; let Ok(h) = std::fs::File::open(f) else { return false }; unsafe { libc::flock(h.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) != 0 } }
@@ -33,7 +36,7 @@ fn the_lock_file_in_the_place_in_use_is_never_replaced_or_removed_and_the_new_pl
     let r = h.run();
     assert_eq!(r.moved.iter().map(|(p, _)| p.what).collect::<Vec<_>>(), vec!["settings", "reports"]); assert_eq!(r.stay.iter().map(|p| p.what).collect::<Vec<_>>(), vec!["data"]);
     assert_eq!((ino(&old), ino(&now)), (mine, other)); assert!(!is_link(&h.data));
-    drop(held);
+    let_go(held);
     assert_eq!(hows(&h.run()), vec![("data", "merged")]); assert!(is_link(&h.data)); assert_eq!(ino(&now), mine);
 }
 
