@@ -215,11 +215,22 @@ When the agent reports `ready` and is at rest, the board:
 The board writes it once, when it opens the pull request:
 
 - **The agent's closing note** (`closing-note.md`), with its lines, lists and paragraphs, as it was when the agent
-  reported its work finished. With no note in that round, the note of an earlier round of the same work. With no note at
-  all, the message of `report --state ready` with its own lines, else what the agent said last. A note written before
-  your last answer is not used: it may be the question you answered.
+  reported its work finished, however many turns began since it wrote it (a command of its own that ended, a wake it
+  asked for, a message). With no note of this work, the one kept from an earlier round of the same work; with none, the
+  message of `report --state ready` with its own lines, else what the agent said last.
 - Then a `Task:` line, and a `Closes #N` line for each issue of `merge.closes` ([below](#closing-github-issues)). The
   title is the task's.
+
+A note is not used when the board knows that it is not about this work, until the agent writes it again:
+
+- a question or a wait: it was written in the turn that ended with `report --state blocked` (or `dropped`), or before it
+  and it holds the question asked;
+- a plan, a chat, or what the task said before it became work of another kind;
+- work that was merged already;
+- an earlier conversation: the agent was started in a new one, or another agent took over;
+- an empty note.
+
+`herdr-projects details <id>` then has the reason under `noteNotUsed` (`null` otherwise).
 
 A line a repo's CI looks for (`Demande : 2026-12-27 09:15, source`, `Corrige : #324, cause D`) goes in the note, alone on
 its line, and is alone on its line in the description. The board never makes one up: a note without it gives a

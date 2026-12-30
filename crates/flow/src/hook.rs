@@ -170,7 +170,7 @@ pub fn apply(id: &str, a: &Value, api: &Herdr) {
             }
             if t.b("selfBlocked") && t.s("stage") == "asks" { // it said it is blocked, then stopped: that is not a finish
                 if comp.is_null() || comp == *t.at("handled").at("comp") { return Ok(Change::Write); } // at rest for a moment, no turn counted finished: a flicker of the same turn
-                let note = note_stat(t).map(|n| json!(n.0)).unwrap_or_else(|| t.at("handled").at("note").clone());
+                crate::finish::work_note::asked(t); let note = note_stat(t).map(|n| json!(n.0)).unwrap_or_else(|| t.at("handled").at("note").clone());
                 let h = t.obj_mut("handled");
                 h.put("comp", comp.clone()); h.put("seq", a.at("state_change_seq").clone()); h.put("term", a.at("terminal_id").clone()); h.put("note", note); h.put("at", now());
                 t.put("selfBlocked", Value::Null); t.put("turnOpen", false); t.put("expectedWake", Value::Null);

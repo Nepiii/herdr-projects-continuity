@@ -2,7 +2,7 @@
 //! with its own lines, else what it said last; then the `Task:` line and the `Closes #N` lines. The task keeps the words
 //! in `prText` when its agent reports its work finished. They are written once, when the pull request is opened: from
 //! then on its description is whoever's edits it (only land/closes.rs still adds or takes off its own lines).
-use crate::flow::task::note_stat;
+use super::work_note::{of_work, spend, CHAT, PLAN};
 use crate::json::*;
 use crate::land::closes::with_lines;
 use crate::store::tasks::Task;
@@ -11,13 +11,13 @@ use crate::store::tasks::Task;
 pub const MAX: usize = 65536;
 const CUT: &str = "[cut here: the closing note is longer than a pull request's description may be]";
 
-/// Kept when the work is finished (its agent's report, or your "finish"): the closing note written in this turn. With
-/// none, the note of an earlier round of the same work stands; with none of those either, this report's own message.
-/// A note older than the turn is not taken: it may be a question you have answered since. A plan's note, and a chat's
-/// with no change to land, describe no work.
+/// Kept when the work is finished (its agent's report, or your "finish"): the closing note of this work, whichever of its
+/// turns wrote it (work_note.rs). With none, the note kept from an earlier round of the same work stands; with none of
+/// those either, this report's own message. A plan's note, and a chat's with no change to land, describe no work.
 pub fn keep(t: &mut Task, report: &str) {
-    if crate::plan::pending(t) || crate::chat_only::is_chat(t) { return; }
-    let note = note_stat(t).filter(|n| n.0 > t.f("armedAt")).map(|n| clean(&n.1)).filter(|n| !n.is_empty());
+    if crate::plan::pending(t) { return spend(t, PLAN); }
+    if crate::chat_only::is_chat(t) { return spend(t, CHAT); }
+    let note = of_work(t).map(|n| clean(&n));
     if let Some(n) = note { t.put("prText", json!({ "text": fit(&n, MAX), "note": true })); return; }
     if t.at("prText").b("note") { return; }
     let said = clean(report);

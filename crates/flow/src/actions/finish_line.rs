@@ -269,7 +269,7 @@ pub fn details(id: &str) -> Res<Value> {
         "chat": crate::chat_only::is_chat(&t),
         "report": t.at("report"),
         "plan": plan,
-        "pr": if t.b("pr") { t.at("pr").clone() } else { Value::Null },
+        "pr": if t.b("pr") { t.at("pr").clone() } else { Value::Null }, "noteNotUsed": t.at("noteNotUsed"), // why its closing note is not the description (finish/work_note.rs)
         "worktree": if t.b("worktree") { t.at("worktree").clone() } else { Value::Null },
         "branch": if t.b("branch") { t.at("branch").clone() } else { Value::Null },
         "branchFollowed": t.at("branchFollowed").clone(), // workspace.branch changed on the way: the branch adopted or renamed (branch_follow.rs)

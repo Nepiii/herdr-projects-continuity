@@ -19,6 +19,7 @@ pub fn stay(id: &str, was: &Task, turn: Option<&Turn>, seen: Obj, session: &str)
             return Ok(Change::Keep);
         }
         let report = keep_report(t, || crate::review_page::artifact_base(id));
+        super::work_note::asked(t);
         let h = t.obj_mut("handled");
         for (k, v) in seen { h.insert(k, v); }
         h.put("at", now());

@@ -19,7 +19,7 @@ pub fn old_note_file(t: &Obj) -> PathBuf { cwd_of(t).join(OLD_RULE_DIR).join(for
 fn stat_of(file: &PathBuf) -> Option<(f64, String)> {
     let m = std::fs::metadata(file).ok()?;
     let mtime = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs_f64() * 1000.0;
-    Some((mtime, std::fs::read_to_string(file).ok()?.trim().to_string()))
+    Some((mtime, String::from_utf8_lossy(&std::fs::read(file).ok()?).trim().to_string()))
 }
 /// The closing note, wherever its agent was told to write it: the newer one when both places have one. (mtime, text)
 pub fn note_stat(t: &Obj) -> Option<(f64, String)> {

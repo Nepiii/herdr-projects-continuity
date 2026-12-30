@@ -12,6 +12,7 @@ use sw::json::*;
 use sw::store::tasks::{update, Change};
 
 mod body;
+mod note_turns;
 
 fn pr_world(more: serde_json::Value) -> World {
     let mut s = json!({ "review.when": "never" });

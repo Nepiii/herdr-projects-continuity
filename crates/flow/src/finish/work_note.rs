@@ -1,0 +1,46 @@
+//! Which closing note describes the work a pull request is opened for. An agent writes its note, then often takes more
+//! turns before it reports its work finished (a command of its own that ends, a wake it asked for, a message): the note's
+//! age says nothing. What does is what its agent said with it: a note is of this work unless it was spent. It is spent
+//! where that is known, once: a turn that ended waiting (`report --state blocked`, `dropped`), a plan or a chat, another
+//! conversation of an agent, a merge. The task keeps the last one spent in `noteSpent` (`{at, why}`, the file's own
+//! time: written again, it is another note), and why the one there was not used in `noteNotUsed` (`details` has it).
+use crate::flow::task::note_stat;
+use crate::json::*;
+use crate::store::tasks::Task;
+
+pub const ASKED: &str = "it was written for a question or a wait that is over: its agent did not write it again since";
+pub const PLAN: &str = "it was written for the plan, not for the work";
+pub const CHAT: &str = "it was written in a chat, not for work to land";
+const TURNED: &str = "it was written before the task became work of another kind";
+pub const RUN: &str = "it was written in an earlier conversation on this task, not by the agent that finished the work";
+pub const MERGED: &str = "it is of work that was merged already";
+const EMPTY: &str = "it is empty";
+
+/// The note there is now is not of the work that comes next.
+pub fn spend(t: &mut Task, why: &str) {
+    if let Some(n) = note_stat(t) { t.put("noteSpent", json!({ "at": n.0, "why": why })); }
+}
+/// The turn that ends here left the task waiting: the note written in it, or one from before it that holds the question
+/// itself, is that question. Another one from before it stays the work's. Called before a new turn is armed.
+pub fn asked(t: &mut Task) {
+    if !super::waiting::waits(t) { return; }
+    let Some(n) = note_stat(t) else { return };
+    let question = t.at("question").s("text").trim();
+    if n.0 > t.f("armedAt") || (!question.is_empty() && n.1.contains(question)) { spend(t, ASKED); }
+}
+/// The task's kind changed (chat only or research only, or no longer): what it said as the other kind is not this work's.
+pub fn turned(t: &mut Task) {
+    if t.b("researchTurned") || t.b("chatTurned") { spend(t, TURNED); }
+    t.del("researchTurned"); t.del("chatTurned");
+}
+/// The work landed: neither its note nor the words kept from it describe what comes after.
+pub fn merged(t: &mut Task) { spend(t, MERGED); t.del("prText"); }
+/// The note of this work, if there is one. One that is there and is not used leaves its reason on the task.
+pub fn of_work(t: &mut Task) -> Option<String> {
+    t.del("noteNotUsed");
+    let (at, words) = note_stat(t)?;
+    let spent = t.at("noteSpent");
+    let why = if spent.is_object() && at <= spent.f("at") { spent.t("why") } else if words.chars().all(|c| c.is_control() || c.is_whitespace()) { EMPTY.into() } else { return Some(words) };
+    t.put("noteNotUsed", why);
+    None
+}
