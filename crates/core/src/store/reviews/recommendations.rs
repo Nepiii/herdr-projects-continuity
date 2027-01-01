@@ -1,9 +1,10 @@
 //! The exact automatic choices and report text covered by a review.
 use crate::clock::now;
-use crate::err::{Error, Res};
+use crate::err::Res;
 use crate::json::*;
-use crate::research::{report_folder, report_sources};
-use crate::store::files::{dir_of, with_lock_wait, write_atomic};
+use crate::research::report_folder;
+use crate::store::files::{dir_of, read_json, with_lock_wait, write_atomic};
+use crate::store::reviews::report_files::{report_files, reports_before};
 use crate::store::tasks::Task;
 use std::path::{Path, PathBuf};
 
@@ -11,26 +12,21 @@ pub const DECISIONS: &str = "autoRecommendations";
 pub const FINGERPRINT: &str = "choiceFingerprint";
 pub const SNAPSHOTS: &str = "reviewed-choices";
 const MANIFEST: &str = ".choices.json";
+/// The files of the report folder that are not text. A snapshot without this key was taken before it existed.
+const OTHERS: &str = "otherFiles";
 
 pub fn snapshot_folder(id: &str) -> PathBuf { dir_of(id).join(SNAPSHOTS) }
 
 /// Take one snapshot for both the reviewer's brief and its verdict.
 pub fn evidence(t: &Task) -> Res<Option<String>> {
     if t.arr(DECISIONS).is_empty() { return Ok(None); }
-    let folder = report_folder(t);
-    let sources = report_sources(&folder)
-        .map_err(|e| Error::new(format!("Could not list report files for the automatic choice review: {e}")))?;
-    let mut reports = Vec::new();
-    for file in sources {
-        let text = std::fs::read_to_string(folder.join(&file))
-            .map_err(|e| Error::new(format!("Could not read {file} for the automatic choice review: {e}")))?;
-        reports.push(json!({ "file": file, "text": text }));
-    }
-    Ok(Some(json!({
-        "recommendations": t.at(DECISIONS),
-        "recordedChoices": t.arr("choix"),
-        "reports": reports,
-    }).to_string()))
+    let files = report_files(&report_folder(t))?;
+    let mut all = snapshot_of(t, files.reports);
+    all[OTHERS] = Value::Array(files.others);
+    Ok(Some(all.to_string()))
+}
+fn snapshot_of(t: &Task, reports: Vec<Value>) -> Value {
+    json!({ "recommendations": t.at(DECISIONS), "recordedChoices": t.arr("choix"), "reports": reports })
 }
 
 pub fn fingerprint(evidence: &str) -> String { sha1_smol::Sha1::from(evidence).digest().to_string() }
@@ -72,13 +68,15 @@ pub fn covers(t: &Task, verdict: &Value) -> bool {
         && snapshot_folder(t.s("id")).join(digest).join(MANIFEST).is_file()
 }
 
-/// Only a new finish can reuse a verdict for the draft it is about to submit.
+/// Only a new finish can reuse a verdict for the draft it is about to submit. A snapshot from before `otherFiles` is
+/// compared as it was taken, so that its verdict still holds.
 pub fn matches_draft(t: &Task, verdict: &Value) -> bool {
-    covers(t, verdict) && match evidence(t) {
-        Ok(Some(e)) => verdict.s(FINGERPRINT) == fingerprint(&e),
-        Ok(None) => !verdict.b(FINGERPRINT),
-        Err(_) => false,
-    }
+    if !covers(t, verdict) { return false; }
+    let digest = verdict.s(FINGERPRINT);
+    if digest.is_empty() || t.arr(DECISIONS).is_empty() { return digest.is_empty() && t.arr(DECISIONS).is_empty(); }
+    let before = read_json(&snapshot_folder(t.s("id")).join(digest).join(MANIFEST)).is_some_and(|saved| !saved.has(OTHERS));
+    let draft = if before { reports_before(&report_folder(t)).map(|reports| snapshot_of(t, reports).to_string()) } else { evidence(t).map(Option::unwrap_or_default) };
+    draft.is_ok_and(|draft| fingerprint(&draft) == digest)
 }
 
 pub fn require_covered(t: &Task) -> Res<()> {

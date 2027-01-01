@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use sw::json::*;
 
 mod choice_review;
+mod report_files;
 
 const SUGGESTION: &str = "Keep the assertions for proj/134.";
 const QUESTION: &str = "Keep the assertions?";
