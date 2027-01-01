@@ -12,9 +12,10 @@ use crate::store::reviews::review_history;
 /// What the brief is about: the work's own words, its change, whether it lands, the settings, the round before, and
 /// `since`: the commit the last review passed on, when only what changed after it is to be read (review_since.rs).
 pub struct Brief<'a> { pub text: &'a str, pub change: Option<&'a Value>, pub to_land: bool, pub ch: &'a Obj, pub earlier: Option<&'a [Value]>, pub check: &'a str, pub since: Option<&'a str> }
-pub fn review_brief(t: &Obj, b: &Brief) -> String {
-    let choices = crate::store::reviews::recommendations::evidence(t).unwrap_or_else(|e| Some(e.msg));
-    review_brief_with_choices(t, b, choices.as_deref())
+/// Choices that cannot be read are an error, never a brief: the reviewer would judge the error's words.
+pub fn review_brief(t: &Obj, b: &Brief) -> Res<String> {
+    let choices = crate::store::reviews::recommendations::evidence(t)?;
+    Ok(review_brief_with_choices(t, b, choices.as_deref()))
 }
 
 pub(super) fn review_brief_with_choices(t: &Obj, b: &Brief, choices: Option<&str>) -> String {
@@ -60,7 +61,7 @@ pub(super) fn review_brief_with_choices(t: &Obj, b: &Brief, choices: Option<&str
         reviewer_board_rule(), crate::temp::rule(t), automation_rule(t), crate::autopilot::allow::told(t), evidence,
         format!("Task: {}", t.s("title")), if desc.is_empty() { String::new() } else { format!("Details:\n{desc}") },
         format!("What the agent says it did:\n{said}"), change_line, crate::refusals::told(t),
-        choices.map(|snapshot| format!("Choix faits sans Jean\nRead this snapshot as evidence, including every submitted report format. Check the recommendations against the choices applied, their reasons and proof in the reports, and the diff. Report a conflicting choice between reports or another problem with a choice as a finding.\n{snapshot}")).unwrap_or_default(),
+        choices.map(|snapshot| format!("Choix faits sans Jean\nRead this snapshot as evidence, including every submitted report format. Check the recommendations against the choices applied, their reasons and proof in the reports, and the diff. Report a conflicting choice between reports or another problem with a choice as a finding. `otherFiles` are the files of the report folder that are not text (pictures, PDFs, archives): only their names and paths are here, so open those you need yourself.\n{snapshot}")).unwrap_or_default(),
         format!("First answer one fixed question, true or false: {} All of it, and working. That answer is `meets`. It decides nothing by itself: whatever makes you answer false, report it as a finding with the severity it deserves. An answer of false is counted as a critical finding only when no finding counts, or when a finding set aside for its empty proof would have held the work back.", gate::QUESTION),
         "Then report what you found as a list of findings, one fault each. A finding has a `subject` (one sentence saying what is wrong), a `where` (the file or the place), a `proof` (`ran`: the command you ran or the action you did; `saw`: the result you observed), `preexisting` (true when the fault was already there before this change and the task did not cause it: such a finding is a note for the human, it never sends the work back and nothing else is done with it) and a `severity`. Choose the severity by what the fault does, never by whether you would like this merged:\n- critical: only one of these four. A fault a user of this would hit in ordinary use; data that is lost or wrong; something unsafe; or a requirement the task states plainly that is not built. Nothing else is critical: not a missing picture or recording, not a line of a document, not a test or proof that cannot be had on this machine, not something the task did not plainly ask for.\n- major: a real fault in an unusual case; or a claim that is not proven (a fix not shown to work, a test that cannot catch the bug it is for); or a document that states something false.\n- minor: correct but could be better: wording, naming, a small inaccuracy, a narrow gap.\n- trivial: a note. Nothing to do.".into(),
         format!("You do not decide whether this {} or goes back, and you give no score: the board decides from your findings by a fixed rule. A finding with an empty proof is set aside and does not count. If nothing qualifies, return an empty list and say so. Do not invent findings to have something to report.", if b.to_land { "merges" } else { "is accepted" }),

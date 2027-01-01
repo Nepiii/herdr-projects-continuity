@@ -78,7 +78,7 @@ fn after_a_review_that_passed_the_next_reads_only_what_changed_since_and_a_merge
     assert_eq!(since(&second).as_deref(), Some(first.as_str()));
     let ch = sw::store::settings::lookup::work(Some(&t));
     let change = json!({ "head": second, "range": "a...HEAD", "stat": "1 file changed" });
-    let brief = sw::finish::review_brief::review_brief(&t, &sw::finish::review_brief::Brief { text: "Did v2.", change: Some(&change), to_land: true, ch: &ch, earlier: None, check: "", since: Some(&first) });
+    let brief = sw::finish::review_brief::review_brief(&t, &sw::finish::review_brief::Brief { text: "Did v2.", change: Some(&change), to_land: true, ch: &ch, earlier: None, check: "", since: Some(&first) }).unwrap();
     assert!(brief.contains(&format!("`git diff a...HEAD`. Its review passed on commit {first}; since then only this changed, and that is what you review now: `git diff {first}..HEAD`.")), "{brief}");
     // a merge since the review that passed (main merged in): the whole change, as before
     git(&tree, &["checkout", "-q", "-b", "side", &first]);

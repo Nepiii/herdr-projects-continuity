@@ -5,6 +5,7 @@ use crate::gate::{is_int, is_tagged, passes};
 use crate::json::*;
 
 pub mod recommendations;
+pub mod report_files;
 
 /// A verdict stops describing the work once it resumes. The machine that owns a report checks its fingerprint.
 pub fn current_review(t: &Task) -> Option<&Value> {

@@ -23,6 +23,8 @@ fn any_task_may_write_a_report_and_the_first_page_of_its_folder_gets_the_link() 
     let w = world_with(Opts { repo: false, ..Default::default() });
     let t = task(&w.add("Fix it and say why"));
     assert_eq!(keep_report(&t, String::new), None, "none written");
+    write_report(t.s("id"), "a.png", "\0");
+    assert_eq!(keep_report(&t, String::new).unwrap().s("file"), "a.png", "with no page, its first file, whatever it is");
     write_report(t.s("id"), "notes.md", "n"); write_report(t.s("id"), "report.md", "# Why");
     let kept = keep_report(&t, || "https://box.ts.net:8750/proj/1".into()).unwrap();
     assert_eq!((kept.s("file"), kept.s("link")), ("report.md", "https://box.ts.net:8750/proj/1/report/report.md"));

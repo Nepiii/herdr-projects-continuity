@@ -42,7 +42,7 @@ pub fn later_words(t: &Task, value: &Value) -> String {
 pub const REPORT: &str = "report";
 pub fn report_folder(t: &Task) -> PathBuf { let mut p = reports_dir(); for part in t.s("id").split('/') { p.push(part); } p }
 /// The page a report opens on: the first of these that is there, else its first file.
-const FIRST: [&str; 4] = ["index.html", "report.html", "report.md", "README.md"];
+pub(crate) const FIRST: [&str; 4] = ["index.html", "report.html", "report.md", "README.md"];
 
 // ---- what agents are told ----------------------------------------------------------------------------------------------
 /// `allowed`: the folders where `report --state ready` takes a document (none: it refuses nothing). One committed outside
@@ -201,7 +201,8 @@ pub fn changed_failure(t: &Task, tree: &str, list: &[String], rounds: Option<i64
 }
 
 // ---- the report --------------------------------------------------------------------------------------------------------
-/// Report documents in publication order. The first is the link, but review reads all submitted formats together.
+/// Report documents in publication order: the first is the link. The choice review reads the folder its own way
+/// (store/reviews/report_files.rs).
 pub(crate) fn report_sources(dir: &Path) -> std::io::Result<Vec<String>> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,

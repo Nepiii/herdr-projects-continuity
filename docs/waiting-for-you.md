@@ -137,6 +137,11 @@ no external effects. With a recommendation, a non-empty branch diff and review e
 receive the recommendation immediately. It applies it in the same turn and records the choice and evidence under
 “Choix faits sans Jean” in its final report for the reviewer. All other questions take the normal waiting path.
 
+That reviewer gets the text of the report: the files with a report's name, else the first text document of the
+folder, else none. A file that is not text (a picture, a PDF, a wrong encoding) never stops the task: the reviewer
+gets its name and path and opens it if it needs to. Replacing, adding or removing one asks for a new review at the next
+finish. A report that exists but cannot be read (rights, disk) still fails the review, with the reason.
+
 ## Waiting for a result
 
 `report --state blocked --motif attente-resultat` replies:
